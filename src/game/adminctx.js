@@ -9,9 +9,10 @@ import { makeBoss } from './monsters.js';
 import { TS } from './worldgen.js';
 import { versionString } from '../systems/worldfx.js';
 import { SAVE_VERSION } from '../systems/save.js';
+import { extendAdminCtx, installAdminGm } from './adminctx_gm.js';
 
 export function installAdmin(G) {
-  const P = G.prototype;
+  const P = G.prototype; installAdminGm(G);
   P.setupAdmin = function () {
     const g = this; g.testFlags = { freezeAI: false, infinite: false, cdScale: 1, hitbox: false, dmgBreakdown: false };
     const ctx = {
@@ -51,6 +52,7 @@ export function installAdmin(G) {
       fpsOverlay: b => { g.settings.fpsCounter = !!b; return { on: !!b }; }, frameGraph: b => { g.diag = g.diag || {}; g.diag.graph = !!b; return { on: !!b, stats: ctx.frameStats() }; }, frameStats: () => { const f = (g.frameLog || []).slice(); if (!f.length) return { samples: 0 }; const so = f.slice().sort((a, b) => a - b); const avg = f.reduce((a, b) => a + b, 0) / f.length; return { samples: f.length, avgMs: +avg.toFixed(2), p95Ms: +so[Math.floor(so.length * 0.95)].toFixed(2), maxMs: +so[so.length - 1].toFixed(2), fps: +(1000 / avg).toFixed(1), spark: f.slice(-60).map(v => ' .:-=+*#%@'[Math.min(9, Math.floor(v / 4))]).join('') }; }, startRaid: () => { const ok = g.sim.startRaid(g.mapDef.id, {}); if (ok) g.setupRaidBoss(); return { started: !!ok, map: g.mapDef.id, boss: g.mapDef.boss || null }; }, worldHistory: n => g.sim.history(n), worldState: () => ({ map: g.mapDef.id, weather: g.wmods, eventMods: g.emods, events: g.sim.events, raid: g.sim.raid && { map: g.sim.raid.map, hpPct: Math.round(g.sim.raidHp() / g.sim.raid.maxHp * 100), playerShare: g.sim.raid.playerDmg / g.sim.raid.maxHp }, checkpoint: g.checkpoint || null, ambient: g.npcs.filter(n => n.adv).map(n => n.adv.name) }), anomalies: () => ({ flags: g.char.anomalies || [], note: 'soft flags: recorded for QA, never punished' }), renderStats: () => ({ tiles: g.map.w * g.map.h, props: g.map.props.length, fx: g.fxm.list.length, drawCalls: g.lastDrawCalls ?? 'n/a (run qa.frameGraph on first)', lowEnd: !!g.lowEnd }), particleCount: () => g.fxm.list.length, assetCache: () => ({ sheets: Object.keys(g.sheets).length, props: Object.keys(g.propCache).length }), lowEndMode: b => { g.lowEnd = !!b; g.settings.quality = b ? 'low' : 'high'; g.settings.particles = b ? 0.5 : 1; g.applySettings(); return { low: !!b, note: b ? 'quality low, particles 50%, render capped to half frame-rate' : 'restored' }; },
       runScenario: name => { if (name === 'stress') { const D = getGameData(); const pool = (g.mapDef.monsters || []).map(i => D.MONSTER_BY_ID[i]).filter(Boolean); for (let i = 0; i < 60 && pool.length; i++) g.spawnMonster(pool[i % pool.length], g.player.x + (g.rnd() - 0.5) * 300, g.player.y + (g.rnd() - 0.5) * 200); return { spawned: 60 }; } return { unsupported: name, available: ['stress'] }; },
     };
+    extendAdminCtx(g, ctx);
     this.adminCtx = ctx;
     this.admin = new AdminService({ authProvider: createDevAuthProvider({ devBuild: DEV_BUILD, isProduction: () => false }), ctxProvider: () => ctx, env: { mode: DEV_BUILD ? 'development' : 'production', version: '0.1.0-dev' } });
     // Local developer session: granted only because DEV_BUILD is true in this local build; no secret exists client-side.
@@ -62,8 +64,7 @@ export function installAdmin(G) {
     text = String(text).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80); if (!text) return;
     const nm = this.char?.name || 'Hero'; this.msgLog?.push('chat', '[' + nm + '] ' + text, '#ffffff', this.time);
     this.player.say = { text, t: 0, dur: 3 + text.length * 0.06 };
-    const near = (this.npcs || []).filter(n => n.adv && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 220 && !(n.sayCd > 0));
-    if (near.length) { const n = near[Math.floor(this.rnd() * near.length)]; setTimeout(() => { if (this.npcs?.includes(n) && n.adv) { n.sayCd = 0; this.botSay?.(n, this.rnd() < 0.5 ? 'hello' : 'chat'); } }, 900 + this.rnd() * 1200); }
+    this.botHearChat?.(text);
   };
   P.runCommand = async function (line) {
     const ui = this.ui; if (!line.startsWith('/')) { this.sendChat(line); return; }

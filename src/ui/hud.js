@@ -148,7 +148,8 @@ export class Hud {
     const near = (wx, wy, r) => Math.hypot(wx - g.player.x, wy - g.player.y) <= r * TS;
     for (const p of m.portals) if (this.isExplored(p.x | 0, p.y | 0)) dot(p.x * TS, p.y * TS, '#ffd84a', 3, 'dia');
     for (const pr of m.props) if (pr.chest && !pr.chest.opened && this.isExplored(pr.x / TS | 0, pr.y / TS | 0)) dot(pr.x, pr.y, '#ff9a2e', 3);
-    for (const n of g.npcs) if (this.isExplored(n.x / TS | 0, n.y / TS | 0)) dot(n.x, n.y, '#6cf', 3);
+    for (const n of g.npcs) if (!n.adv && this.isExplored(n.x / TS | 0, n.y / TS | 0)) dot(n.x, n.y, '#6cf', 3);
+    for (const n of g.npcs) if (n.adv && n.mode !== 'dead' && n.mode !== 'leave' && (!this.fogOn || near(n.x, n.y, 16))) { const [bx, by] = P(n.x, n.y); if (inView(bx, by)) { x.fillStyle = n.pp ? '#7dff7d' : n.adv.party ? '#ffb86b' : '#e8f4ff'; x.fillRect(Math.round(bx) - 1, Math.round(by) - 1, 3, 3); x.strokeStyle = '#2a7bd8'; x.lineWidth = 1; x.strokeRect(Math.round(bx) - 2.5, Math.round(by) - 2.5, 5, 5); } }
     const rules = g.settings.lootRules; for (const d of g.drops) { const r = d.inst?.rarity || 0; const v = lootVerdict(rules, d.inst, d.base, g.settings.lootFilter); if (v.highlight || (v.show && r >= 3 && near(d.x, d.y, 16))) dot(d.x, d.y, v.highlight ? '#5ff' : ['#9d9d9d', '#5fd35f', '#4a90ff', '#b45cff', '#ff9a2e', '#ff4d6a', '#fff3a8'][r], 2); }
     for (const mo of g.monsters) if (!mo.dead) { if (this.fogOn && !near(mo.x, mo.y, 14) && !(mo.boss && this.isExplored(mo.x / TS | 0, mo.y / TS | 0))) continue; dot(mo.x, mo.y, mo.boss ? '#f0f' : mo.rank && mo.rank !== 'normal' ? '#fa3' : '#e33', mo.boss ? 5 : 2); }
     for (const a of g.minions || []) if (!a.dead) dot(a.x, a.y, '#6f6', 2);

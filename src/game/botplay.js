@@ -27,7 +27,7 @@ const ALWAYS = { has: () => true, add() { } };  // projectile hit-set that never
 
 export function installBotPlay(G) {
   const P = G.prototype;
-  const stat = (g, k) => { const s = g.botStats || (g.botStats = { kills: 0, deaths: 0, retreats: 0, potions: 0, skills: 0, bubbles: 0, spawned: 0, left: 0 }); s[k]++; };
+  const stat = (g, k) => { const s = g.botStats || (g.botStats = { kills: 0, deaths: 0, retreats: 0, potions: 0, skills: 0, bubbles: 0, spawned: 0, left: 0 }); s[k] = (s[k] || 0) + 1; };
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const h01 = (s, salt = '') => (hashStr(s + salt) % 10000) / 10000;
 
@@ -51,10 +51,12 @@ export function installBotPlay(G) {
     const st = BL.botStats(ref), look = adventurerLook(ref);
     const n = { adv: a, ref, id: 'adv:' + a.id, def: { id: 'adv_' + a.cls, name: { en: a.name, th: a.name }, role: { en: a.cls, th: CLS_TH[a.cls] || a.cls } }, x: pos.x, y: pos.y, r: 6, animT: this.rnd() * 3, dir: 'down', flip: false, anim: 'idle', look, mode,
       st, maxHp: st.maxHp, hp: st.maxHp * (0.75 + this.rnd() * 0.25), lvl: a.lvl, pots: Math.min(6, 1 + Math.floor((ref.gold || 0) / 60)), pi: 0, stage: 'go', doT: 0, think: this.rnd() * 0.3, atkT: 0.4, skCd: 2 + this.rnd() * 3, potCd: 0, sayCd: 2 + this.rnd() * 6,
-      say: null, spd: (0.85 + h01(a.id, 'spd') * 0.3), hurry: h01(a.id, 'hurry') < 0.35, lang: BL.botLang(a, this.lang), farT: 0, acc: 0, stuck: 0, pathT: 0, life: 0, anim0: 0 };
+      say: null, spd: (0.85 + h01(a.id, 'spd') * 0.3), hurry: h01(a.id, 'hurry') < 0.35, lang: BL.botLang(a, this.lang), farT: 0, acc: 0, stuck: 0, pathT: 0, life: 0, anim0: 0, tr: BL.humanTraits(a), skCds: {}, reactT: 0, pauseT: 0, afkT: 0, dodgeCd: 0, iframe: 0, strafeT: 0, strafeS: 1, mp: 0, maxMp: Math.round(60 + a.lvl * 4) };
+    n.mp = n.maxMp; n.pots = Math.min(6, 1 + Math.floor((ref.gold || 0) / 60));
     n.wander = { x: n.x, y: n.y, t: 0 }; n.home = { x: n.x, y: n.y };
     stat(this, 'spawned'); if (how === 'arrive' && this.fxm && dist(n, p) < 360) this.fx('spawn/spawn-portal', n.x, n.y, { light: 0.2 });
     if (town && how === 'arrive') this.botSay(n, 'arrive', 0.5);
+    if (how === 'arrive') this.botServerMsg(n, 'join');
     return n;
   };
   P.refreshAmbient = function (soft) {
@@ -74,7 +76,7 @@ export function installBotPlay(G) {
     this.npcs = out;
   };
   P.botLeave = function (n) {
-    if (n.mode === 'leave' || n.mode === 'dead') return; n.mode = 'leave'; stat(this, 'left'); n.leaveT = 45; n.path = null; n.tgt = null; this.botSay(n, 'leave', 0.7);
+    if (n.mode === 'leave' || n.mode === 'dead') return; n.mode = 'leave'; stat(this, 'left'); this.botServerMsg(n, 'leave'); n.leaveT = 45; n.path = null; n.tgt = null; this.botSay(n, 'leave', 0.7);
     const target = this.mapDef.kind === 'city' ? (n.ref && n.ref.map) || 'emerald_edge' : (n.ref && n.ref.map) || 'town'; n.gate = this.botGatePos(target, hashStr(n.adv.id));
   };
 
@@ -102,18 +104,96 @@ export function installBotPlay(G) {
   // ---------------------------------------------------------------------------------------------------------------
   P.botSay = function (n, kind, chance = 1) {
     if (n.sayCd > 0 || (chance < 1 && this.rnd() > chance) || dist(n, this.player) > SHOW_FX) return; if ((this._bubbles || 0) >= 5) return;
-    const b = BL.pickBubble(kind, n.adv, this.rnd, n.lang); if (!b) return; n.say = { text: b.text, emote: b.emote, t: 0, dur: 2.4 + b.text.length * 0.06 }; n.sayCd = 7 + this.rnd() * 9; stat(this, 'bubbles'); this._bubbles = (this._bubbles || 0) + 1;
+    const b = BL.pickBubble(kind, n.adv, this.rnd, n.lang); if (!b) return; n.say = { text: b.text, emote: b.emote, t: 0, dur: 2.4 + b.text.length * 0.06 }; n.sayCd = 7 + this.rnd() * 9; stat(this, 'bubbles'); this._bubbles = (this._bubbles || 0) + 1; this.botLogChat(n, b.text, kind);
+  };
+  // ---------------------------------------------------------------------------------------------------------------
+  // social layer: chat log, server messages, reactions, replies to typed chat, party / trade with the player
+  // ---------------------------------------------------------------------------------------------------------------
+  const NOISY = new Set(['kill', 'drink', 'lowhp', 'flee', 'rest', 'sell', 'buy', 'repair', 'quest', 'emote', 'dodge', 'miss', 'loot', 'afk']);
+  /** a bubble line also appears in the chat log as local chat (rate limited, skips noisy self-talk) */
+  P.botLogChat = function (n, text, kind) {
+    if (NOISY.has(kind) && kind !== 'loot' || !this.msgLog || this.time < (this._chatLogT || 0)) return; this._chatLogT = this.time + 2.5;
+    this.msgLog.push('chat', '[' + n.adv.name + '] ' + text, CLS_COL[n.adv.cls] || '#fff', this.time);
+  };
+  /** "[Name] entered / left the realm" system lines for arrivals and departures (rare, rate limited) */
+  P.botServerMsg = function (n, kind) {
+    if (!this.msgLog || this.time < (this._srvMsgT || 0) || this.rnd() > 0.3) return; this._srvMsgT = this.time + 25; const th = this.lang === 'th', a = n.adv;
+    this.msgLog.push('sys', (th ? '[ระบบ] ' : '[System] ') + a.name + ' Lv' + a.lvl + (kind === 'join' ? (th ? ' เข้าสู่โลก' : ' entered the realm') : (th ? ' ออกจากเมือง' : ' left the area')), '#8fd8ff', this.time);
+  };
+  /** forced bubble + log line (replies, reactions) */
+  P.botSpeak = function (n, text, emote = '') {
+    if (!n || !n.adv || n.mode === 'dead' || n.gone) return; n.say = { text, emote, t: 0, dur: 2.6 + text.length * 0.06 }; n.sayCd = 5 + this.rnd() * 5; stat(this, 'bubbles');
+    if (this.msgLog) this.msgLog.push('chat', '[' + n.adv.name + '] ' + text, CLS_COL[n.adv.cls] || '#fff', this.time);
+  };
+  /** nearby bots react to what happens to the player / the world */
+  P.botReact = function (kind, chance = 0.5, radius = 420) {
+    if (!this.npcs) return; let k = 0; for (const o of this.npcs) { if (!o.adv || o.mode === 'dead' || o.mode === 'leave' || dist(o, this.player) > radius || this.rnd() > chance * (o.tr ? o.tr.chatty + 0.3 : 1) || k >= 2) continue; k++; const b = BL.pickBubble(kind, o.adv, this.rnd, o.lang); if (b) this.later(0.8 + this.rnd() * 2.2, () => this.botSpeak(o, b.text, b.emote)); }
+  };
+  P.botInitEvents = function () {
+    if (this._botEv) return; this._botEv = true;
+    this.on('boss', () => this.botReact('bossdown', 0.7)); this.on('levelup', () => this.botReact('congrats', 0.6)); this.on('death', () => this.botReact('ondeath', 0.5));
+  };
+  /** the player typed `text`: pending invitations get answered first, otherwise up to 3 near bots may answer (after a typing delay) */
+  P.botHearChat = function (text) {
+    if (!this.npcs) return false; const p = this.player, pend = this._pending && this._pending.until > this.time && !this._pending.bot.gone ? this._pending : null;
+    const near = this.npcs.filter(n => n.adv && n.mode !== 'dead' && n.mode !== 'leave' && dist(n, p) < 260 && !n.typing).sort((a, b) => dist(a, p) - dist(b, p) + (this.rnd() - 0.5) * 60);
+    if (pend && near.includes(pend.bot)) { near.splice(near.indexOf(pend.bot), 1); near.unshift(pend.bot); }
+    let answered = 0;
+    for (const n of near.slice(0, 3)) {
+      const ctx = pend && pend.bot === n ? { pending: pend.kind } : {}; const r = BL.chatReply(text, n.adv, this.rnd, this.lang, ctx); if (!r) continue;
+      if (ctx.pending && (r.intent === 'yes' || r.intent === 'no')) this._pending = null;
+      n.typing = true; face(n, p.x, p.y); n.say = { text: '...', emote: '', t: 0, dur: r.delay + 0.2 };
+      this.later(r.delay + answered * 1.1, () => { n.typing = false; if (n.gone || n.mode === 'dead') return; this.botSpeak(n, r.text); if (r.action === 'joinParty') this.botJoinPlayer(n); else if (r.action === 'openTrade') this.ui.show('adventurer', n.adv.id); });
+      stat(this, 'replies'); answered++; if (answered >= 2) break;
+    }
+    return answered > 0;
+  };
+  /** a bot becomes the player's temporary party member: follows, tanks / heals, leaves after a while */
+  P.botJoinPlayer = function (n) {
+    n.pp = { until: this.time + 150 }; n.sit = false; stat(this, 'joined'); const th = this.lang === 'th';
+    this.msgLog?.push('sys', th ? '[ปาร์ตี้] ' + n.adv.name + ' เข้าร่วมปาร์ตี้ของคุณ (ชั่วคราว)' : '[Party] ' + n.adv.name + ' joined your party (temporary)', '#9be37a', this.time);
+  };
+  P.botLeavePlayer = function (n) { n.pp = null; this.msgLog?.push('sys', this.lang === 'th' ? '[ปาร์ตี้] ' + n.adv.name + ' ออกจากปาร์ตี้' : '[Party] ' + n.adv.name + ' left your party', '#9be37a', this.time); this.botSay(n, 'leave', 1); };
+  /** a bot asks the player something (party / trade); the player answers in chat */
+  P.botInvite = function (n, kind) {
+    n.invited = true; this._pending = { bot: n, kind, until: this.time + 20 }; const b = BL.pickBubble(kind === 'party' ? 'inviteParty' : 'inviteTrade', n.adv, this.rnd, this.lang === 'th' ? 'th' : 'en'); n.sayCd = 0; this.botSpeak(n, b.text, '?'); stat(this, 'invites');
+    this.msgLog?.push('sys', this.lang === 'th' ? '[แชท] พิมพ์ "ได้" หรือ "ไม่" เพื่อตอบ ' + n.adv.name : '[Chat] type "yes" or "no" to answer ' + n.adv.name, '#ffe27a', this.time);
+  };
+  /** background world / guild channel chatter in the log (people you cannot see) */
+  P.botChannel = function () {
+    const sim = this.sim; if (!sim || !this.msgLog) return; const pool = sim.adventurers.filter(a => a.alive && !a.retired); if (!pool.length) return; const a = pool[(this.rnd() * pool.length) | 0];
+    const guild = a.guild && this.rnd() < 0.4, lang = BL.botLang(a, this.lang), tag = guild ? (this.lang === 'th' ? '[กิลด์]' : '[Guild]') : (this.lang === 'th' ? '[โลก]' : '[World]');
+    this.msgLog.push('chat', tag + ' ' + a.name + ': ' + BL.channelLine(a, this.rnd, lang), guild ? '#7fe08a' : '#ffd890', this.time); stat(this, 'channel');
+  };
+  /** a ground drop a bot wants (fair play: the player gets first pick; legendary / boss drops are left alone) */
+  P.botLootTarget = function (n) {
+    const p = this.player, tr = n.tr; let best = null, bs = 1e9; const reach = 90 + tr.loot * 120;
+    for (const d of this.drops) {
+      if (d.t < 1.2 + tr.react || (d.inst?.rarity || 0) >= 4 || d.base?.type === 'gold' && false) continue; if (d.claimed && d.claimed !== n && !d.claimed.gone && d.claimed.mode !== 'dead' && dist(d.claimed, d) < dist(n, d)) continue;
+      const db = dist(n, d), dp = dist(p, d); if (db > reach || (dp < db * 0.9 && d.t < 6)) continue; if (db < bs) { bs = db; best = d; }
+    }
+    return best;
+  };
+  P.botTakeDrop = function (n, d) {
+    const i = this.drops.indexOf(d); if (i < 0) return; this.drops.splice(i, 1); stat(this, 'looted'); const sim = this.sim;
+    if (n.ref && sim.materials?.length) sim._addInv(n.ref, sim.materials[(this.rnd() * sim.materials.length) | 0], 1);
+    if (dist(n, this.player) < SHOW_FX) { this.floatText(d.x, d.y - 10, '+', '#ffe9a8', 0.6); this.fx('pickups/collect-burst', d.x, d.y - 4, { light: 0.2 }); if (dist(n, this.player) < 90 && this.rnd() < 0.5) this.botSay(n, 'sorry', 1); else if ((d.inst?.rarity || 0) >= 2) this.botSay(n, 'loot', 0.6); }
+  };
+  P.botDodge = function (n, m) {
+    const a = Math.atan2(n.y - m.y, n.x - m.x), s = this.rnd() < 0.5 ? 1 : -1; let ang = a + 1.45 * s; if (blocked(this.map, n.x + Math.cos(ang) * 24, n.y + Math.sin(ang) * 24, 5)) ang = a - 1.45 * s;
+    n.dash = { vx: Math.cos(ang) * 190, vy: Math.sin(ang) * 190, t: 0.22 }; n.iframe = 0.42; n.dodgeCd = 2.4 + this.rnd() * 1.5; n.anim = 'walk'; n.dir = dirFromAngle(ang); stat(this, 'dodges');
+    if (dist(n, this.player) < SHOW_FX) this.fx('spawn/poof', n.x, n.y - 2, { light: 0.1 });
   };
 
   // ---------------------------------------------------------------------------------------------------------------
   // per-frame driver
   // ---------------------------------------------------------------------------------------------------------------
   P.updateAmbient = function (dt) {
-    if (!this.sim || !this.map) return; const bt = this._bt || (this._bt = { t: 1, sim: 0 }); bt.t -= dt;
+    if (!this.sim || !this.map) return; const bt = this._bt || (this._bt = { t: 1, sim: 0, ch: 14 }); bt.t -= dt; this.botInitEvents(); if ((bt.ch -= dt) <= 0) { bt.ch = 22 + this.rnd() * 30; this.botChannel(); }
     if (bt.t <= 0) { bt.t = 2.2; this.refreshAmbient(true); }
     const p = this.player; this._bubbles = 0; let any = false;
     for (const n of this.npcs) {
-      if (!n.adv) continue; any = true; const d = dist(n, p); n.life += dt; if (n.sayCd > 0) n.sayCd -= dt; if (n.say) { n.say.t += dt; if (n.say.t > n.say.dur) n.say = null; else this._bubbles++; }
+      if (!n.adv) continue; any = true; const d = dist(n, p); n.life += dt; if (n.sayCd > 0) n.sayCd -= dt; if (n.pp && this.time > n.pp.until) this.botLeavePlayer(n); if (n.say) { n.say.t += dt; if (n.say.t > n.say.dur) n.say = null; else this._bubbles++; }
       const lod = d < NEAR ? 0 : d < MID ? 1 : 2; n.acc += dt;
       if (lod === 1 && n.acc < 0.15) { n.animT += dt; continue; } const step = n.acc; n.acc = 0; n.animT += step;
       if (n.hitT > 0) n.hitT -= step;
@@ -129,8 +209,12 @@ export function installBotPlay(G) {
   // ---------------------------------------------------------------------------------------------------------------
   const INTENT_FACE_T = { repair: [5.5, 9], rest: [7, 12], chat: [6, 12], party: [6, 10], quest: [4, 7], sell: [3.5, 6], buy: [3.5, 6] };
   P.botSpot = function (n, d, intent) {
+    let q = 0; if (!(intent === 'chat' || intent === 'party' || intent.startsWith('loiter')) && d.id) for (const o of this.npcs) if (o.adv && o !== n && o.poi && o.poi.id === d.id && (o.stage === 'do' || o.stage === 'go') && o.adv.id < n.adv.id) q++;
+    const key = intent + '|' + n.pi + '|' + q + '|' + (n.loiterK || 0); if (n.spot && n.spot.key === key) return n.spot.v; n.spot = { key, v: this.botSpotRaw(n, d, intent, q) }; return n.spot.v;
+  };
+  P.botSpotRaw = function (n, d, intent, q) {
     const h = hashStr(n.adv.id + intent), ring = intent === 'chat' || intent === 'party' || intent.startsWith('loiter');
-    const ang = ring ? (h % 360) / 360 * 6.283 : 0.9 + (h % 100) / 100 * 1.3, r = ring ? 26 + (h >> 4) % 14 : 14 + (h >> 4) % 12; const c = this.botFree(d.x + Math.cos(ang) * r, d.y + Math.sin(ang) * r * (ring ? 0.8 : 1)); return c || { x: d.x, y: d.y };
+    const ang = ring ? (h % 360) / 360 * 6.283 : 0.9 + (h % 100) / 100 * 1.3, r = (ring ? 26 + (h >> 4) % 14 : 14 + (h >> 4) % 12) + (ring ? 0 : q * 11); const c = this.botFree(d.x + Math.cos(ang) * r, d.y + Math.sin(ang) * r * (ring ? 0.8 : 1)); return c || { x: d.x, y: d.y };
   };
   P.botTown = function (n, dt, lod, d) {
     const pois = this.botPois(), sim = this.sim;
@@ -156,11 +240,12 @@ export function installBotPlay(G) {
     n.doT -= dt; n.moving = false; n.anim = 'idle'; n.sit = intent === 'rest';
     if (intent === 'repair') { n.swing = (n.swing || 0) - dt; if (n.swing <= 0) { n.swing = 1.1; n.anim = 'attack'; n.animT = 0; n.animAt = n.life; if (lod === 0 && d < SHOW_FX && n.poi) this.fx('impacts/hit-flash', n.poi.x, n.poi.y - 6, { light: 0.2 }); } if (n.life - (n.animAt || -9) < 0.5) n.anim = 'attack'; }
     else if (intent === 'chat' || intent === 'party' || intent === 'loiter') {
-      n.look2 = (n.look2 || 0) - dt; if (n.look2 <= 0) { n.look2 = 1.5 + this.rnd() * 3; let best = null, bd = 90; for (const o of this.npcs) { if (!o.adv || o === n) continue; const dd = dist(o, n); if (dd < bd) { bd = dd; best = o; } } if (best) face(n, best.x, best.y); else n.dir = ['down', 'left', 'right', 'up', 'down_left', 'down_right'][(this.rnd() * 6) | 0]; if (best && this.rnd() < 0.5) this.botSay(n, intent === 'party' ? 'party' : 'chat', 0.6); }
+      n.look2 = (n.look2 || 0) - dt; if (n.look2 <= 0) { n.look2 = 1.5 + this.rnd() * 3; let best = null, bd = 90; for (const o of this.npcs) { if (!o.adv || o === n) continue; const dd = dist(o, n); if (dd < bd) { bd = dd; best = o; } } if (best) face(n, best.x, best.y); else n.dir = ['down', 'left', 'right', 'up', 'down_left', 'down_right'][(this.rnd() * 6) | 0]; if (best && this.rnd() < 0.5) this.botSay(n, intent === 'party' ? 'party' : 'chat', 0.6); else if (this.rnd() < 0.12) this.botSay(n, 'emote', 1); }
     } else if (intent === 'rest') { if (lod === 0 && d < SHOW_FX && ((n.life * 2) | 0) % 5 === 0 && (n.healFx || 0) < n.life - 2) { n.healFx = n.life; this.fx('holy/heal', n.x, n.y, { light: 0.3 }); } }
     else if (n.poi) { n.look2 = (n.look2 || 0) - dt; if (n.look2 <= 0) { n.look2 = 2 + this.rnd() * 2; if (this.rnd() < 0.4) n.dir = ['down', 'left', 'right'][(this.rnd() * 3) | 0]; else face(n, n.poi.x, n.poi.y - 8); } }
     if (n.doT <= 0) { n.sit = false; n.stage = 'go'; if (intent === 'loiter') { n.pi = plan.length; n.loiterK = ((n.loiterK || 0) + 1) % 5; } else n.pi++; }
     // greet the player when they stand close
+    if (d < 90 && !n.invited && n.life > 6 && !(this._pending && this._pending.until > this.time) && n.mode === 'plan' && n.stage === 'do' && (n.adv.pers?.social ?? 0.5) > 0.6 && h01(n.adv.id, 'inv' + ((this.time / 200) | 0)) < 0.45) this.botInvite(n, h01(n.adv.id, 'k') < 0.7 ? 'party' : 'trade');
     if (d < 60 && !n.greeted && n.life > 3) { n.greeted = true; this.botSay(n, 'hello', 0.5); face(n, this.player.x, this.player.y); } else if (d > 160) n.greeted = false;
   };
 
@@ -196,6 +281,7 @@ export function installBotPlay(G) {
   P.botDie = function (n) {
     n.hp = 0; n.mode = 'dead'; n.dead = true; n.deadT = 3.2; n.anim = 'death'; n.animT = 0; n.moving = false; n.tgt = null; n.sit = false;
     if (dist(n, this.player) < SHOW_FX) { this.fx('spawn/soul-rise', n.x, n.y); this.botSay(n, 'die', 1); }
+    for (const o of this.npcs) if (o.adv && o !== n && !o.dead && dist(o, n) < 170 && this.rnd() < 0.35) this.later(0.8 + this.rnd(), () => this.botSay(o, 'ondeath', 1));
     stat(this, 'deaths'); this.sim.creditDeath(n.adv.id); if (n.ref) n.ref.vis = false; n.noVis = true;
   };
   /** monsters near bots: pick the nearest of player / bot as victim, resolve their strikes against bots */
@@ -212,7 +298,11 @@ export function installBotPlay(G) {
       const dp = dist(m, p), db = dist(m, bt);
       if (dp < db * 0.9 && dp < (m.def.aggro || 120) * 1.3) { if (m.teamTarget === bt) m.teamTarget = null; } else if (m.teamTarget !== bt) m.teamTarget = bt;
       if (db > 420) { m._bt = null; m.teamTarget = null; m.aggro = false; continue; }
-      if (m.teamTarget === bt) { if (m._wasWind && m.state === 'recover') { const reach = m.def.ai === 'ranged' || m.def.ai === 'caster' ? 175 : 30 + m.r + 8; if (db <= reach) this.botHurt(bt, m); } }
+      if (m.teamTarget === bt) {
+        const wind = m.state === 'windup'; if (wind && !m._wasWind) bt._dodgePlan = bt.dodgeCd <= 0 && bt.tr && this.rnd() < bt.tr.dodge ? { at: this.time + bt.tr.react * 0.7, m } : null;
+        if (bt._dodgePlan && bt._dodgePlan.m === m) { if (wind && this.time >= bt._dodgePlan.at) { this.botDodge(bt, m); bt._dodgePlan = null; } else if (!wind) bt._dodgePlan = null; }
+        if (m._wasWind && m.state === 'recover') { const reach = m.def.ai === 'ranged' || m.def.ai === 'caster' ? 175 : 30 + m.r + 8; if (db <= reach) { if (bt.iframe > 0 || bt.dash) { stat(this, 'dodged'); if (dist(bt, p) < SHOW_FX && this.rnd() < 0.3) this.botSay(bt, 'dodge', 1); } else this.botHurt(bt, m); } }
+      }
       m._wasWind = m.state === 'windup';
     }
   };
@@ -239,15 +329,22 @@ export function installBotPlay(G) {
     // party: lowest id on this map leads
     if (adv.party) { n.leader = this.npcs.filter(o => o.adv && o.adv.party === adv.party && !o.dead && o.mode !== 'leave').sort((a, b) => a.adv.id < b.adv.id ? -1 : 1)[0] || null; } else n.leader = null;
     if (n.potCd > 0) n.potCd -= dt; if (n.skCd > 0) n.skCd -= dt; if (n.atkT > 0) n.atkT -= dt; if (n.animLock > 0) n.animLock -= dt;
+    for (const k of ['reactT', 'pauseT', 'afkT', 'dodgeCd', 'iframe', 'tauntCd', 'healCd']) if (n[k] > 0) n[k] -= dt; n.mp = Math.min(n.maxMp, n.mp + n.maxMp * 0.018 * dt);
+    if (n.dash) { const ds = n.dash; tryMove(map, n, ds.vx * dt, ds.vy * dt, 5); n.moving = true; n.anim = 'walk'; if ((ds.t -= dt) <= 0) n.dash = null; return; }
+    if (n.pp) n.leader = p; else if (adv.party) { /* leader set above */ }
     n.think -= dt;
     if (n.think <= 0) {
-      n.think = 0.25 + this.rnd() * 0.1;
+      n.think = 0.25 + this.rnd() * 0.1; const tr = n.tr;
       let enemies = 0, strongNear = false;
       for (const m of this.monsters) { if (m.dead || m.ally) continue; const dd = dist(m, n); if (dd > 190) continue; if (m.aggro && (m._bt === n || m.teamTarget === n)) enemies++; if (m.aggro && !m.boss && BL.tooStrong(n.lvl, m, 0.4) && dd < 150) strongNear = true; }
       const boss = this.monsters.find(m => m.boss && !m.dead && !m.ally); const bossNear = !!boss && (dist(boss, n) < 230 || (boss.aggro && dist(boss, n) < 340)) && !this.arena;
       if (n.tgt && (n.tgt.dead || dist(n.tgt, n) > 460)) n.tgt = null;
       if (!n.tgt) n.tgt = this.botPickTarget(n, 520);
-      const dec = BL.fieldDecision({ hpf: n.hp / n.maxHp, pots: n.pots > 0, potCd: n.potCd > 0, bossNear, strongNear, enemies, target: !!n.tgt, resting: n.mode === 'rest' });
+      n.enemiesNear = enemies; if (n.tgt !== n.lastTgt) { n.lastTgt = n.tgt; if (n.tgt) n.reactT = tr.react * (0.5 + this.rnd()); }
+      if ((n.mode === 'fight') && !n.pauseT && this.rnd() < tr.hesitate) n.pauseT = 0.3 + this.rnd() * 0.6;
+      if (!enemies && !n.tgt && !n.afkT && (n.mode === 'seek') && !n.leader && this.rnd() < tr.afkP) { n.afkT = 3 + this.rnd() * 6; n.look2 = 0; this.botSay(n, this.rnd() < 0.5 ? 'afk' : this.rnd() < 0.5 ? 'complain' : 'emote', 0.8); }
+      this.botSupport(n);
+      const dec = BL.fieldDecision({ potAt: tr.potAt, hpf: n.hp / n.maxHp, pots: n.pots > 0, potCd: n.potCd > 0, bossNear, strongNear, enemies, target: !!n.tgt, resting: n.mode === 'rest' });
       if (dec !== n.mode && !(n.mode === 'enter' && dec === 'seek')) { if (dec === 'flee' && n.mode !== 'flee') { n.fleeT = 4.5; this.botSay(n, 'flee', 1); n.threat = boss && bossNear ? boss : null; } if (dec === 'rest' && n.mode !== 'rest') this.botSay(n, 'rest', 0.5); n.mode = dec; n.path = null; }
       if (dec === 'seek' && n.mode !== 'enter') n.mode = 'seek';
     }
@@ -269,28 +366,54 @@ export function installBotPlay(G) {
     if (tgt) {
       const dd = dist(tgt, n), reach = st.ranged ? st.range : st.range + tgt.r * 0.6, want = st.ranged ? reach * 0.85 : reach * 0.8;
       if (dd > want || (st.ranged && !hasLOS(map, n.x, n.y, tgt.x, tgt.y))) { this.botGo(n, tgt.x, tgt.y, st.speed * (dd > 140 ? 1 : 0.9), dt, want * 0.6); n.mode = 'fight'; }
-      else { face(n, tgt.x, tgt.y); n.mode = 'fight'; if (st.ranged && dd < st.range * 0.4) { const a = Math.atan2(n.y - tgt.y, n.x - tgt.x); tryMove(map, n, Math.cos(a) * st.speed * 0.5 * dt, Math.sin(a) * st.speed * 0.5 * dt, 5); n.moving = true; n.anim = 'walk'; }
-        if (n.atkT <= 0) this.botAttack(n, tgt, d);
+      else { face(n, tgt.x, tgt.y); n.mode = 'fight'; if (n.pauseT > 0) { n.anim = 'idle'; return; }
+        if (st.ranged && n.tr.kite && n.animLock <= 0) { // kite: back off from anything that closes in, strafe while the shot is on cooldown
+          let thr = null, td = 78; for (const m of this.monsters) if (!m.dead && !m.ally && m.aggro && (m === tgt || m._bt === n || m.teamTarget === n)) { const q = dist(m, n); if (q < td) { td = q; thr = m; } }
+          if (thr && n.atkT > 0.1) { const a = Math.atan2(n.y - thr.y, n.x - thr.x); tryMove(map, n, Math.cos(a) * st.speed * 0.85 * dt, Math.sin(a) * st.speed * 0.85 * dt, 5); n.moving = true; n.anim = 'walk'; n.dir = dirFromAngle(a + Math.PI); }
+          else if (!thr && n.atkT > 0.2) { if ((n.strafeT -= dt) <= 0) { n.strafeT = 1.2 + this.rnd() * 1.5; n.strafeS = -n.strafeS; } const a = Math.atan2(tgt.y - n.y, tgt.x - n.x) + 1.57 * n.strafeS; tryMove(map, n, Math.cos(a) * st.speed * 0.32 * dt, Math.sin(a) * st.speed * 0.32 * dt, 5); n.moving = true; n.anim = 'walk'; }
+        } else if (st.ranged && dd < st.range * 0.4) { const a = Math.atan2(n.y - tgt.y, n.x - tgt.x); tryMove(map, n, Math.cos(a) * st.speed * 0.5 * dt, Math.sin(a) * st.speed * 0.5 * dt, 5); n.moving = true; n.anim = 'walk'; }
+        if (n.atkT <= 0 && n.reactT <= 0) this.botAttack(n, tgt, d);
         if (!tgt.aggro && dist(tgt, p) > 80) { tgt.aggro = true; tgt._bt = n; tgt.teamTarget = n; } }
       return;
     }
-    // no target: follow the party leader or walk toward a hunting ground
+    // no target: pick up a drop, stand around (AFK), follow the party leader or walk the farming route
+    if (n.afkT > 0) { n.anim = 'idle'; n.look2 = (n.look2 || 0) - dt; if (n.look2 <= 0) { n.look2 = 0.8 + this.rnd() * 1.6; n.dir = ['down', 'left', 'right', 'up', 'down_left', 'down_right', 'up_left', 'up_right'][(this.rnd() * 8) | 0]; } return; }
+    if (!n.lootD || !this.drops.includes(n.lootD)) { n.lootD = n.tr.loot > 0.45 && this.drops.length && this.rnd() < 0.5 ? this.botLootTarget(n) : null; if (n.lootD) n.lootD.claimed = n; }
+    if (n.lootD) { if (this.botGo(n, n.lootD.x, n.lootD.y, st.speed * 0.95, dt, 12)) { this.botTakeDrop(n, n.lootD); n.lootD = null; } return; }
     const lead = n.leader && n.leader !== n ? n.leader : null;
     if (lead && dist(lead, n) > 54) { this.botGo(n, lead.x + (h01(adv.id) - 0.5) * 36, lead.y + 24, st.speed * 0.9, dt, 20); return; }
     if (lead) { n.anim = 'idle'; return; }
     n.roamT = (n.roamT || 0) - dt; const pts = map.spawnPoints || [];
-    if (!n.goal || n.roamT <= 0 || dist(n, n.goal) < 24) { if (pts.length) { let best = null, bd = 1e9; for (let i = 0; i < 6; i++) { const q = pts[(this.rnd() * pts.length) | 0]; const dd = dist(q, n); if (dd > 120 && dd < bd) { bd = dd; best = q; } } n.goal = best ? { x: best.x, y: best.y } : { x: n.x + 60, y: n.y }; } n.roamT = 14 + this.rnd() * 8; n.path = null; }
+    if (!n.goal || n.roamT <= 0 || dist(n, n.goal) < 24) {
+      if (pts.length) {
+        const brave = adv.pers?.bravery ?? 0.5; if (!n.route || n.ri >= n.route.length || n.routeMap !== this.mapDef.id) { n.routeMap = this.mapDef.id; n.route = BL.buildRoute(pts.filter(q => dist(q, n) < 700 && dist(q, n) > 40), n, 6, q => BL.routeBad(this.monsters, n.lvl, q, brave)); n.ri = 0; }
+        if (n.route.length) { n.goal = n.route[n.ri++]; if (BL.routeBad(this.monsters, n.lvl, n.goal, brave)) { n.route = null; n.goal = { x: n.x + (this.rnd() - 0.5) * 80, y: n.y + (this.rnd() - 0.5) * 80 }; } }
+        else { let best = null, bd = 1e9; for (let i = 0; i < 6; i++) { const q = pts[(this.rnd() * pts.length) | 0]; const dd = dist(q, n); if (dd > 120 && dd < bd) { bd = dd; best = q; } } n.goal = best ? { x: best.x, y: best.y } : { x: n.x + 60, y: n.y }; }
+      } n.roamT = 14 + this.rnd() * 8; n.path = null;
+    }
     this.botGo(n, n.goal.x, n.goal.y, st.speed * 0.85, dt, 20); n.mode = 'seek';
+  };
+  /** party play: tanks pull aggro off weaker party members, healers (and any bot with a heal) top up allies and the player */
+  P.botSupport = function (n) {
+    const adv = n.adv, p = this.player, allies = this.npcs.filter(o => o.adv && o !== n && !o.dead && o.mode !== 'leave' && ((adv.party && o.adv.party === adv.party) || n.pp));
+    if (!allies.length && !n.pp) return;
+    if ((adv.cls === 'swordsman' || adv.cls === 'paladin') && !(n.tauntCd > 0)) for (const m of this.monsters) { if (m.dead || m.ally || m.boss || !m._bt || m._bt === n || !m._bt.adv || dist(m, n) > 130 || !allies.includes(m._bt) && m._bt !== n) continue; m._bt = n; m.teamTarget = n; n.tauntCd = 8; this.botSay(n, 'taunt', 0.8); if (dist(n, p) < SHOW_FX) this.fx('impacts/hit-flash', m.x, m.y - 8, { light: 0.2 }); break; }
+    const heal = this.botSkills(adv.cls, n.lvl).find(s => s.kind === 'heal'); if (!heal || n.healCd > 0 || n.mp < (heal.mp || 0)) return;
+    let w = null, wf = 0.55; for (const o of allies) { const f = o.hp / o.maxHp; if (f < wf && dist(o, n) < 170) { wf = f; w = o; } } const pf = p.hp / p.maxHp; let toPlayer = false; if (n.pp && pf < Math.min(0.5, wf) && dist(p, n) < 170 && !p.dead) toPlayer = true;
+    if (!w && !toPlayer) return; n.healCd = Math.max(5, (heal.cd || 6)); n.mp -= heal.mp || 0; n.anim = 'cast'; n.animT = 0; n.animLock = 0.4; stat(this, 'heals');
+    const tx = toPlayer ? p : w; if (toPlayer) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.2); } else w.hp = Math.min(w.maxHp, w.hp + w.maxHp * 0.3); face(n, tx.x, tx.y);
+    if (dist(n, p) < SHOW_FX) { this.fx('holy/heal', tx.x, tx.y, { light: 0.35 }); this.botSay(n, 'healing', 0.7); }
   };
   P.botAttack = function (n, tgt, d) {
     const st = n.st, sim = this.sim, adv = n.ref || n.adv; const aim = Math.atan2(tgt.y - n.y, tgt.x - n.x); face(n, tgt.x, tgt.y);
     const show = d < SHOW_FX && this.fxm.list.length < this.fxm.maxFx * 0.75; const sks = this.botSkills(n.adv.cls, n.lvl);
-    let sk = null; if (n.skCd <= 0 && sks.length) { const hurt = n.hp < n.maxHp * 0.55; const pool = hurt ? sks : sks.filter(s => ATTACK_KINDS.has(s.kind)); if (pool.length) sk = pool[(this.rnd() * pool.length) | 0]; }
+    let sk = null; if (n.skCd <= 0 && sks.length) sk = BL.pickSkill(sks, n.skCds, { now: this.time, mp: n.mp, maxMp: n.maxMp, hpf: n.hp / n.maxHp, enemies: n.enemiesNear || 1, buffed: (n.buffT || 0) > this.time }, this.rnd);
+    if (sk) { n.skCds[sk.id] = this.time + (sk.cd || 3); n.mp = Math.max(0, n.mp - (sk.mp || 0)); n.skCd = 0.9 + this.rnd() * 0.8; if (sk.kind === 'buff' || sk.kind === 'shield') n.buffT = this.time + ((sk.params && sk.params.dur) || 8); }
     n.atkT = st.atkCd * (0.9 + this.rnd() * 0.3) + 0.25;
-    if (sk && SELF_KINDS.has(sk.kind)) { n.skCd = (sk.cd || 6) + 2; if (sk.kind === 'heal') n.hp = Math.min(n.maxHp, n.hp + n.maxHp * 0.25); if (show && this.time > (this._botVfxT || 0)) { castVfx(this.botProxy(n, aim), sk, aim); this._botVfxT = this.time + 0.35; } n.anim = 'cast'; n.animT = 0; n.animLock = 0.4; return; }
+    if (sk && SELF_KINDS.has(sk.kind)) { if (sk.kind === 'heal') n.hp = Math.min(n.maxHp, n.hp + n.maxHp * 0.25); if (show && this.time > (this._botVfxT || 0)) { castVfx(this.botProxy(n, aim), sk, aim); this._botVfxT = this.time + 0.35; } n.anim = 'cast'; n.animT = 0; n.animLock = 0.4; return; }
     const melee = !st.ranged; n.anim = sk ? (sk.kind === 'slash' || sk.kind === 'thrust' ? 'attack' : 'cast') : melee ? 'attack' : 'cast'; n.animT = 0; n.animLock = 0.38;
     if (sk) {
-      stat(this, 'skills'); n.skCd = Math.max(2.5, (sk.cd || 3) * 0.9 + this.rnd() * 2); const P0 = sk.params || {}, rad = Math.max(30, Math.min(96, (P0.radius || P0.range || 3) * (((P0.radius || P0.range || 3) <= 20) ? TS : 1)));
+      stat(this, 'skills'); const P0 = sk.params || {}, rad = Math.max(30, Math.min(96, (P0.radius || P0.range || 3) * (((P0.radius || P0.range || 3) <= 20) ? TS : 1)));
       const hitList = []; const k = sk.kind;
       if (k === 'projectile') hitList.push(tgt); else if (k === 'ground') { for (const m of this.monsters) if (!m.dead && !m.ally && !m.boss && dist(m, tgt) < rad) hitList.push(m); } else { for (const m of this.monsters) if (!m.dead && !m.ally && !m.boss && dist(m, n) < rad + m.r + (k === 'thrust' || k === 'beam' ? 30 : 6) && Math.abs(Math.atan2(Math.sin(Math.atan2(m.y - n.y, m.x - n.x) - aim), Math.cos(Math.atan2(m.y - n.y, m.x - n.x) - aim))) < (k === 'nova' || k === 'drain' ? 4 : 1.2)) hitList.push(m); }
       if (!hitList.includes(tgt) && k !== 'ground' && dist(tgt, n) < rad + 20) hitList.push(tgt);
@@ -299,9 +422,10 @@ export function installBotPlay(G) {
       for (const m of hitList.slice(0, 5)) { const dmg = BL.botHitDamage(adv, m, this.rnd, true); const delay = k === 'projectile' ? Math.min(0.6, dist(m, n) / 300) : k === 'ground' ? (P0.delay ?? 0.4) : 0.12; this.later(delay, () => { if (!m.dead && n.mode !== 'dead') this.botHurtMon(n, m, dmg, show); }); }
       return;
     }
-    const dmg = BL.botHitDamage(adv, tgt, this.rnd, false);
-    if (melee) { if (show && this.time > (this._botVfxT || 0)) { this._botVfxT = this.time + 0.3; const wt = n.look.weaponType; try { basicVfx(this.botProxy(n, aim), wt, aim, 34, false, 'physical', (n.combo = ((n.combo || 0) + 1) % 3)); } catch (e) { } } this.later(0.12, () => { if (!tgt.dead && n.mode !== 'dead') this.botHurtMon(n, tgt, dmg, show); }); }
-    else { if (show) this.spawnProjectile({ x: n.x + Math.cos(aim) * 8, y: n.y - 6 + Math.sin(aim) * 8, a: aim, speed: 280, dmg: 0, sk: { kind: 'projectile', params: { element: 'physical' } }, el: n.adv.cls === 'archer' ? 'physical' : 'arcane', life: Math.min(0.8, dist(tgt, n) / 280 + 0.05), hit: ALWAYS, size: 2, arrow: n.adv.cls === 'archer' }); this.later(Math.min(0.5, dist(tgt, n) / 280), () => { if (!tgt.dead && n.mode !== 'dead') this.botHurtMon(n, tgt, dmg, show); }); }
+    const dmg = BL.botHitDamage(adv, tgt, this.rnd, false), miss = this.rnd() < n.tr.missP * (1 + (st.ranged ? dist(tgt, n) / 160 : 0));
+    if (miss) { stat(this, 'misses'); if (d < SHOW_FX) this.floatText(tgt.x, tgt.y - tgt.h - 2, 'MISS', '#cfcfcf', 0.5); if (this.rnd() < 0.08) this.botSay(n, 'miss', 1); }
+    if (melee) { if (show && this.time > (this._botVfxT || 0)) { this._botVfxT = this.time + 0.3; const wt = n.look.weaponType; try { basicVfx(this.botProxy(n, aim), wt, aim, 34, false, 'physical', (n.combo = ((n.combo || 0) + 1) % 3)); } catch (e) { } } if (!miss) this.later(0.12, () => { if (!tgt.dead && n.mode !== 'dead') this.botHurtMon(n, tgt, dmg, show); }); }
+    else { if (show) this.spawnProjectile({ x: n.x + Math.cos(aim) * 8, y: n.y - 6 + Math.sin(aim) * 8, a: aim + (this.rnd() - 0.5) * 2 * n.tr.aimErr * (miss ? 2 : 0.4), speed: 280, dmg: 0, sk: { kind: 'projectile', params: { element: 'physical' } }, el: n.adv.cls === 'archer' ? 'physical' : 'arcane', life: Math.min(0.8, dist(tgt, n) / 280 + 0.05), hit: ALWAYS, size: 2, arrow: n.adv.cls === 'archer' }); if (!miss) this.later(Math.min(0.5, dist(tgt, n) / 280), () => { if (!tgt.dead && n.mode !== 'dead') this.botHurtMon(n, tgt, dmg, show); }); }
   };
 
   // ---------------------------------------------------------------------------------------------------------------

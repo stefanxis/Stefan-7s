@@ -161,6 +161,7 @@ export function blocked(m, px, py, r) {
   return false;
 }
 export function tryMove(m, e, dx, dy, r = 5) {
+  if (e.noclip) { e.x = Math.max(4, Math.min(m.w * TS - 4, e.x + dx)); e.y = Math.max(4, Math.min(m.h * TS - 4, e.y + dy)); return; } // GM noclip (dev build toggle)
   if (!blocked(m, e.x + dx, e.y, r)) e.x += dx; if (!blocked(m, e.x, e.y + dy, r)) e.y += dy;
 }
 export function hasLOS(m, x0, y0, x1, y1) {

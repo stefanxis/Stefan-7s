@@ -7,6 +7,7 @@ import { rollDrops, rollItem, newPityState, makeInstance } from '../systems/loot
 import { buildMap, tryMove, blocked, TS, C } from './worldgen.js';
 import { castSkill, canCast, hitMonster, hitPlayer, applyStatus, tickStatus, isStunned, moveMul, WEAPON_RANGED, EL_COLOR, dealRaw } from './combat.js';
 import { makeMonster, makeBoss, updateMonster, makeDoppelganger } from './monsters.js';
+import { projectileHitsMinion } from './mai.js';
 import { FxManager } from './fxlib.js';
 import { hitVfx, basicVfx, projectileImpact, projectileTrail } from '../vfx/skillvfx.js';
 import { Input } from './input.js';
@@ -199,7 +200,7 @@ export class Game {
     this.stats.drops += items.length;
     if (!m.doppel) this.doppelStreakKill();
     this.emit('kill', { doppel: !!m.doppel, id: m.id, def: m.def, rank: m.rank, boss: m.boss, map: this.char.mapId, lvl: m.lvl });
-    if (!m.boss && !m.doppel && this.mapDef.kind !== 'dungeon' && this.mapDef.kind !== 'arena') this.respawnQ.push({ t: (30 + this.rnd() * 30) / (em.spawnMul || 1), def: m.def, x: m.home.x, y: m.home.y });
+    if (!m.boss && !m.doppel && !m.noRespawn && this.mapDef.kind !== 'dungeon' && this.mapDef.kind !== 'arena') this.respawnQ.push({ t: (30 + this.rnd() * 30) / (em.spawnMul || 1), def: m.def, x: m.home.x, y: m.home.y });
   }
   onBossKilled(m) {
     this.announce(this.t('boss.defeated') || 'BOSS DEFEATED', '#ffd84a'); this.slowmo(1.2, 0.3); this.shake(0.8, 8); const fl = this.char.flags; const kills = fl['boss_' + m.id] = (fl['boss_' + m.id] || 0) + 1;
@@ -379,7 +380,7 @@ export class Game {
       const nx = pr.x + Math.cos(pr.a) * pr.speed * dt, ny = pr.y + Math.sin(pr.a) * pr.speed * dt;
       if (blocked(this.map, nx, ny, 1)) { projectileImpact(this, { ...pr, radius: 0 }, pr.x, pr.y); this.projectiles.splice(i, 1); continue; }
       pr.x = nx; pr.y = ny; projectileTrail(this, pr, dt); pr.trail = pr.trail || []; pr.trail.push({ x: nx, y: ny }); if (pr.trail.length > 6) pr.trail.shift();
-      if (pr.hostile) { if (pr.team && this.teamProjectile(pr)) { this.projectiles.splice(i, 1); continue; } if (pr.team === 'ally') continue; if (Math.hypot(p.x - pr.x, p.y - pr.y) < p.r + 4 && !p.dead) { hitPlayer(this, pr.src, pr.dmg, { element: pr.el, kind: 'projectile', status: pr.status, magic: pr.el !== 'physical' }); this.projectiles.splice(i, 1); } continue; }
+      if (pr.hostile) { if (pr.team && this.teamProjectile(pr)) { this.projectiles.splice(i, 1); continue; } if (!pr.team && this.minions.length && projectileHitsMinion(this, pr)) { this.projectiles.splice(i, 1); continue; } if (pr.team === 'ally') continue; if (Math.hypot(p.x - pr.x, p.y - pr.y) < p.r + 4 && !p.dead) { hitPlayer(this, pr.src, pr.dmg, { element: pr.el, kind: 'projectile', status: pr.status, magic: pr.el !== 'physical' }); this.projectiles.splice(i, 1); } continue; }
       for (const m of this.monsters) { if (m.dead || m.invuln || m.ally || pr.hit.has(m)) continue; if (Math.hypot(m.x - pr.x, m.y - pr.y) < m.r + pr.size + 1) { pr.hit.add(m); hitMonster(this, m, pr.sk || { kind: 'projectile', params: { element: pr.el } }, pr.dmg, { kb: 12, attacker: pr.attackerOverride }); if (pr.radius) { projectileImpact(this, pr, pr.x, pr.y); for (const o of this.monstersIn(pr.x, pr.y, pr.radius)) if (o !== m) hitMonster(this, o, pr.sk || { kind: 'projectile', params: {} }, pr.dmg * 0.6); } if (pr.pierce-- <= 0) { pr.life = 0; } break; } }
     }
   }

@@ -18,7 +18,8 @@ import { TS, tryMove, blocked } from './worldgen.js';
 import { dirFromAngle } from '../art/sprite-dirs.js';
 import { DEFAULT_KEYS } from './input.js';
 
-export const DEV_BUILD = true; // local development build flag (Admin Tools gated; production builds set this false)
+/* Dev-build flag. `node tools/build.mjs --prod` defines __DS_PROD__ = true, which turns every admin/GM entry point off (menu, F2, HUD button, commands). */
+export const DEV_BUILD = !(typeof __DS_PROD__ !== 'undefined' && __DS_PROD__);
 
 export function installGlue(G) {
   const P = G.prototype;

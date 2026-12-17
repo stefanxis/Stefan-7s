@@ -6,6 +6,7 @@ import { steerTo, floorNear, navBeginFrame } from './nav.js';
 import { BOSS_TIERS, BOSS_AFFIXES } from '../data/monsters.js';
 import * as VK from '../vfx/kit.js';
 import { hitPlayer, isStunned, moveMul, tickStatus, applyStatus, EL_COLOR } from './combat.js';
+import * as MAI from './mai.js';
 
 const RANK_MUL = { normal: 1, elite: 2.2, champion: 3.2, miniboss: 6 };
 const RANK_NAME = { elite: 'Elite', champion: 'Champion', miniboss: 'Mini Boss' };
@@ -97,7 +98,7 @@ const ATK_BY_AI = {
   melee: { windup: 0.55, range: 20, cone: 1.3, rec: 0.5, cd: 1.3, dmg: 1 },
   swarm: { windup: 0.35, range: 16, cone: 1.2, rec: 0.3, cd: 0.9, dmg: 0.7 },
   tank: { windup: 0.9, range: 26, cone: 2.0, rec: 0.9, cd: 2.2, dmg: 1.6 },
-  charger: { windup: 0.8, range: 130, dash: true, rec: 0.7, cd: 2.6, dmg: 1.4 },
+  charger: { windup: 0.8, range: 92, dash: true, dashT: 0.42, rec: 0.7, cd: 2.6, dmg: 1.4 },
   ranged: { windup: 0.6, range: 150, proj: true, rec: 0.4, cd: 1.7, dmg: 0.9 },
   caster: { windup: 0.95, range: 170, zone: true, rec: 0.5, cd: 2.6, dmg: 1.3 },
 };
@@ -111,17 +112,22 @@ function sizedAi(m, base) {
 // Team battle (3v3 / guild war): foes and allies fight each other as well as the player. The ally AI is this same monster AI
 // aimed at m.teamTarget; all damage goes through real rules (hitPlayer / hitMonster / calcDamage in g.teamStrike).
 const teamSide = (g, m) => (g.arena && (m.ally || m.teamFoe)) ? (m.ally ? 'ally' : 'foe') : null;
-const victimsOf = (g, m) => { const s = teamSide(g, m); return s ? g.teamVictims(m, s) : [g.player]; };
+const victimsOf = (g, m) => {
+  const s = teamSide(g, m); if (s) return g.teamVictims(m, s);
+  const mt = m.mt; if (mt && mt !== g.player && !mt.dead && !m.teamTarget && g.minions?.length) return [g.player, ...g.minions.filter(q => !q.dead && !q.teamAlly && !q.invuln)];   // a monster that chose to fight a summon hits whatever stands in the zone
+  return [g.player];
+};
 const strike = (g, m, v, mul, o) => v === g.player ? hitPlayer(g, m, mul, o) : g.teamStrike(m, v, mul, o);
 export function updateMonster(g, m, dt) {
-  const p = g.player; const T = m.teamTarget && !m.teamTarget.dead ? m.teamTarget : p;
-  m.animT += dt; if (m.hitT > 0) m.hitT -= dt; if (m.spawnT > 0) { m.spawnT -= dt; return; }
+  const p = g.player; m.animT += dt; if (m.hitT > 0) m.hitT -= dt; if (m.spawnT > 0) { m.spawnT -= dt; return; }
   if (m.atkCd > 0) m.atkCd -= dt; if (m.tauntT > 0) m.tauntT -= dt;
   tickStatus(g, m, dt); if (m.dead) return;
   if (m.kbx || m.kby) { tryMove(g.map, m, m.kbx * dt, m.kby * dt, m.r); m.kbx *= 0.85; m.kby *= 0.85; if (Math.abs(m.kbx) + Math.abs(m.kby) < 4) m.kbx = m.kby = 0; }
   if (isStunned(m)) { m.tele = null; if (m.state === 'windup') m.state = 'idle'; m.anim = 'hit'; return; }
   if (m.boss) return updateBoss(g, m, dt);
-  const d = Math.hypot(T.x - m.x, T.y - m.y); const ai = m.doppel ? doppelAi(g, m, d) : sizedAi(m, ATK_BY_AI[m.def.ai] || ATK_BY_AI.melee);
+  const T = m.aggro || m.spawnT <= 0 ? MAI.pickTarget(g, m) : p;
+  const d = Math.hypot(T.x - m.x, T.y - m.y); if (m.state === 'idle' && m.move) m.move = null;
+  const ai = m.move || (m.doppel ? doppelAi(g, m, d) : sizedAi(m, ATK_BY_AI[m.def.ai] || ATK_BY_AI.melee));
   const aggroR = (m.def.aggro || 120) * (m.rank === 'normal' ? 1 : 1.3);
   const sees = d < aggroR && hasLOS(g.map, m.x, m.y, T.x, T.y) && !T.dead && !g.safe;
   if (sees || m.tauntT > 0) m.aggro = true; if (m.aggro && d > aggroR * 2.2 && !m.arena && !m.ally) m.aggro = false;
@@ -131,32 +137,21 @@ export function updateMonster(g, m, dt) {
   const face = (tx, ty) => { const a = Math.atan2(ty - m.y, tx - m.x); m.dir = dirFromAngle(a); m.flip = false; };
   if (m.status.fear) { const a = Math.atan2(m.y - p.y, m.x - p.x); tryMove(g.map, m, Math.cos(a) * sp * dt, Math.sin(a) * sp * dt, m.r); m.anim = 'walk'; face(m.x + Math.cos(a), m.y + Math.sin(a)); return; }
 
-  if (m.state === 'idle' && !m.doppel && !m.retreatT && lowHpRetreat(g, m)) startRetreat(g, m, 3.4);
+  if (m.state === 'idle' && !m.doppel && !m.retreatT && lowHpRetreat(g, m)) startRetreat(g, m, 4.2);
   if (m.retreatT > 0) return retreatStep(g, m, dt, sp, face);
   if (m.state === 'windup' && !m.tele) { m.state = 'idle'; m.curAi = null; }
   if (m.state === 'windup') {
+    if (m.holdT > 0 && m.st < m.tele.dur * 0.22) { m.holdT -= dt; m.anim = 'attack'; return; }        // feint: the telegraph stays up a moment longer (readable, never shortened)
     m.st -= dt; m.anim = 'attack'; m.tele.t = 1 - m.st / m.tele.dur;
-    if (m.st <= 0) { resolveAttack(g, m, ai); m.state = 'recover'; m.st = ai.rec; m.atkCd = ai.cd * (0.8 + g.rnd() * 0.5); m.tele = null; m.curAi = null; }
+    if (m.st <= 0) { resolveAttack(g, m, ai); m.state = 'recover'; m.st = ai.rec; m.tele = null; m.curAi = null; if (m.doppel) m.atkCd = ai.cd * (0.8 + g.rnd() * 0.5); else MAI.afterAttack(g, m, ai); }
     else if (m.tele.kind === 'dash') { /* telegraph only; locked direction */ }
     return;
   }
   if (m.state === 'recover') { m.st -= dt; m.anim = 'idle'; if (m.dashing) { tryMove(g.map, m, Math.cos(m.dashA) * 190 * dt, Math.sin(m.dashA) * 190 * dt, m.r); m.dashT -= dt; if (m.dashT <= 0) m.dashing = false; else if (!m.dashHit) { const v = victimsOf(g, m).find(q => !q.dead && Math.hypot(q.x - m.x, q.y - m.y) < (q.r || 8) + 8 + (q === p ? 0 : m.r)); if (v) { m.dashHit = true; strike(g, m, v, ai.dmg, { status: m.def.statusOn }); } } } if (m.st <= 0) { m.state = 'idle'; m.dashHit = false; m.dashing = false; } return; }
 
   if (m.aggro) {
-    m.react -= dt;
-    if (m.react <= 0 || m.tx == null || m.ty == null) { m.react = 0.18; m.tx = T.x; m.ty = T.y; }          // enforced reaction delay: target is sampled, never predicted
-    const ranged = m.def.ai === 'ranged' || m.def.ai === 'caster' || !!(m.doppel && (ai.proj || ai.beam || ai.zone));
-    const want = ranged ? ai.range * 0.7 : ai.range * 0.8;
-    const dd = Math.hypot((m.tx ?? p.x) - m.x, (m.ty ?? p.y) - m.y);
-    if (ranged && dd < ai.range * 0.45) { const a = Math.atan2(m.y - m.ty, m.x - m.tx); tryMove(g.map, m, Math.cos(a) * sp * dt, Math.sin(a) * sp * dt, m.r); m.anim = 'walk'; face(m.tx, m.ty); }
-    else if (dd > want * (ranged ? 1 : 0.9)) { const a = Math.atan2(m.ty - m.y, m.tx - m.x);
-      const nav = steerTo(g.map, m, m.tx, m.ty, g.time), wa = nav && !nav.direct ? Math.atan2(nav.y - m.y, nav.x - m.x) : a;       // A* around walls, direct when LOS is clear
-      let ang = wa; for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) { const aa = wa + off; const nx = m.x + Math.cos(aa) * 6, ny = m.y + Math.sin(aa) * 6; if (hasLOS(g.map, m.x, m.y, nx, ny)) { ang = aa; break; } }
-      tryMove(g.map, m, Math.cos(ang) * sp * dt, Math.sin(ang) * sp * dt, m.r); m.anim = 'walk'; face(m.tx, m.ty); }
-    else { m.anim = 'idle'; face(m.tx, m.ty); }
-    // separation from other monsters
-    for (const o of g.monsters) { if (o === m || o.dead) continue; const dx = m.x - o.x, dy = m.y - o.y, dist = Math.hypot(dx, dy); if (dist < m.r + o.r && dist > 0.1) tryMove(g.map, m, dx / dist * 20 * dt, dy / dist * 20 * dt, m.r); }
-    if (m.atkCd <= 0 && sees && dd <= ai.range && !T.dead && !g.safe) beginAttack(g, m, ai);
+    const dd = MAI.move(g, m, T, ai, dt, sp, face);
+    if (!T.dead && MAI.gate(g, m, ai, T, dd, sees)) beginAttack(g, m, ai, T);
   } else if (m.patrol && patrolStep(g, m, dt, sp, face)) { /* patrolling */
   } else { // idle wander
     m.wander.t -= dt; if (m.wander.t <= 0) { m.wander.t = 1.5 + g.rnd() * 3; const a = g.rnd() * 6.28, r = g.rnd() * 40; m.wander.x = m.home.x + Math.cos(a) * r; m.wander.y = m.home.y + Math.sin(a) * r; m.wander.go = g.rnd() < 0.6; }
@@ -165,23 +160,41 @@ export function updateMonster(g, m, dt) {
   }
 }
 
-function beginAttack(g, m, ai) {
-  const p = m.teamTarget && !m.teamTarget.dead ? m.teamTarget : g.player, a = Math.atan2(p.y - m.y, p.x - m.x); m.state = 'windup'; m.st = ai.windup * (m.rank === 'normal' ? 1 : 0.9); m.faceA = a;
+function beginAttack(g, m, base, T) {
+  const dd = Math.hypot(T.x - m.x, T.y - m.y), ai = m.doppel ? base : MAI.chooseMove(g, m, base, T, dd); m.move = ai;
+  const a = Math.atan2(T.y - m.y, T.x - m.x); m.state = 'windup'; m.st = MAI.windupFor(g, m, ai); m.faceA = a; m.holdT = MAI.rollFeint(g, m, ai); MAI.noteWindup(g, m, T);
   const tele = { dur: m.st, t: 0, a, x: m.x, y: m.y };
-  if (m.doppel) { m.tele = doppelTele(m, ai, p, a); m.dir = dirFromAngle(a); m.flip = false; m.animT = 0; return; }
-  if (ai.zone) { tele.kind = 'circle'; tele.x = p.x; tele.y = p.y; tele.r = 34; }          // locks position when wind-up starts → dodgeable
-  else if (ai.dash) { tele.kind = 'dash'; tele.len = ai.range; tele.w = 10; }
+  if (m.doppel) { m.tele = doppelTele(m, ai, T, a); m.dir = dirFromAngle(a); m.flip = false; m.animT = 0; return; }
+  if (ai.summon) { tele.kind = 'nova'; tele.r = 30; }                                                    // summoning: a small ring around the caster
+  else if (ai.zone) { tele.kind = 'circle'; tele.x = T.x; tele.y = T.y; tele.r = 34; }          // locks position when wind-up starts → dodgeable
+  else if (ai.self) { tele.kind = 'nova'; tele.r = ai.radius || 40; }
+  else if (ai.dash) { tele.kind = 'dash'; tele.len = (ai.dashT || 0.32) * 190 + 8; tele.w = 10; }
+  else if (ai.volley) { tele.kind = 'cone'; tele.r = ai.range + 20; tele.arc = ai.spread * (ai.count - 1) + 0.3; tele.volley = true; }
   else if (ai.proj) { tele.kind = 'line'; tele.len = ai.range + 20; tele.w = 5; }
   else { tele.kind = 'cone'; tele.r = ai.range + m.r; tele.arc = ai.cone; }
+  if (ai.rain) {                                                                                           // extra warned zones around the first one (positions fixed now, all visible, all dodgeable)
+    const el = m.def.element && m.def.element !== 'physical' ? m.def.element : 'dark', col = EL_COLOR[el] || '#b070ff';
+    for (let i = 0; i < ai.rain; i++) { const ang = a + (i ? 1 : -1) * (1.2 + g.rnd() * 1.0) + Math.PI / 2, x = T.x + Math.cos(ang) * 38, y = T.y + Math.sin(ang) * 38; if (!hasLOS(g.map, T.x, T.y, x, y)) continue;
+      g.addZone({ x, y, r: 26, t: m.st + 0.12 * (i + 1), color: col, hazard: true, onFire() { VK.strike(g.fxm, { x, y, r: 26, el, dmg: 3 }); for (const q of victimsOf(g, m).filter(q => !q.dead)) if (Math.hypot(q.x - x, q.y - y) < 26 + 4 && !m.dead) strike(g, m, q, ai.dmg * 0.8, { element: el === 'dark' && !m.def.element ? undefined : el, magic: true }); } }); }
+  }
   g.emit?.('telegraph', { boss: false }); m.tele = tele; m.dir = dirFromAngle(a); m.flip = false; m.animT = 0;
 }
 function resolveAttack(g, m, ai) {
   if (m.doppel) return resolveDoppel(g, m, ai);
   const t = m.tele, p = g.player, V = victimsOf(g, m).filter(q => !q.dead); const el = m.def.element && m.def.element !== 'physical' ? m.def.element : undefined; const st = m.def.statusOn;
-  if (t.kind === 'circle') { VK.strike(g.fxm, { x: t.x, y: t.y, r: t.r, el: el || 'dark', dmg: 3 }); for (const q of V) if (Math.hypot(q.x - t.x, q.y - t.y) < t.r + 4) strike(g, m, q, ai.dmg, { element: el, magic: true, status: st }); }
-  else if (t.kind === 'dash') { m.dashing = true; m.dashA = t.a; m.dashT = 0.32; m.dashHit = false; }
-  else if (t.kind === 'line') { g.spawnProjectile({ x: m.x, y: m.y - 4, a: t.a, speed: 130, dmg: ai.dmg, hostile: true, team: teamSide(g, m), src: m, el: el || 'physical', life: 1.8, status: st, color: m.def.look?.palette?.[3] }); }
+  if (ai.summon) { summonHelp(g, m); return; }
+  if (t.kind === 'circle' || t.kind === 'nova') { VK.strike(g.fxm, { x: t.x, y: t.y, r: t.r, el: el || 'dark', dmg: 3 }); for (const q of V) if (Math.hypot(q.x - t.x, q.y - t.y) < t.r + 4) strike(g, m, q, ai.dmg, { element: el, magic: t.kind === 'circle', status: st }); }
+  else if (t.kind === 'dash') { m.dashing = true; m.dashA = t.a; m.dashT = ai.dashT || 0.32; m.dashHit = false; }
+  else if (t.kind === 'line') { g.spawnProjectile({ x: m.x, y: m.y - 4, a: t.a, speed: ai.speed || 130, dmg: ai.dmg, hostile: true, team: teamSide(g, m), src: m, el: el || 'physical', life: 1.8, status: st, color: m.def.look?.palette?.[3] }); }
+  else if (t.volley) { const n = ai.count || 3; for (let i = 0; i < n; i++) g.spawnProjectile({ x: m.x, y: m.y - 4, a: t.a + (i - (n - 1) / 2) * ai.spread, speed: 130, dmg: ai.dmg, hostile: true, team: teamSide(g, m), src: m, el: el || 'physical', life: 1.6, status: st, color: m.def.look?.palette?.[3] }); }
   else { for (const q of V) { const d = Math.hypot(q.x - m.x, q.y - m.y), ang = Math.atan2(q.y - m.y, q.x - m.x) - t.a; if (d < t.r + 6 && Math.abs(Math.atan2(Math.sin(ang), Math.cos(ang))) < t.arc / 2) strike(g, m, q, ai.dmg, { element: el, status: st }); } g.fx('impacts/hit-flash', m.x + Math.cos(t.a) * 12, m.y - 6 + Math.sin(t.a) * 12); }
+}
+/** caster/summoner call: two weak minions of the local pack appear next to the caster (rationed, never respawn) */
+function summonHelp(g, m) {
+  m.sumCd = g.time + 22; const id = g.mapDef?.monsters?.[0], D = g.monsters; if (!id || D.length > 400) return; let n = 0;
+  for (const o of D) if (o.summonedBy === m && !o.dead) n++; if (n >= 3) return;
+  for (let i = 0; i < 2; i++) { const a = g.rnd() * 6.28, q = g.spawnMonsterById(id, m.x + Math.cos(a) * 26, m.y + Math.sin(a) * 26, { lvl: m.lvl, noMutation: true, rank: 'normal' }); if (q) { q.summonedBy = m; q.noRespawn = true; q.aggro = true; q.spawnT = 0.5; q.pack = m.pack; } }
+  g.fx?.('spawn/spawn-portal', m.x, m.y);
 }
 
 // --- boss ---------------------------------------------------------------------------------------------------------
@@ -352,14 +365,15 @@ function updateBoss(g, m, dt) {
     const turn = (def.size >= 56 ? 1.5 : 2.3) * (m.enraged ? 1.3 : 1) * dt, want = Math.atan2(p.y - m.y, p.x - m.x), df = angDiff(want, m.faceA);
     m.faceA += Math.max(-turn, Math.min(turn, df));                         // limited turn rate: circling to the rear is possible and fair
     const spd = (def.spd || 30) * moveMul(m) * (m.enraged ? 1.3 : 1);
-    if (d > 70) { const a = Math.atan2(p.y - m.y, p.x - m.x); const tgt = steerTo(g.map, m, p.x, p.y, g.time); const aa = tgt && !tgt.direct ? Math.atan2(tgt.y - m.y, tgt.x - m.x) : a; tryMove(g.map, m, Math.cos(aa) * spd * dt, Math.sin(aa) * spd * dt, m.r); m.anim = 'walk'; } else if (!m.lunge) m.anim = 'idle';
+    if (d > 70) { const a = Math.atan2(p.y - m.y, p.x - m.x); const tgt = steerTo(g.map, m, p.x, p.y, g.time); const aa = tgt && !tgt.direct ? Math.atan2(tgt.y - m.y, tgt.x - m.x) : a; tryMove(g.map, m, Math.cos(aa) * spd * dt, Math.sin(aa) * spd * dt, m.r); m.anim = 'walk'; } else if (!m.lunge) { if (m.phase >= 1 && d > 28 && m.bossCd > 0.7) { const side = ((g.time / 2.6) | 0) % 2 ? 1 : -1, ta = Math.atan2(p.y - m.y, p.x - m.x) + side * Math.PI / 2; tryMove(g.map, m, Math.cos(ta) * spd * 0.35 * dt, Math.sin(ta) * spd * 0.35 * dt, m.r); m.anim = 'walk'; } else m.anim = 'idle'; }   // phase 2+: circles its prey instead of standing still
+    if (m.bossCd > 0 && m.bossCd < 0.5 && !p.dead && d < 190 && MAI.frame(g).read.vulnerable && g.time - (m.lastPunish || -9) > 3.5 - m.phase * 0.4) { m.lastPunish = g.time; m.bossCd = 0; }   // punish a spent dodge / long swing (still a full telegraph)
     if (m.bossCd <= 0 && !p.dead) {
       let atk, list = ph.attacks.filter(a => !m.disabled.has(String(a.id).replace(/^.*?_(slam|sweep|lance|nova|barrage|summon)(_final)?$/, '$1'))); if (!list.length) list = ph.attacks;
       if (m.adapt.farT > 7 && m.adapt.lungeCd <= 0) { m.adapt.lungeCd = 7; atk = { id: 'adapt_lunge', tele: 'line', kind: 'melee', lunge: true, dmg: 1.1, windup: 0.85, len: 11, cd: 2.4 }; g.floatText(m.x, m.y - m.h - 30, g.lang === 'th' ? 'เรียนรู้การถอยห่าง!' : 'IT LEARNED YOUR DISTANCE', '#b9a0ff', 1.1); }
-      else atk = list[Math.floor(g.rnd() * list.length)];
+      else atk = MAI.bossPick(g, m, list, d);
       m.curAtk = atk; m.state = 'windup'; m.st = (atk.windup || 0.9) * (m.enraged ? 0.8 : 1) * (m.windupMul || 1) * (m.adapt.windowMul || 1); m.faceA = Math.atan2(p.y - m.y, p.x - m.x);
       const a = Math.atan2(p.y - m.y, p.x - m.x); g.emit?.('telegraph', { boss: true }); m.tele = { dur: m.st, t: 0, kind: atk.tele || 'circle', a, x: atk.tele === 'circle' || atk.tele === 'nova' ? (atk.kind === 'slam' ? m.x : p.x) : m.x, y: atk.tele === 'circle' || atk.tele === 'nova' ? (atk.kind === 'slam' ? m.y : p.y) : m.y, r: tpx(atk.radius, 60) * (m.def.size > 50 ? 1.2 : 1), len: tpx(atk.len, 160), arc: atk.arc ? (atk.arc > 6.3 ? atk.arc * Math.PI / 180 : atk.arc) : 1.4, w: tpx(atk.width, 16) };
-      m.bossCd = (atk.cd || 2) * (m.enraged ? 0.75 : 1); m.animT = 0; }
+      m.bossCd = MAI.bossCooldown(g, m, atk); m.lastAtkId = atk.id; m.animT = 0; }
   }
 }
 function bossAttack(g, m, atk) {
@@ -393,7 +407,7 @@ export function callForHelp(g, m) {
 const NO_RETREAT = new Set(['tank', 'swarm']);
 function lowHpRetreat(g, m) {
   if (m.retreated || m.boss || m.ally || m.arena || m.rank === 'miniboss' || NO_RETREAT.has(m.def.ai) || !m.aggro) return false;
-  if (m.hp / m.maxHp > 0.22) return false; const p = g.player; return Math.hypot(p.x - m.x, p.y - m.y) > 24;   // cornered monsters fight on
+  if (m.hp / m.maxHp > MAI.retreatHpFrac(m)) return false; const p = g.player; return Math.hypot(p.x - m.x, p.y - m.y) > 24;   // cornered monsters fight on
 }
 export function startRetreat(g, m, dur) {
   m.retreatT = dur; m.retreated = true; m.tele = null; m.state = 'idle'; m.retreatHp = m.hp;
@@ -402,10 +416,12 @@ export function startRetreat(g, m, dur) {
 function retreatStep(g, m, dt, sp, face) {
   const p = g.player; m.retreatT -= dt; m.anim = 'walk';
   let gx = m.home.x, gy = m.home.y; const mate = m.alphaOf && !m.alphaOf.dead ? m.alphaOf : null; if (mate) { gx = mate.x; gy = mate.y; }
-  const away = Math.atan2(m.y - p.y, m.x - p.x), tg = Math.hypot(gx - m.x, gy - m.y) > 20 ? steerTo(g.map, m, gx, gy, g.time) : null;
+  else if (!m.panic) { const cv = MAI.findCover(g, m, p, 70); if (cv) { gx = cv.x; gy = cv.y; } }                  // no leader to run to: break line of sight behind terrain
+  const away = Math.atan2(m.y - p.y, m.x - p.x), atCover = !mate && !m.panic && m.mai?.cover && gx === m.mai.cover.x && Math.hypot(gx - m.x, gy - m.y) < 6, tg = Math.hypot(gx - m.x, gy - m.y) > (mate ? 20 : 6) ? steerTo(g.map, m, gx, gy, g.time) : null;
+  if (atCover) { m.anim = 'idle'; face(p.x, p.y); if (m.hp < m.maxHp * 0.5) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.05 * dt); if (m.retreatT <= 0) { m.retreatT = 0; m.panic = false; m.atkCd = Math.max(m.atkCd, 0.8); m.spd *= 1.1; } return; }
   let a = tg ? Math.atan2(tg.y - m.y, tg.x - m.x) : away; if (Math.cos(a - away) < 0 && Math.hypot(p.x - m.x, p.y - m.y) < 70) a = away;   // never run into the player
   tryMove(g.map, m, Math.cos(a) * sp * 1.15 * dt, Math.sin(a) * sp * 1.15 * dt, m.r); face(m.x + Math.cos(a), m.y + Math.sin(a));
-  if (!m.panic) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.045 * dt);
+  if (!m.panic && m.hp < m.maxHp * 0.45) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.05 * dt);
   if (m.retreatT <= 0) { m.retreatT = 0; m.panic = false; m.atkCd = Math.max(m.atkCd, 0.8); m.spd *= 1.1; }
 }
 function patrolStep(g, m, dt, sp, face) {

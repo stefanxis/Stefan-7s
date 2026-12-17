@@ -118,8 +118,9 @@ export function killExp(mapLvl, botLvl, rank = 'normal') {
 export function fieldDecision(s) {
   if (s.bossNear) return 'flee';
   if (s.hpf < 0.28 && !s.pots) return s.enemies ? 'flee' : 'rest';
-  if (s.hpf < 0.5 && s.pots && s.enemies && !s.potCd) return 'drink';
-  if (s.hpf < 0.55 && !s.enemies) return s.pots && !s.potCd ? 'drink' : 'rest';
+  const pa = s.potAt ?? 0.5;
+  if (s.hpf < pa && s.pots && s.enemies && !s.potCd) return 'drink';
+  if (s.hpf < pa + 0.05 && !s.enemies) return s.pots && !s.potCd ? 'drink' : 'rest';
   if (s.resting && s.hpf < 0.9 && !s.enemies) return 'rest';
   if (s.strongNear && s.hpf < 0.7) return 'flee';
   if (s.target) return 'fight';
@@ -146,9 +147,20 @@ export const BUBBLES = {
   lowhp: [B('Ow, low HP!', 'โอ๊ย เลือดน้อย!'), B('Need a heal!', 'ขอฮีลที!')], drink: [B('Potion!', 'กินยา!'), B('Glug glug.', 'ดื่ม ดื่ม')],
   flee: [B('Too strong! Run!', 'แรงไป! วิ่ง!'), B('Retreat!', 'ถอย!')], 'flee.bravery': [B('Not today...', 'วันนี้ไม่ไหว...')],
   die: [B('Ugh...', 'ตายแล้ว...'), B('Not again!', 'อีกแล้วเหรอ!')],
+  ondeath: [B('F', 'F'), B('RIP...', 'ไปดีนะ...'), B('Oof, that hurt.', 'โอ๊ย เจ็บแทน'), B('Careful there!', 'ระวังหน่อยสิ!')],
+  bossdown: [B('GG! Boss down!', 'GG! บอสล้มแล้ว!'), B('Wow, the boss fell!', 'ว้าว บอสล้มแล้ว!'), B('Nice kill!', 'เก่งมาก!')],
+  congrats: [B('Grats!', 'ยินดีด้วย!'), B('GZ!', 'GZ!'), B('Level up, nice!', 'เลเวลอัพ เยี่ยม!')],
+  afk: [B('brb', 'แป๊บนะ'), B('One sec...', 'ขอแป๊บ...'), B('Stretching.', 'ยืดเส้นก่อน')],
+  loot: [B('Ooh, shiny!', 'โอ้ ของดี!'), B('Mine!', 'ของข้า!'), B('Nice drop!', 'ดรอปดีจัง!')],
+  sorry: [B('Oops, sorry!', 'ขอโทษทีนะ!'), B('Did you want that?', 'ของคุณหรือเปล่า?'), B('My bad!', 'พลาดไปหน่อย!')],
+  dodge: [B('Whoa!', 'โอ้ว!'), B('Missed me!', 'ไม่โดนหรอก!')], miss: [B('Argh, missed!', 'อ๊ะ พลาด!'), B('Slippery one.', 'ตัวลื่นจัง')],
+  complain: [B('Drops are so bad...', 'ดรอปห่วยจัง...'), B('So much lag.', 'แล็กจัง'), B('Too many monsters!', 'มอนเยอะไปแล้ว!'), B('My feet hurt.', 'เมื่อยขาจัง')],
+  taunt: [B('Eyes on me!', 'มองมาที่ฉัน!'), B('I got aggro!', 'ฉันรับเอง!')], healing: [B('Healing you!', 'ฮีลให้นะ!'), B('Hold on!', 'อดทนไว้!')],
+  emote: [B('o/', 'o/'), B('\\o/', '\\o/'), B('555', '555'), B('<3', '<3'), B(':D', ':D'), B('XD', 'XD')],
+  inviteParty: [B('Wanna party up?', 'ตั้งปาร์ตี้ด้วยกันไหม?'), B('Hey, join my party?', 'เฮ้ เข้าปาร์ตี้ไหม?')], inviteTrade: [B('Wanna trade? I have spare loot.', 'สนใจแลกของไหม? มีของเหลือ')],
   partyjoin: [B('Thanks for the party!', 'ขอบคุณที่ชวนนะ'), B('Cover me!', 'คุ้มกันที!')],
 };
-export const EMOTES = { sell: '$', buy: '+', repair: '*', quest: '!', rest: 'zZ', chat: '...', party: '?', kill: '!', levelup: '^', lowhp: '!!', drink: '+', flee: '!!', die: 'x_x', hello: '~' };
+export const EMOTES = { sell: '$', buy: '+', repair: '*', quest: '!', rest: 'zZ', chat: '...', party: '?', kill: '!', levelup: '^', lowhp: '!!', drink: '+', flee: '!!', die: 'x_x', hello: '~', emote: '', afk: '...', ondeath: '', loot: '!' };
 const PERS_KEY = { greed: 'greed', prudence: 'prudence', bravery: 'bravery', social: 'social' };
 /** pick a chat line for `kind` honouring personality (dominant trait > 0.7). Returns {text, emote}. lang: 'th'|'en' (bots mix: see botLang). */
 export function pickBubble(kind, a, rnd, lang) {
@@ -159,3 +171,83 @@ export function pickBubble(kind, a, rnd, lang) {
 }
 /** each bot talks mostly in one language (stable per id) so Thai and English both show up in a crowd */
 export const botLang = (a, gameLang) => (hashStr('lang' + a.id) % 100 < 70 ? gameLang : (gameLang === 'th' ? 'en' : 'th'));
+
+// ---- human-like imperfections --------------------------------------------------------------------------------------
+/** stable per-bot human traits (hash of the id): reaction time, miss chance, hesitation, AFK, potion threshold, dodge skill, typing speed */
+export function humanTraits(a) {
+  const h = k => (hashStr(a.id + '|' + k) % 1000) / 1000, p = a.pers || {};
+  return {
+    react: 0.15 + h('react') * 0.45,                 // s before a new target / telegraph is noticed
+    missP: 0.04 + h('miss') * 0.1,                   // chance a basic hit misses
+    aimErr: 0.05 + h('aim') * 0.2,                   // rad of aim jitter on projectiles
+    hesitate: 0.04 + h('hes') * 0.09,                // chance per think tick to stall mid-fight
+    afkP: 0.002 + h('afk') * 0.004,                  // chance per think tick (idle) to stand around
+    potAt: Math.min(0.62, 0.28 + (p.prudence ?? h('pru')) * 0.3 + (h('pot') - 0.5) * 0.1),
+    dodge: 0.2 + h('dodge') * 0.65,                  // chance to sidestep a telegraphed hit
+    typing: 0.18 + h('type') * 0.25,                 // seconds per character when answering chat
+    chatty: 0.25 + (p.social ?? h('soc')) * 0.65,    // chance to answer when addressed
+    loot: 0.3 + h('loot') * 0.7,                     // eagerness to pick up drops
+    kite: h('kite') < 0.75 };                        // ranged bots that back away from melee range
+}
+/** pick the skill a player-like rotation would use now. cds: {skillId: readyAt}; returns skill or null (-> basic attack).
+ *  heal when hurt, buffs when the fight starts, AoE when 3+ enemies, else the strongest ready (high lvlReq) with mana to spare. */
+export function pickSkill(skills, cds, ctx, rnd) {
+  const ready = skills.filter(s => (cds[s.id] || 0) <= ctx.now && (s.mp || 0) <= ctx.mp); if (!ready.length) return null;
+  const heal = ready.find(s => s.kind === 'heal'); if (heal && ctx.hpf < 0.5) return heal;
+  const shield = ready.find(s => s.kind === 'shield'); if (shield && ctx.hpf < 0.7 && ctx.enemies >= 2) return shield;
+  const buff = ready.find(s => s.kind === 'buff'); if (buff && !ctx.buffed) return buff;
+  const atk = ready.filter(s => s.kind !== 'heal' && s.kind !== 'shield' && s.kind !== 'buff' && !(ctx.enemies < 2 && (s.kind === 'nova' || s.kind === 'ground') && rnd() < 0.5)); if (!atk.length) return null;
+  if (ctx.mp < ctx.maxMp * 0.2 && rnd() < 0.7) return null;       // keep a little mana: basics until it regens
+  atk.sort((x, y) => (y.lvlReq || 1) - (x.lvlReq || 1)); return atk[Math.min(atk.length - 1, rnd() < 0.7 ? 0 : (rnd() * atk.length) | 0)];
+}
+/** loop through nearby spawn points like a farming route: greedy nearest-neighbour from `start`, up to k points, skips points in `bad(q)` */
+export function buildRoute(pts, start, k = 6, bad) {
+  const left = pts.filter(q => !bad || !bad(q)), out = []; let cur = start;
+  while (left.length && out.length < k) { let bi = -1, bd = 1e9; for (let i = 0; i < left.length; i++) { const d = Math.hypot(left[i].x - cur.x, left[i].y - cur.y); if (d < bd) { bd = d; bi = i; } } cur = left.splice(bi, 1)[0]; out.push({ x: cur.x, y: cur.y }); }
+  return out;
+}
+/** can a bot at (x,y) with this level safely stand at a route point? (no too-strong monster within 170px) */
+export const routeBad = (mons, lvl, q, bravery = 0.5) => mons.some(m => !m.dead && !m.ally && Math.hypot(m.x - q.x, m.y - q.y) < 170 && tooStrong(lvl, m, bravery));
+
+// ---- chat replies to a typed message ----------------------------------------------------------------------------------
+const RX = {
+  gm: /\bgm\b|admin|แอดมิน|ผู้ดูแล|ผู้ดูเกม/i, thanks: /ขอบคุณ|ขอบใจ|thx|thanks|\bty\b|thank/i, bye: /บาย|ไปก่อน|ลาก่อน|\bbye\b|gtg|see ?ya|เจอกัน/i,
+  party: /ปาร์ตี้|ปาร์ตี|\bparty\b|\bpt\b|\blfm\b|ชวน|invite|ไปล่า|ไปฟาร์ม/i, trade: /เทรด|แลก|ขาย|ซื้อ|\btrade\b|\bwts\b|\bwtb\b|\bsell\b|\bbuy\b/i,
+  help: /ช่วย|\bhelp\b|ด้วยหน่อย|\bsos\b/i, boss: /บอส|\bboss\b/i, where: /ที่ไหน|ไปไหน|ฟาร์ม|\bwhere\b|\bfarm\b|map|แมพ/i, lvl: /เลเวล|\blv\b|\blevel\b|กี่เลเวล/i,
+  laugh: /555|ฮ่า|\blol\b|\blmao\b|haha|xd/i, insult: /โง่|ห่วย|เกรียน|\bnoob\b|trash|\bidiot\b|\bsuck/i, greet: /สวัสดี|หวัดดี|ดีจ้า|ดีครับ|ดีค่ะ|\bhello\b|\bhi\b|\bhey\b|\byo\b|เฮ้|ทักทาย/i,
+  yes: /^\s*(ได้|โอเค|โอเคร|ok|okay|yes|y|sure|เอา|ตกลง|ไปเลย|จัดไป|ได้เลย|เอาสิ)\b|^\s*(ได้|โอเค|ตกลง|เอา)/i, no: /^\s*(ไม่|no|nope|n\b|ไม่เอา|ไว้ก่อน|ปฏิเสธ)/i, q: /\?|ไหม|หรือเปล่า|มั้ย|เหรอ|หรอ/ };
+const R = (en, th) => ({ en, th });
+const REPLIES = {
+  gm: [R('Hi GM! Thanks for keeping the realm running.', 'สวัสดีค่ะ/ครับ GM! ขอบคุณที่ดูแลโลกนะ'), R('Oh, a GM is here? Hello!', 'อ้าว GM มาด้วยเหรอ สวัสดี!'), R('GM, drops are a bit low lol', 'GM ขอดรอปเพิ่มหน่อยนะ 555')],
+  thanks: [R('No problem!', 'ไม่เป็นไร!'), R('Anytime :)', 'ยินดีเสมอ :)'), R('np!', 'ไม่เป็นไรจ้า')], bye: [R('See you!', 'เจอกันนะ!'), R('Take care, happy hunting!', 'ดูแลตัวเองนะ ล่าให้สนุก!'), R('bye bye~', 'บ๊ายบาย~')],
+  help: [R('What do you need?', 'ต้องการอะไรเหรอ?'), R('I can help, where are you?', 'ช่วยได้นะ อยู่ตรงไหน?')], boss: [R('Bring a full party and lots of potions.', 'พาปาร์ตี้เต็มๆ กับยาเยอะๆ นะ'), R('Bosses hit hard, dodge the red zones!', 'บอสตีแรง หลบวงแดงด้วย!'), R('I will fight a boss when I am stronger.', 'ไว้แกร่งกว่านี้ค่อยไปบอส')],
+  where: [R('Farm near your level, the next map is good.', 'ฟาร์มแมพใกล้เลเวลตัวเองดีสุด'), R('I am grinding around here, mobs respawn fast.', 'ฉันฟาร์มแถวนี้ มอนเกิดไว'), R('Try the road east, good drops.', 'ลองไปทางตะวันออก ดรอปดี')], lvl: [R('I am Lv%L, still grinding.', 'ตอนนี้เลเวล %L ยังฟาร์มอยู่'), R('Lv%L now, you?', 'เลเวล %L แล้ว แล้วคุณล่ะ?')],
+  laugh: [R('555', '555'), R('lol', 'ฮ่าๆ'), R('XD', 'XD')], insult: [R('Hey, be nice.', 'ใจเย็นๆ นะ'), R('...ok then.', '...เอาเป็นว่าโอเค'), R('Ouch.', 'โอ้ย')], greet: [R('Hello!', 'สวัสดี!'), R('Hi there!', 'หวัดดี!'), R('Hey! Nice to meet you.', 'เฮ้! ยินดีที่ได้รู้จัก'), R('Yo!', 'โย่ว!')],
+  partyYes: [R('Sure, let us go! Follow me.', 'ได้เลย ไปกัน! ตามมาเลย'), R('Okay! I will cover you.', 'โอเค ฉันคุ้มกันให้'), R('Party accepted!', 'ตอบรับปาร์ตี้แล้ว!')], partyNo: [R('Sorry, I am about to go back to town.', 'ขอโทษ กำลังจะกลับเมืองพอดี'), R('Maybe later, finishing a quest.', 'ไว้ทีหลังนะ กำลังทำเควสต์'), R('Sorry, I solo.', 'ขอโทษ ชอบเล่นเดี่ยวน่ะ')],
+  tradeYes: [R('Deal! Check my profile.', 'ตกลง! ดูโปรไฟล์ฉันได้เลย'), R('Sure, what do you need?', 'ได้ ต้องการอะไรล่ะ')], tradeNo: [R('Not selling today, sorry.', 'วันนี้ไม่ขายนะ ขอโทษ'), R('My bag is empty, sorry.', 'กระเป๋าว่างเปล่า ขอโทษที')],
+  other: [R('Haha, true.', 'จริงด้วย'), R('Hmm?', 'หืม?'), R('I see.', 'เข้าใจแล้ว'), R('Nice.', 'เยี่ยม'), R('Anyone seen a good drop lately?', 'ใครได้ของดีบ้าง?')], question: [R('Not sure, sorry.', 'ไม่แน่ใจเลย ขอโทษนะ'), R('Hmm, good question.', 'อืม คำถามดี'), R('Ask the guild, they know more.', 'ลองถามกิลด์ดู') ] };
+const isThai = t => /[\u0e00-\u0e7f]/.test(t);
+/** classify what the player typed. returns an intent key (greeting, party, trade, ...) or 'other' */
+export function chatIntent(text) {
+  const t = String(text || '').trim(); if (!t) return 'none';
+  for (const k of ['gm', 'party', 'trade', 'thanks', 'bye', 'help', 'insult', 'boss', 'lvl', 'where', 'laugh', 'greet']) if (RX[k].test(t)) return k;
+  if (RX.yes.test(t)) return 'yes'; if (RX.no.test(t)) return 'no'; return RX.q.test(t) ? 'question' : 'other';
+}
+/** a bot's answer to a typed chat line. ctx: {pending: 'party'|'trade'|null (the bot asked the player something)}. Returns null when the bot ignores it
+ *  (humans do), else {text, intent, action: 'joinParty'|'openTrade'|null, delay}. Reply language follows the player's text 85% of the time. */
+export function chatReply(text, a, rnd, gameLang, ctx = {}) {
+  const tr = humanTraits(a), intent = chatIntent(text); if (intent === 'none') return null;
+  const direct = ['gm', 'party', 'trade', 'thanks', 'greet', 'help', 'yes', 'no', 'bye'].includes(intent) || !!ctx.pending;
+  if (rnd() > (direct ? Math.min(1, tr.chatty + 0.3) : tr.chatty * 0.6)) return null;
+  const lang = rnd() < 0.85 ? (isThai(text) ? 'th' : 'en') : botLang(a, gameLang); let key = intent, action = null;
+  const p = a.pers || {};
+  if (ctx.pending && (intent === 'yes' || intent === 'no')) { key = (ctx.pending === 'party' ? 'party' : 'trade') + (intent === 'yes' ? 'Yes' : 'No'); action = intent === 'yes' ? (ctx.pending === 'party' ? 'joinParty' : 'openTrade') : null; }
+  else if (intent === 'party') { const ok = rnd() < 0.35 + (p.social ?? 0.5) * 0.55 - (p.prudence ?? 0.5) * 0.1; key = ok ? 'partyYes' : 'partyNo'; action = ok ? 'joinParty' : null; }
+  else if (intent === 'trade') { const ok = rnd() < 0.5 + (p.greed ?? 0.5) * 0.3; key = ok ? 'tradeYes' : 'tradeNo'; action = ok ? 'openTrade' : null; }
+  else if (intent === 'yes' || intent === 'no') key = 'other';
+  const list = REPLIES[key] || REPLIES.other, b = list[Math.floor(rnd() * list.length)];
+  return { text: (b[lang] || b.en).replace('%L', a.lvl), intent, action, delay: Math.round((0.7 + tr.react * 1.5 + tr.typing * Math.min(30, (b[lang] || b.en).length) * 0.35) * 100) / 100, lang };
+}
+/** short ambient line for the world / guild chat channel (appears in the log, not as a bubble) */
+export const CHANNEL_LINES = [B('LFM for Lv%L hunting, anyone?', 'หาปาร์ตี้ล่ามอนเลเวล %L มีใครไหม'), B('WTS spare materials, cheap!', 'ขายวัตถุดิบเหลือ ราคาถูก!'), B('Anyone seen the boss?', 'ใครเห็นบอสบ้าง'), B('Drops are so slow today...', 'วันนี้ดรอปช้าจัง...'), B('Just hit Lv%L!', 'เพิ่งได้เลเวล %L!'), B('GG everyone.', 'GG ทุกคน'), B('Need a healer for the dungeon.', 'หาฮีลเลอร์เข้าดันเจี้ยน'), B('Thanks for the help earlier!', 'ขอบคุณที่ช่วยเมื่อกี้นะ'), B('Careful, elites near the east road.', 'ระวัง elite ทางตะวันออกนะ'), B('lol', '555')];
+export function channelLine(a, rnd, lang) { const b = CHANNEL_LINES[Math.floor(rnd() * CHANNEL_LINES.length)]; return (b[lang] || b.en).replace('%L', a.lvl); }

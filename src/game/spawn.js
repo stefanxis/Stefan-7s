@@ -4,6 +4,7 @@
 import { FACTIONS, MONSTERS, MONSTER_BY_ID, UNIQUE_MONSTERS } from '../data/monsters.js';
 import { TS } from './worldgen.js';
 import { navBeginFrame } from './nav.js';
+import { maiBeginFrame } from './mai.js';
 import { assignPatrol, onMonsterHit, noteHitElement, tryHiddenForm, makeBoss } from './monsters.js';
 
 const FAC = Object.fromEntries(FACTIONS.map(f => [f.id, f]));
@@ -163,7 +164,7 @@ function afterKill(g, m) {
 export function installSpawn(Game) {
   const P = Game.prototype;
   const pop = P.populate; P.populate = function (def) { const r = pop.call(this, def); try { postPopulate(this, def); } catch (e) { console.error('postPopulate', e); } return r; };
-  const um = P.updateMonsters; P.updateMonsters = function (dt) { navBeginFrame(); um.call(this, dt); directorTick(this, dt); };
+  const um = P.updateMonsters; P.updateMonsters = function (dt) { navBeginFrame(); maiBeginFrame(this); um.call(this, dt); directorTick(this, dt); };
   const kill = P.kill; P.kill = function (m, src) { if (m.boss && !m.dead && !m.hiddenForm && tryHiddenForm(this, m)) return; const was = m.dead; kill.call(this, m, src); if (!was && m.dead) afterKill(this, m); };
   P.addThreat = function (m, amt) { onMonsterHit(this, m, amt); };
   const fxh = P.fxHit; P.fxHit = function (x, y, el, crit, a) { noteHitElement(this, el || 'physical'); return fxh.call(this, x, y, el, crit, a); };

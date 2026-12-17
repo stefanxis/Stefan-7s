@@ -120,3 +120,47 @@ test('on-screen bots (vis) are not simulated twice; save/load keeps level, gear,
   // an old save without phases still works
   const old = JSON.parse(JSON.stringify(s.serialize())); for (const a of old.adventurers) { delete a.phase; delete a.phaseUntil; delete a.plan; } const o = WorldSim.deserialize(old); o.tick(600, { playerMap: 'town' }); assert.ok(o.adventurers.every(a => a.phase === 'town' || a.phase === 'hunt'));
 });
+
+// ---- human-like play (botx) ----------------------------------------------------------------------------------------
+test('human traits are stable per bot, differ between bots and stay in human ranges', () => {
+  const a = { id: 'adv7', pers: { social: 0.9, prudence: 0.2 } }, b = { id: 'adv8', pers: {} };
+  assert.deepEqual(BL.humanTraits(a), BL.humanTraits({ ...a })); assert.notDeepEqual(BL.humanTraits(a), BL.humanTraits(b));
+  for (let i = 0; i < 200; i++) { const t = BL.humanTraits({ id: 'b' + i, pers: { prudence: (i % 10) / 10, social: (i % 7) / 7 } }); assert.ok(t.react >= 0.15 && t.react <= 0.6 && t.missP >= 0.04 && t.missP <= 0.14 && t.potAt >= 0.2 && t.potAt <= 0.62 && t.dodge < 0.9 && t.chatty <= 0.9, JSON.stringify(t)); }
+});
+test('potion threshold follows the bot: cautious bots drink earlier', () => {
+  const s = { hpf: 0.45, pots: true, enemies: 2, target: true }; assert.equal(BL.fieldDecision({ ...s, potAt: 0.55 }), 'drink'); assert.equal(BL.fieldDecision({ ...s, potAt: 0.35 }), 'fight'); assert.equal(BL.fieldDecision(s), 'drink');
+});
+test('skill rotation respects cooldown and mana, heals when hurt, falls back to basic attacks', () => {
+  const sk = [{ id: 'a', kind: 'slash', mp: 10, cd: 3, lvlReq: 1 }, { id: 'b', kind: 'nova', mp: 20, cd: 8, lvlReq: 10 }, { id: 'h', kind: 'heal', mp: 15, cd: 10, lvlReq: 5 }], r = rng(4);
+  const ctx = { now: 0, mp: 100, maxMp: 100, hpf: 1, enemies: 3, buffed: true };
+  let nb = 0; for (let i = 0; i < 50; i++) if (BL.pickSkill(sk, {}, ctx, rng(i + 1)).id === 'b') nb++; assert.ok(nb > 25, 'strongest ready skill leads the rotation: ' + nb); assert.equal(BL.pickSkill(sk, { b: 5 }, ctx, rng(4)).id, 'a');
+  assert.equal(BL.pickSkill(sk, {}, { ...ctx, hpf: 0.3 }, r).id, 'h');
+  assert.equal(BL.pickSkill(sk, { a: 9, b: 9, h: 9 }, ctx, r), null, 'all on cooldown');
+  assert.equal(BL.pickSkill(sk, {}, { ...ctx, mp: 5 }, r), null, 'no mana');
+  assert.equal(BL.pickSkill(sk, { b: 9 }, { ...ctx, mp: 12, maxMp: 40 }, r)?.id, 'a');
+});
+test('farming route loops nearest spawn points and avoids spots next to too-strong monsters', () => {
+  const pts = [{ x: 100, y: 0 }, { x: 0, y: 300 }, { x: 200, y: 0 }, { x: 300, y: 0 }, { x: 900, y: 900 }];
+  const route = BL.buildRoute(pts, { x: 0, y: 0 }, 4); assert.deepEqual(route.map(q => q.x), [100, 200, 300, 0]);
+  const boss = { x: 205, y: 0, lvl: 60, boss: true, rank: 'boss' }; assert.ok(BL.routeBad([boss], 10, { x: 200, y: 0 })); assert.ok(!BL.routeBad([boss], 10, { x: 900, y: 900 }));
+  assert.ok(!BL.buildRoute(pts, { x: 0, y: 0 }, 5, q => BL.routeBad([boss], 10, q)).some(q => q.x === 200 || q.x === 300));
+});
+test('chat intents: Thai and English, GM, party, trade, thanks, yes/no', () => {
+  const cases = { 'สวัสดีครับ': 'greet', 'hello everyone': 'greet', 'hi gm': 'gm', 'แอดมินอยู่ไหม': 'gm', 'ชวนปาร์ตี้ไหม': 'party', 'LFM dungeon': 'party', 'ขายของไหม': 'trade', 'wts potion': 'trade', 'ขอบคุณนะ': 'thanks', 'thx': 'thanks', 'บอสอยู่ไหน': 'boss', 'where to farm?': 'where', '555': 'laugh', 'ได้': 'yes', 'ไม่เอา': 'no', 'noob': 'insult', '': 'none' };
+  for (const [t, k] of Object.entries(cases)) assert.equal(BL.chatIntent(t), k, t);
+});
+test('chat replies: deterministic, follow the player language, may be ignored, honour pending invitations', () => {
+  const a = { id: 'adv3', lvl: 21, pers: { social: 0.9, greed: 0.8, prudence: 0.1 } };
+  const r1 = BL.chatReply('สวัสดีครับ', a, rng(5), 'en'), r2 = BL.chatReply('สวัสดีครับ', a, rng(5), 'en'); assert.deepEqual(r1, r2);
+  let thai = 0, ign = 0, n = 0; for (let i = 0; i < 100; i++) { const r = BL.chatReply('hello there', { ...a, id: 'q' + i, pers: { social: i / 100 } }, rng(i + 1), 'th'); n++; if (!r) ign++; else if (!/[\u0e00-\u0e7f]/.test(r.text)) thai++; assert.ok(!r || r.delay > 0.5 && r.delay < 8); }
+  assert.ok(ign > 5 && ign < 80, 'players do not always answer: ' + ign); assert.ok(thai > 60, 'English text gets mostly English answers');
+  assert.equal(BL.chatReply('', a, rng(1), 'th'), null);
+  const acts = new Set(); for (let i = 0; i < 40; i++) { const r = BL.chatReply('ชวนปาร์ตี้ไหม', a, rng(i + 9), 'th'); if (r) acts.add(r.action); } assert.ok(acts.has('joinParty') && acts.has(null), 'party invites are accepted or declined');
+  const yes = BL.chatReply('ได้', { ...a, pers: { social: 1 } }, rng(2), 'th', { pending: 'party' }); assert.equal(yes.action, 'joinParty'); const no = BL.chatReply('ไม่', { ...a, pers: { social: 1 } }, rng(2), 'th', { pending: 'party' }); assert.equal(no.action, null);
+  const tr = BL.chatReply('ได้', { ...a, pers: { social: 1 } }, rng(2), 'th', { pending: 'trade' }); assert.equal(tr.action, 'openTrade');
+});
+test('every reaction / emote line has both languages; channel lines use the level; no Math.random in the bot files', async () => {
+  for (const k of ['ondeath', 'bossdown', 'congrats', 'afk', 'loot', 'sorry', 'dodge', 'miss', 'complain', 'taunt', 'healing', 'emote', 'inviteParty', 'inviteTrade']) { assert.ok(BL.BUBBLES[k]?.length, k); for (const b of BL.BUBBLES[k]) assert.ok(b.en && b.th, k); }
+  assert.ok(BL.channelLine({ id: 'a', lvl: 33 }, rng(1), 'en').length > 3); assert.ok(BL.CHANNEL_LINES.every(l => l.en && l.th));
+  const fs = await import('node:fs'); for (const f of ['src/game/botplay.js', 'src/systems/botlogic.js', 'src/systems/aisim.js']) assert.ok(!/Math\.random\(/.test(fs.readFileSync(f, 'utf8')), f);
+});

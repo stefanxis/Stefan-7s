@@ -30,6 +30,7 @@
  */
 import { hashStr } from '../core/rng.js';
 import { SAVE_VERSION } from './save.js';
+import { gmCommands } from './admin_gm.js';
 
 export const CATEGORIES = ['Dashboard', 'Player Management', 'Item & Loot Tools', 'Monster Tools', 'Boss & Dungeon Tools', 'Skill & Combat Lab', 'AI World Simulation', 'World & Event Control', 'Economy & Guild', 'Save & Diagnostics', 'QA & Performance'];
 const PUBLIC_PERMS = new Set(['whoami']);
@@ -43,10 +44,10 @@ export function createDevAuthProvider(o = {}) {
     return { allowed: true, role: 'dev-admin' };
   } };
 }
-const need = (ctx, m) => { if (typeof ctx[m] !== 'function') { const e = new Error('unsupported:' + m); e.unsupported = true; throw e; } return ctx[m].bind(ctx); };
-const num = (v, lo, hi, name = 'value') => { const n = Number(v); if (!isFinite(n) || n < lo || n > hi) throw new Error(`${name} must be a number in [${lo},${hi}]`); return n; };
-const str = (v, name = 'value', max = 64) => { if (typeof v !== 'string' || !v || v.length > max || !/^[\w\-:.]+$/.test(v)) throw new Error(`${name} invalid`); return v; };
-const bool = v => v === true || v === 'on' || v === 'true' || v === 1 || v === '1';
+export const need = (ctx, m) => { if (typeof ctx[m] !== 'function') { const e = new Error('unsupported:' + m); e.unsupported = true; throw e; } return ctx[m].bind(ctx); };
+export const num = (v, lo, hi, name = 'value') => { const n = Number(v); if (!isFinite(n) || n < lo || n > hi) throw new Error(`${name} must be a number in [${lo},${hi}]`); return n; };
+export const str = (v, name = 'value', max = 64) => { if (typeof v !== 'string' || !v || v.length > max || !/^[\w\-:.]+$/.test(v)) throw new Error(`${name} invalid`); return v; };
+export const bool = v => v === true || v === 'on' || v === 'true' || v === 1 || v === '1';
 
 function buildCommands() {
   const C = []; const add = (category, id, label, o, run) => C.push({ id, category, label, dangerous: !!o.dangerous, touchesSave: !!o.touchesSave, run });
@@ -147,6 +148,8 @@ function buildCommands() {
   add(W, 'world.state', 'Weather, events, raid, checkpoint state', {}, ctx => need(ctx, 'worldState')());
   add(V, 'save.anomalies', 'Soft anomaly flags recorded for this character', {}, ctx => need(ctx, 'anomalies')());
   add(Q, 'qa.frameStats', 'Frame time statistics (avg/p95/max, last 240 frames)', {}, ctx => need(ctx, 'frameStats')());
+  const byName = { player: P, item: I, monster: M, boss: B, lab: S, ai: A, world: W, econ: E, save: V };
+  for (const c of gmCommands({ need, num, str, bool, C: byName })) C.push(c);
   return C;
 }
 
