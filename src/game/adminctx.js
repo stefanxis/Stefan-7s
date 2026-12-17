@@ -57,8 +57,16 @@ export function installAdmin(G) {
     this.adminSession = { id: 'local-dev', localAdmin: DEV_BUILD };
     this.on('autosave', () => { });
   };
+  // typed chat: shows in the log panel, as a bubble over the player, and nearby bots may answer
+  P.sendChat = function (text) {
+    text = String(text).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80); if (!text) return;
+    const nm = this.char?.name || 'Hero'; this.msgLog?.push('chat', '[' + nm + '] ' + text, '#ffffff', this.time);
+    this.player.say = { text, t: 0, dur: 3 + text.length * 0.06 };
+    const near = (this.npcs || []).filter(n => n.adv && Math.hypot(n.x - this.player.x, n.y - this.player.y) < 220 && !(n.sayCd > 0));
+    if (near.length) { const n = near[Math.floor(this.rnd() * near.length)]; setTimeout(() => { if (this.npcs?.includes(n) && n.adv) { n.sayCd = 0; this.botSay?.(n, this.rnd() < 0.5 ? 'hello' : 'chat'); } }, 900 + this.rnd() * 1200); }
+  };
   P.runCommand = async function (line) {
-    const ui = this.ui; if (!line.startsWith('/')) { ui.toast(this.t('con.unknown'), 'bad'); return; }
+    const ui = this.ui; if (!line.startsWith('/')) { this.sendChat(line); return; }
     const r = await this.admin.exec(line, this.adminSession);
     if (r.action === 'open-admin-menu') { ui.show('admin'); return; }
     if (r.denied) { ui.toast(this.t('adm.denied') + (r.reason ? ' (' + r.reason + ')' : ''), 'bad'); return; }
