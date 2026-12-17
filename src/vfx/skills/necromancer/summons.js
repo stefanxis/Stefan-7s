@@ -89,3 +89,9 @@ export const cast = {
     m.later(0.15, () => m.burst({ x: cx, y: cy - 4, n: 16, speed: 14, up: 70, ramp: RP.soul, shape: 'wisp', size: 2, life: 1.1, rx: 70 }));
   },
 };
+// Phantom Wolves steady state: big bright wolves with a cold halo and ground rune ring keep prowling after the lunge
+{ const o = cast.necromancer_a20; cast.necromancer_a20 = c => { o(c); const { m, a } = c, S = spots(c), rp = RP.ghost, dir = Math.cos(a) >= 0 ? 1 : -1, DUR = Math.min(c.P.dur || 5, 5);
+  S.forEach(([sx, sy], i) => { const ly = sy + (i ? 6 : -6);
+    fx(m, { x: sx, y: ly, dur: DUR, layer: 'front', el: 'ice', fn(ctx, ox, oy, f) { const k = f.k, t = f.t, x = sx - ox + dir * 24, y = ly - oy, al = ease.out(grow(t, 0.7, 1.1)) * (1 - grow(k, 0.85, 1));
+      if (al <= 0) return; ctx.globalAlpha = 0.45 * al; pdisc(ctx, x, y - 8, 14, rp[2], 0.5); pdisc(ctx, x, y - 8, 9, '#dff8ff', 0.4); ctx.globalAlpha = al; pring(ctx, x, y + 2, 15, '#bfefff', 1.2, 2, 6, 0, TAU, 1);
+      spr(ctx, WOLF, x, y + 1 + Math.sin(t * 5 + i) * 1, 2, rp, '#9fe8ff', al, 1, dir); px(ctx, x + dir * 9, y - 12, 2, '#ffffff'); ctx.globalAlpha = 1; } }); }); }; }

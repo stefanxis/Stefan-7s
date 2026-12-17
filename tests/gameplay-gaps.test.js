@@ -63,3 +63,19 @@ test('sin blessing specials all have a runtime hook; pride is knockback-immune, 
   mk('wrath'); assert.equal(g.sinNoKnock(), false); mk('wrath', 20); assert.ok(g.sinDmgMul() > 1.19);
   mk('sloth'); assert.ok(g.sinSlow() > 0 && g.sinMpMul() < 1); mk('lust'); assert.equal(g.sinCcMul(), 1.15);
 });
+
+test('NPC dialogue: every town NPC has >=5 distinct bilingual lines that vary with quest state, time, events and sin', async () => {
+  const NL = await import('../src/systems/npclines.js'); const { NPCS } = await import('../src/data/quests.js');
+  for (const n of NPCS) {
+    const npc = { id: n.id, desc: n.dialog?.greet }; assert.ok(NL.lineVariants(npc) >= 5, n.id + ' variants');
+    const t = NL.NPC_LINES[n.id]; for (const k of ['day', 'night', 'qActive', 'qReady', 'qDone']) { assert.ok(t[k].en.length > 10 && /[\u0E00-\u0E7F]/.test(t[k].th), n.id + ' ' + k); }
+    assert.notEqual(NL.pickLine(npc, { hour: 12 }, 0), NL.pickLine(npc, { hour: 23, quest: 'ready' }, 0));
+    assert.equal(NL.pickLine(npc, { quest: 'ready' }, 3), t.qReady); assert.equal(NL.pickLine(npc, { quest: 'active' }, 1), t.qActive);
+    const seen = new Set(); for (let v = 0; v < 12; v++) seen.add(NL.pickLine(npc, { hour: 9, sin: 'wrath', events: ['blood-moon'] }, v).en); assert.ok(seen.size >= 4, n.id + ' rotation ' + seen.size);
+  }
+  assert.equal(NL.questStateFor({ quests: [{ id: 'a', giver: 'guild' }], active: { a: {} }, done: {}, claimed: {} }, 'guild'), 'active');
+  assert.equal(NL.questStateFor({ quests: [{ id: 'a', giver: 'guild' }], active: {}, done: { a: 1 }, claimed: {} }, 'guild'), 'ready');
+  assert.equal(NL.questStateFor({ quests: [{ id: 'a', giver: 'guild' }], active: {}, done: {}, claimed: { a: 1 } }, 'guild'), 'done');
+  assert.equal(NL.isNight(2), true); assert.equal(NL.isNight(12), false);
+  for (const k of Object.keys(NL.SIN_REMARK).concat(Object.keys(NL.EVENT_REMARK))) { const e = NL.SIN_REMARK[k] || NL.EVENT_REMARK[k]; assert.ok(e.en && /[\u0E00-\u0E7F]/.test(e.th)); }
+});

@@ -1,4 +1,5 @@
 // Town services: NPC dialog, shops, blacksmith (enhance/reforge/sockets), crafting, market, mercenary hall, guild hall, stash, healer.
+import * as NL from '../systems/npclines.js';
 import { h, RCOL } from './core.js';
 import { getGameData } from '../systems/data.js';
 import { Shop } from '../systems/economy.js';
@@ -21,7 +22,9 @@ export function installTown(ui) {
   // ----- NPC dialog -----
   ui.register('npc', { title: 'win.npc', w: 520, build(body, _, npc) {
     const role = roleOf(npc); const nmn = ui.name(npc.def.name); const win = ui.windows.npc._win; win.querySelector('.ds-title span').textContent = nmn;
-    const line = ui.name(npc.def.greeting || npc.def.dialog || npc.def.desc) || ui.t('npc.hello');
+    const line = (() => { const hour = g.sim ? Math.floor((g.sim.time % 86400) / 3600) : 12; const ctx = { quest: NL.questStateFor(g.qs, npc.def.id || npc.id), hour, events: (g.sim?.events || []).map(e => e.type), sin: g.char?.sin };
+      g.char.flags = g.char.flags || {}; const nid = npc.def.id || npc.id, visits = g.char.flags.npcVisits || (g.char.flags.npcVisits = {}); const v = visits[nid] = (visits[nid] || 0) + 1;
+      const pick = NL.pickLine({ id: npc.def.id || npc.id, desc: npc.def.dialog?.greet || npc.def.desc }, ctx, v); return (pick && ui.name(pick)) || ui.name(npc.def.greeting || npc.def.dialog || npc.def.desc) || ui.t('npc.hello'); })();
     const acts = h('div', { class: 'npc-acts' });
     const A = (label, fn) => acts.append(h('button', { class: 'ds-btn', text: ui.t(label), onclick: fn }));
     const open = (id, arg) => { ui.close('npc'); ui.show(id, arg); };

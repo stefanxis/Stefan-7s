@@ -105,8 +105,8 @@ export function computeStats(char, data) {
   }
   // attribute derivation (after all additive attributes known)
   const A = { str: t.str, dex: t.dex, int: t.int, vit: t.vit };
-  add(t, 'atk', A.str * 1.5 + A.dex * 0.3, src, 'attr'); add(t, 'matk', A.int * 1.5, src, 'attr');
-  add(t, 'hp', A.vit * 8, src, 'attr'); add(t, 'mp', A.int * 3, src, 'attr');
+  add(t, 'atk', A.str * 1.5 + A.dex * 0.8, src, 'attr'); add(t, 'matk', A.int * 1.5, src, 'attr');
+  add(t, 'hp', A.vit * 8, src, 'attr'); add(t, 'mp', A.int * 1.2, src, 'attr');
   add(t, 'def', A.vit * 0.5 + A.str * 0.2, src, 'attr'); add(t, 'mdef', A.int * 0.3 + A.vit * 0.2, src, 'attr');
   add(t, 'crit', Math.min(0.2, A.dex * 0.0005), src, 'attr'); add(t, 'eva', Math.min(0.2, A.dex * 0.0004), src, 'attr');
   // buffs

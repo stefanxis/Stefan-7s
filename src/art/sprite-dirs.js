@@ -36,6 +36,7 @@ const dim = (v, k) => (0xff000000 | (Math.round(((v >> 16) & 255) * k) << 16) | 
  * the feet, near-side pixels of the profile (weapon arm, nose, hood tip) are overlaid, and the far edge is darkened for volume.
  */
 export function quarterView(front, side, back = false) {
+  if (front.nq) return front.nq; // hand-drawn native three-quarter view carried by the front/back buffer (bosses)
   const w = front.w, h = front.h, o = new Buf(w, h);
   const ef = extents(front), es = extents(side);
   let y0 = -1, y1 = 0;

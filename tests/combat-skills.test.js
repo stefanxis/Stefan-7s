@@ -119,3 +119,9 @@ test('general mastery: weapon and element tracks rank up from hits and give a ca
   for (let i = 0; i < 5000; i++) MS.addHit(st, 'staff', 'fire'); assert.equal(MS.rankOf(st.weapon.staff), MS.TRACK_MAX);
   assert.ok(Math.abs(MS.damageMul(st, 'staff', 'fire') - (1 + 2 * MS.TRACK_MAX * MS.PERK_PER_RANK)) < 1e-9, 'bounded: +20% max');
 });
+
+test('skill descriptions state the real mechanic, mana cost and cooldown (EN+TH) and flavour lines vary within a class', () => {
+  const act = ALL_SKILLS.filter(s => s.kind !== 'passive');
+  for (const s of act) { assert.ok(s.desc.en.includes(`Costs ${s.mp} MP, ${s.cd}s cooldown`), s.id); assert.ok(s.desc.th.includes(`ใช้ ${s.mp} MP`), s.id); }
+  for (const cls of ['swordsman', 'mage']) { const fl = new Set(act.filter(s => s.cls === cls).map(s => s.desc.en.split('. ').find(x => /technique|Footwork|Drilled|arcana|Words|Power borrowed/.test(x)) || '')); assert.ok(fl.size >= 3, cls + ' flavours ' + fl.size); }
+});

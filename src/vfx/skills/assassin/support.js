@@ -117,9 +117,9 @@ export const cast = {
     m.add(new K.Ring(m, { x: ox, y: oy + 7, ramp: PAL.moon, r: 18, flat: 0.4, dur: 0.35 })); for (let i = 0; i < 4; i++) m.burst({ x: ox, y: oy + 6, n: 1, a: a + Math.PI, spread: 0.6, speed: 80, ramp: PAL.moon, shape: 'spark', life: 0.3, size: 1, ry: 10 });
     aura(m, c, { dur: Math.min(c.P.dur || 20, 20), every: 0.11, spawn: (x, y, f) => { const back = (p.dir ?? p.facing ?? a) + Math.PI; m.emit({ x: x + (f.R() - 0.5) * 6, y: y + 4, vx: Math.cos(back) * 40, vy: -4, g: 0, drag: 2.2, life: 0.28, s0: 1, ramp: PAL.moon, shape: 'spark', glow: 0.4 }); m.emit({ x: x + (f.R() - 0.5) * 10, y: y + 5, vx: 0, vy: -22, g: 0, drag: 1, life: 0.45, s0: 2, s1: 0, ramp: PAL.moon, shape: 'wisp', glow: 0.4 }); if (f.R() < 0.6) m.emit({ x, y: y + 6, vx: Math.cos(back) * 20, vy: 0, g: 0, drag: 1, life: 0.35, s0: 3, s1: 0, ramp: PAL.ink, shape: 'wisp', glow: 0 }); } });
     aura(m, c, { dur: Math.min(c.P.dur || 20, 20), every: 9, spawn: () => { }, draw: (ctx, X, Y, k, t) => { // moon boots: crescent wings at the ankles, speed chevrons and a pulsing ground ring
-      const fade = clamp((1 - k) * 8) * clamp(t * 6), fl = Math.sin(t * 16); ctx.globalAlpha = 0.8 * fade; pring(ctx, X, Y + 6, 15, col(PAL.moon, 0.7), 1.2, 2, 6, t * 4, t * 4 + 2.4, 1); pring(ctx, X, Y + 6, 15, col(PAL.moon, 0.7), 1.2, 2, 6, t * 4 + Math.PI, t * 4 + Math.PI + 2.4, 1);
-      ctx.globalAlpha = fade; for (const s of [-1, 1]) for (let k2 = 0; k2 < 8; k2++) { const a = -1.2 + k2 * 0.3 + fl * 0.08; pline(ctx, X + s * (6 + Math.cos(a) * 7), Y + 3 + Math.sin(a) * 7, X + s * (6 + Math.cos(a + 0.3) * 7), Y + 3 + Math.sin(a + 0.3) * 7, k2 > 5 ? 1 : 2, col(PAL.moon, k2 > 4 ? 0.99 : 0.75)); }
-      for (let i = 0; i < 3; i++) { const u = (t * 2 + i / 3) % 1; ctx.globalAlpha = fade * Math.sin(u * Math.PI); const yy = Y + 8 - u * 28; pline(ctx, X - 6, yy + 4, X, yy, 1, col(PAL.moon, 0.9)); pline(ctx, X + 6, yy + 4, X, yy, 1, col(PAL.moon, 0.9)); } ctx.globalAlpha = 1; } });
+      const fade = clamp((1 - k) * 8) * clamp(t * 6), fl = Math.sin(t * 16); ctx.globalAlpha = 0.8 * fade; pring(ctx, X, Y + 6, 21, col(PAL.moon, 0.8), 1.1, 3, 9, t * 4, t * 4 + 2.4, 1); pring(ctx, X, Y + 6, 21, col(PAL.moon, 0.8), 1.1, 3, 9, t * 4 + Math.PI, t * 4 + Math.PI + 2.4, 1);
+      ctx.globalAlpha = fade; for (const s of [-1, 1]) for (let k2 = 0; k2 < 8; k2++) { const a = -1.2 + k2 * 0.3 + fl * 0.08; pline(ctx, X + s * (8 + Math.cos(a) * 11), Y + 3 + Math.sin(a) * 11, X + s * (8 + Math.cos(a + 0.3) * 11), Y + 3 + Math.sin(a + 0.3) * 11, k2 > 5 ? 2 : 3, col(PAL.moon, k2 > 4 ? 0.99 : 0.75)); }
+      for (let i = 0; i < 3; i++) { const u = (t * 2 + i / 3) % 1; ctx.globalAlpha = fade * Math.sin(u * Math.PI); const yy = Y + 8 - u * 28; pline(ctx, X - 9, yy + 6, X, yy, 2, col(PAL.moon, 0.9)); pline(ctx, X + 9, yy + 6, X, yy, 2, col(PAL.moon, 0.9)); } ctx.globalAlpha = 1; } });
   },
 
   // ---------------------------------------------------------------- DRAIN
@@ -180,3 +180,10 @@ export const cast = {
 };
 export const ground = {};
 export const proj = {};
+// Shadow Clone steady state: the three clones keep standing as dark figures with blood-red eyes, each on an ink pool with a pale rim
+{ const o = cast.assassin_a22; cast.assassin_a22 = c => { o(c); const { m, p } = c, DUR = Math.min(c.P.dur || 5, 5), DK = ramp('dark');
+  for (let i = 0; i < 3; i++) { const tx = p.x + (i - 1.5) * 18 + 9, ty = p.y + 14;
+    fx(m, { x: tx, y: ty, dur: DUR, draw: (ctx, X, Y, k, t) => { const fa = clamp(t / 0.5) * (1 - ease.in(clamp((k - 0.8) / 0.2))), bob = Math.sin(t * 3 + i * 2) * 1;
+      ctx.globalAlpha = 0.6 * fa; pdisc(ctx, X, Y + 2, 11, col(PAL.ink, 0.1), 0.5); ctx.globalAlpha = fa; pring(ctx, X, Y + 2, 12, col(DK, 0.9), 1.2, 2, 6);
+      figure(ctx, X + 1, Y + 1 + bob, PAL.ink, 0.5 * fa, i % 2 ? -1 : 1, col(ramp('blood'), 0.99)); figure(ctx, X, Y + bob, PAL.ink, 0.95 * fa, i % 2 ? -1 : 1, col(ramp('blood'), 0.99));
+      ctx.globalAlpha = 0.7 * fa; pline(ctx, X - 7, Y - 22 + bob, X + 7, Y - 22 + bob, 1, col(DK, 0.9)); ctx.globalAlpha = 1; } }); } }; }

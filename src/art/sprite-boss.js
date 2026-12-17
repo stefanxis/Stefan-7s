@@ -149,8 +149,9 @@ function matriarch(k) {
 
 // ------------------------------------------------------------------ 4. Pharaoh (undead mummy king, nemes headdress)
 function pharaoh(k) {
-  const { B, cx, gy, R, side, up, br, ph, P } = k;
-  const W = side ? 0.66 : 1, fo = side ? 3 : 0, hover = R_(br * 0.8);
+  const { B, gy, R, side, up, br, ph, P } = k;
+  const q = !!k.q, cx = k.cx + (q ? 3 : 0); // q: native three-quarter (body turned toward the right, near arm bigger)
+  const W = side ? 0.66 : q ? 0.8 : 1, fo = side ? 3 : q ? 3 : 0, hover = R_(br * 0.8);
   const wrap = mkRamp(['#3a2e44', '#6a5a74', '#a090a0', '#d0c4b4', '#ece0cc']);
   const blue = rampOf('#2a58c8');
   const face = rampOf('#c8a468');
@@ -159,11 +160,16 @@ function pharaoh(k) {
   const lift = R_(P.raise * 9);
   const bandage = (x, y, i) => { const m = (y + ((x * 3) >> 3)) % 4; return m === 0 ? i - 2 : (m === 1 ? i - 1 : (hash2(x, y, 3) < 0.05 ? i + 1 : i)); };
   const sunR = ['#2a0c08', '#5a1a10', '#a03418', '#d8581c', '#f08a2c', '#ffd070'];
-  // sun disc behind the head (Sunless: it is a dark, ringed eclipse)
+  // sun disc behind the head (Sunless: a dark ringed eclipse): full circle with a ray crown so it never reads as an arch
   if (!side) {
-    ball(B, cx, hy - 2, 24, 23, sunR, { bias: -0.15, dither: 0.1 });
-    ball(B, cx, hy - 2, 20, 19, ['#3a0c08', '#3a0c08', '#3a0c08', '#3a0c08', '#3a0c08', '#3a0c08']);
-    for (let a = 0; a < 28; a++) { const an = a / 28 * TAU; B.px(cx + Math.cos(an) * 22, hy - 2 + Math.sin(an) * 21.5, goldR[(a + (ph > 0.5 ? 1 : 0)) % 2 ? 4 : 3]); }
+    const sx0 = cx + (q ? 1 : 0), sy0 = hy - 8, rot = ph * 0.35;
+    for (let i = 0; i < 18; i++) {
+      const a = i / 18 * TAU + rot, L = i % 2 ? 4 : 8, a0 = 0.11;
+      poly(B, [[sx0 + Math.cos(a - a0) * 12 * W, sy0 + Math.sin(a - a0) * 12], [sx0 + Math.cos(a) * (12 + L) * W, sy0 + Math.sin(a) * (12 + L)], [sx0 + Math.cos(a + a0) * 12 * W, sy0 + Math.sin(a + a0) * 12]], i % 2 ? sunR : goldR, { base: i % 2 ? 3 : 2 });
+    }
+    ball(B, sx0, sy0, 13 * W + 0.5, 13, sunR, { bias: -0.1, dither: 0.1 });
+    ball(B, sx0 + 1, sy0 + 2, 8 * W, 8, ['#2a0806', '#2a0806', '#2a0806', '#3a0c08', '#3a0c08', '#3a0c08']);
+    for (let a = 0; a < 36; a++) { const an = a / 36 * TAU; B.px(sx0 + Math.cos(an) * 11.2 * W, sy0 + Math.sin(an) * 11.2, goldR[(a + (ph > 0.5 ? 1 : 0)) % 2 ? 4 : 3]); }
   }
   // sand swirl
   for (let i = 0; i < 22; i++) { const a = i * 0.9 + ph * TAU, x = cx + Math.cos(a) * (22 + (i % 3) * 5) * W, y = gy + Math.sin(a) * 2; B.px(x, y, i % 2 ? '#e8c880' : '#a88848'); }
@@ -189,7 +195,7 @@ function pharaoh(k) {
   if (!up) B.rect(cx - 2, y0 - 33, 4, 3, blue[3]);
   // arms + regalia
   const hands = side ? [1] : [-1, 1];
-  const hxs = (s) => cx + s * 25 * W, hyy = y0 - 31 - R_(lift * 0.6);
+  const hxs = (s) => cx + s * 25 * W * (q ? (s > 0 ? 1.08 : 0.8) : 1), hyy = y0 - 31 - R_(lift * 0.6);
   for (const s of hands) {
     // staff (crook on screen-left, flail on screen-right) behind the hand
     const sx = hxs(s), top = y0 - 64 - R_(lift * 0.5);
@@ -233,14 +239,27 @@ function pharaoh(k) {
   // face / back of head
   if (!up) {
     ball(B, cx + fo, hy, 7 * W + 0.6, 8.6, face);
-    const eg = br > 0 ? '#80ffe0' : '#40e0c0';
-    for (const s of side ? [1] : [-1, 1]) { const ex = cx + s * 3.2 * W + fo - 1; B.rect(ex - 1, hy - 3, 5, 2, '#0a0810'); B.rect(ex, hy - 3, 3, 2, eg); B.px(ex + 1, hy - 3, '#ffffff'); B.px(ex + (s > 0 ? 3 : -2), hy - 2, '#0a0810'); }
-    B.rect(cx - 1 + fo, hy + 1, 2, 2, face[1]); if (side) B.px(cx + 4, hy + 2, face[2]);
-    B.rect(cx - 2 + fo, hy + 4, 4, 1, face[0]);
-    B.rect(cx - 7 * W + fo, hy - 8, 14 * W, 2, goldR[3]);
+    const eg = br > 0 ? '#80ffe0' : '#40e0c0', nx = cx + fo + (q ? 2 : 0), kohl = '#0a0810';
+    // cheek / jaw shading on the far side, cheekbone light on the near side
+    for (let y = hy - 1; y <= hy + 7; y++) { B.px(cx + fo - Math.round(6 * W) - (y > hy + 4 ? -1 : 0), y, face[0]); B.px(cx + fo - Math.round(5 * W), y, face[1]); }
+    B.px(cx + fo + Math.round(4 * W), hy + 1, face[4]); B.px(cx + fo + Math.round(3 * W), hy + 2, face[3]);
+    for (const s of side ? [1] : [-1, 1]) {
+      const ew = q ? (s > 0 ? 1 : -1) : 0, ex = cx + s * 3.4 * W + fo - 1 + (q && s > 0 ? 1 : 0);
+      // almond kohl-lined eye with extended wing, brow above
+      B.rect(ex - 1 - (s < 0 ? 1 : 0), hy - 3, 5 + ew, 3, kohl); B.rect(ex, hy - 3, 3 + (q && s < 0 ? -1 : 0), 2, eg); B.px(ex + 1, hy - 3, '#ffffff');
+      B.px(ex + (s > 0 ? 4 + ew : -2), hy - 2, kohl); B.px(ex + (s > 0 ? 5 + ew : -3), hy - 3, kohl);
+      B.rect(ex - 1, hy - 5, 5, 1, goldR[1]); B.px(ex + (s > 0 ? 4 : -1), hy - 4, goldR[1]);
+    }
+    // nose: lit bridge, shadowed side, nostril
+    B.rect(nx - 1, hy - 1, 1, 4, face[4]); B.rect(nx, hy - 1, 1, 4, face[3]); B.rect(nx + 1, hy + 1, 1, 3, face[1]); B.rect(nx - 1, hy + 3, 3, 1, face[0]);
+    // stern mouth with lip highlight, and chin shadow
+    B.rect(nx - 3, hy + 5, 6, 1, face[0]); B.rect(nx - 2, hy + 6, 4, 1, '#a0584a'); B.px(nx - 2, hy + 6, '#c07868'); B.rect(nx - 2, hy + 7, 5, 1, face[1]);
+    B.rect(cx - 7 * W + fo, hy - 8, 14 * W, 2, goldR[3]); B.rect(cx - 7 * W + fo, hy - 8, 14 * W, 1, goldR[4]);
     const sw = R_(Math.sin(ph * TAU) * 1);
-    cap(B, cx + fo, hy - 8, cx + fo + sw, hy - 13, 2.2, 1.6, goldR);
-    ball(B, cx + fo + sw, hy - 15, 2.4, 2.4, goldR); B.px(cx + fo + sw, hy - 15, '#ff4040');
+    // uraeus: rearing cobra with flared hood and ruby eye
+    cap(B, nx, hy - 8, nx + sw, hy - 13, 2.4, 1.8, goldR);
+    ball(B, nx + sw, hy - 16, 3.6, 3.4, goldR); B.px(nx + sw - 1, hy - 16, '#1a0a00'); B.px(nx + sw + 1, hy - 16, '#ff2828'); B.rect(nx + sw - 1, hy - 14, 3, 1, '#ff4040');
+    B.px(nx + sw, hy - 19, goldR[5]);
     poly(B, [[cx - 2 + fo, hy + 7], [cx + 2 + fo, hy + 7], [cx + 2 + fo, hy + 12], [cx + 3 + fo, hy + 15], [cx - 3 + fo, hy + 15], [cx - 2 + fo, hy + 12]], blue, { base: 2 });
     B.rect(cx - 2 + fo, hy + 10, 5, 1, goldR[3]); B.rect(cx - 2 + fo, hy + 13, 5, 1, goldR[3]);
   } else {
@@ -506,22 +525,42 @@ function hiddenOverlay(k, B, base) {
 }
 export function hasBossSprite(def) { return !!(def && BOSS_DRAW[def.hiddenBase || def.id]); }
 
+/** boss ids that carry a hand-drawn three-quarter view (k.q set; dq = front-right, uq = back-right). */
+export const BOSS_QUARTER = new Set(['pharaoh', 'ignarok', 'demiurge', 'fallen_seraph']);
+/** Buf that carries its native three-quarter twin (.nq); every later in-place or transforming pass (pose scale, death, flash, outline, aura) is mirrored onto the twin so quarterView() can return it. */
+class QBuf extends Buf {
+  px(x, y, c) { if (this.nq) this.nq.px(x, y, c); super.px(x, y, c); }
+  outline(fixed) { if (this.nq) this.nq.outline(fixed); return super.outline(fixed); }
+  flash(amt, c) { if (this.nq) this.nq.flash(amt, c); return super.flash(amt, c); }
+  mapColors(fn) { if (this.nq) this.nq.mapColors(fn); return super.mapColors(fn); }
+  dissolve(p, seed) { if (this.nq) this.nq.dissolve(p, seed); return super.dissolve(p, seed); }
+  _w(r, n) { const q = new QBuf(r.w, r.h); q.d = r.d; q.nq = n; return q; }
+  scaled(...a) { return this._w(super.scaled(...a), this.nq && this.nq.scaled(...a)); }
+  rotated(...a) { return this._w(super.rotated(...a), this.nq && this.nq.rotated(...a)); }
+  mirrored() { return this._w(super.mirrored(), this.nq && this.nq.mirrored()); }
+}
+
 export function drawBossSprite(def, S, dir, P, anim, f, nf) {
-  const fn = def && BOSS_DRAW[def.hiddenBase || def.id];
+  const id = def && (def.hiddenBase || def.id), fn = def && BOSS_DRAW[id];
   if (!fn) return null;
   const p = (def.look && Array.isArray(def.look.palette) && def.look.palette.length >= 5) ? def.look.palette : ['#222', '#444', '#666', '#888', '#aaa'];
-  const B = new Buf(S.fw, S.fh);
-  const k = {
-    B, fw: S.fw, fh: S.fh, cx: S.fw >> 1, gy: S.fh - 5, dir, side: dir === 'side', up: dir === 'up', down: dir === 'down',
-    ph: (f % nf) / nf, br: Math.sin((f / nf) * TAU), f, nf, anim, P, p, R: mkRamp(p), walk: anim === 'walk', def,
+  const one = (d) => {
+    const B = new Buf(S.fw, S.fh);
+    const k = {
+      B, fw: S.fw, fh: S.fh, cx: S.fw >> 1, gy: S.fh - 5, dir: d, side: d === 'side', up: d === 'up' || d === 'uq', down: d === 'down' || d === 'dq', q: d === 'dq' || d === 'uq',
+      ph: (f % nf) / nf, br: Math.sin((f / nf) * TAU), f, nf, anim, P, p, R: mkRamp(p), walk: anim === 'walk', def,
+    };
+    fn(k); if (def.hiddenBase) hiddenOverlay(k, B, def.hiddenBase);
+    // safety net: keep every frame inside the sheet cell (transient attack poses may overshoot)
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9;
+    for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) if (B.d[y * B.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
+    const hw = (S.fw >> 1) - 2, over = Math.max(k.cx - x0, x1 - k.cx);
+    const sc = Math.min(1, over > hw ? hw / over : 1, y0 < 2 ? (k.gy - 2) / (k.gy - y0) : 1);
+    return sc < 1 ? B.scaled(sc, sc, k.cx, k.gy) : B;
   };
-  fn(k); if (def.hiddenBase) hiddenOverlay(k, B, def.hiddenBase);
-  // safety net: keep every frame inside the sheet cell (transient attack poses may overshoot)
-  let x0 = 1e9, x1 = -1e9, y0 = 1e9;
-  for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) if (B.d[y * B.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
-  const hw = (S.fw >> 1) - 2, over = Math.max(k.cx - x0, x1 - k.cx);
-  const sc = Math.min(1, over > hw ? hw / over : 1, y0 < 2 ? (k.gy - 2) / (k.gy - y0) : 1);
-  if (sc < 1) return B.scaled(sc, sc, k.cx, k.gy);
+  const B = one(dir);
+  if ((dir === 'down' || dir === 'up') && BOSS_QUARTER.has(id)) { const q = new QBuf(B.w, B.h); q.d = B.d; q.nq = one(dir === 'down' ? 'dq' : 'uq'); return q; }
   return B;
 }
+export function hasBossQuarter(def) { return !!(def && BOSS_QUARTER.has(def.hiddenBase || def.id)); }
 export { eachPx };

@@ -135,3 +135,8 @@ ground.mage_u05 = c => {
       for (let k = 0; k < 40; k++) { const a = t * 6 + k / 40 * TAU; if (Math.sin(a) <= 0) continue; ctx.fillStyle = k % 3 ? DR[4] : '#ffffff'; ctx.fillRect(Math.round(X + Math.cos(a) * 34 * g), Math.round(Y + Math.sin(a) * 10 * g), 2, 2); ctx.fillStyle = DR[3]; ctx.fillRect(Math.round(X + Math.cos(a) * 28 * g), Math.round(Y + Math.sin(a) * 8 * g), 1, 1); }
       ctx.globalAlpha = 1; } });
 };
+
+{ const o = cast.mage_a21; cast.mage_a21 = c => { o(c); const { m, p, P } = c, DUR = Math.min(P.dur || 12, 12); // Stone Skin: a thick rocky cocoon of chunky plates plus a heavy earthen ground ring
+  live(m, { el: 'earth', dur: DUR, layer: 'front', draw(ctx, ox, oy, f) { const t = f.t, X = p.x - ox, Y = p.y - oy, fa = clamp((DUR - t) / .6) * clamp(t / .3); ctx.globalAlpha = fa; pring(ctx, X, Y + 6, 17, ER[3], 1.1, 3, 8);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + Math.sin(t * .8) * .1, hx = X + Math.cos(a) * 13, hy = Y - 8 + Math.sin(a) * 17 * .95; ctx.fillStyle = ER[1]; ctx.fillRect(Math.round(hx - 3), Math.round(hy - 3), 7, 7); ctx.fillStyle = ER[3]; ctx.fillRect(Math.round(hx - 3), Math.round(hy - 3), 6, 3); ctx.fillStyle = ER[4]; ctx.fillRect(Math.round(hx - 3), Math.round(hy - 3), 3, 1); }
+    ctx.globalAlpha = 1; } }); }; }

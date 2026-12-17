@@ -107,7 +107,8 @@ export function applyMechs(skills) {
   for (const sk of skills) {
     if (sk.kind === 'passive') { sk.status = 'implemented'; continue; }
     const m = mechOf(sk); if (!m) continue; sk.mech = m; const d = mechDesc(m);
-    sk.desc = L(`${sk.desc.en} Special: ${d.en}`, `${sk.desc.th} พิเศษ: ${d.th}`);
+    const cost = sk.type === 'ultimate' ? 'Ultimate. ' : ''; const costTh = sk.type === 'ultimate' ? 'อัลติเมท ' : '';
+    sk.desc = L(`${sk.desc.en} Special: ${d.en} ${cost}Costs ${sk.mp} MP, ${sk.cd}s cooldown.`, `${sk.desc.th} พิเศษ: ${d.th} ${costTh}ใช้ ${sk.mp} MP คูลดาวน์ ${sk.cd} วินาที`);
     sk.status = 'implemented';
   }
 }

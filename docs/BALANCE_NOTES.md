@@ -37,3 +37,16 @@ Notes / caveats
 - Ultimates keep `cd = 60 + lvl` and `mp = 60 + lvl/2`; only damage was normalised. Cooldown median over all non-passive skills is 11s (3s..150s).
 - Not changed (by design, reported only): cheap tier-1 mana costs, dash movement skills (31, mostly 0.5x damage), per-kind dps spread (slash/projectile ~0.7-0.8 dps vs nova/ground ~0.2 dps with AoE).
 - Skills with status `planned`/`prototype` are generated like implemented ones; descriptions describe the parameters, not whether the effect is wired in.
+
+## Build-level balance pass (2026-12-17, `tools/build-sim.mjs`)
+Harness: 6 classes x 7 sins x levels 30/60/100, all attribute points in the class's primary stat (paladin: str), 30 s greedy rotation against a fixed dummy
+(def = mdef = 2.2 x level, no crits or variance), skills limited by cooldown and mana (regen `2 + int*0.05`/s, as in `game.js`), free basic attacks fill the gaps
+(weapon speed table from `basicAttack`). Before: mage/necromancer 2.4-3.3x the median DPS, paladin/archer ~0.4x. Root causes found:
+- mana pools scaled with int (3 mp/pt, +9 growth) while skill costs were flat (3 + 0.35 x lvlReq), so casters spammed skills forever;
+- dex gave 0.3 atk per point, so archer/assassin had half the attack of str/int classes at equal investment;
+- paladin had no attack growth to speak of.
+Changes (data/formulas, no special cases): `int -> mp` 3 -> 1.2; `dex -> atk` 0.3 -> 0.8; mage mp growth 9 -> 5, necromancer 8 -> 4.5; mage matk growth 3 -> 2.6;
+paladin atk growth 2 -> 3, matk growth 1.8 -> 2.6; active skill mana cost `3 + 0.35 x lvlReq` -> `12 + 0.7 x lvlReq` (ultimates unchanged, still 60 + 0.5 x lvlReq, and keep their
+cooldown 60+, so they stay the big moments). Result: every build within 0.625x-1.6x of the median at each level (worst: assassin L30 1.34, mage L60 1.40, necromancer L30 0.72, paladin 0.71-0.88).
+`tests/build-sim.test.js` now fails outside 0.625x-1.6x; `tests/skill-audit.test.js` (dps-per-mana peers) still passes, which bounds how steep the mana curve may be.
+Limits: the sim has no gear, no enemy movement, no AoE multi-target, and ignores sin skills and passives; it is a regression net, not a PvE tuning truth.
