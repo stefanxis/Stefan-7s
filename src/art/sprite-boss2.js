@@ -1,5 +1,6 @@
 // Bespoke boss sprites, part 2: ignarok, baalzeth, fallen_seraph, demiurge, sloth_colossus, pride_echo, gluttony_maw.
 import { mix } from './palette.js';
+import { Buf } from './sprite-buf.js';
 import { mkRamp, rampOf, leafR, goldR, ball, cap, chain, box, poly, stroke, eye, halo, cracks, hash2 } from './sprite-boss-kit.js';
 
 const R_ = Math.round;
@@ -12,6 +13,7 @@ function ignarok(k) {
   const obs = [mix(R[0], '#000000', 0.4), R[0], R[1], R[2], mix(R[2], R[3], 0.5), R[3]];
   const lava = mkRamp(['#6a0800', '#d83a00', '#ff7a10', '#ffc030', '#fff0a0']);
   const hot = ph < 0.5 ? lava[4] : lava[3];
+  const hornR = ['#3a2a1c', '#7a6446', '#b8a47c', '#e0d0a8', '#f4ead0', '#ffffff'];
   const wingR = obs.map((c) => mix(c, '#000000', 0.3));
   const flap = br * 3 - P.raise * 8;
   const wing = (s) => {
@@ -28,32 +30,73 @@ function ignarok(k) {
   // hind legs
   for (const s of [-1, 1]) { ball(B, cx + s * 20 * W - (side ? 8 : 0), gy - 12, 11, 12, obs); for (let i = -1; i <= 1; i++) B.rect(cx + s * 20 * W + i * 3 - (side ? 8 : 0), gy - 2, 2, 3, '#f0d8a0'); }
   // body
-  if (side) ball(B, cx - 4, gy - 34, 28, 19, obs, { dither: 0.1 }); else ball(B, cx, gy - 34, 23, 25, obs, { dither: 0.1 });
+  if (side) ball(B, cx - 4, gy - 34, 28, 19, obs, { dither: 0.1 }); else ball(B, cx, gy - 31, 20, 23, obs, { dither: 0.1 });
   if (up) for (let i = 0; i < 6; i++) poly(B, [[cx - 3, gy - 56 + i * 6], [cx, gy - 62 + i * 6], [cx + 3, gy - 56 + i * 6]], obs, { base: 4 });
   cracks(B, cx, gy - 34, 9, 16, 5, lava[2], hot, [34, 36]);
   if (!up && !side) {
-    for (let i = 0; i < 6; i++) { const w = 7 - Math.abs(i - 1) * 0.6; B.rect(cx - w, gy - 24 + i * 3, w * 2, 2, i % 2 ? '#c8a070' : '#e8c890'); B.rect(cx - w, gy - 22 + i * 3, w * 2, 1, '#6a4020'); }
-    ball(B, cx, gy - 38, 8, 8, lava, { bias: br * 0.1 }); B.rect(cx - 1, gy - 44, 2, 4, '#fff8c0');
+    for (let i = 0; i < 6; i++) { const w = 7 - Math.abs(i - 1) * 0.6; B.rect(cx - w, gy - 19 + i * 3, w * 2, 2, i % 2 ? '#c8a070' : '#e8c890'); B.rect(cx - w, gy - 17 + i * 3, w * 2, 1, '#6a4020'); }
+    ball(B, cx, gy - 33, 7, 7, lava, { bias: br * 0.1 }); B.rect(cx - 1, gy - 38, 2, 4, '#fff8c0');
   }
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) if (!side) poly(B, [[cx + s * (10 + i * 6) - 2, gy - 52 + i * 3], [cx + s * (11 + i * 6), gy - 62 + i * 4], [cx + s * (10 + i * 6) + 3, gy - 52 + i * 3]], obs, { base: 4 });
   // forelimbs
   for (const s of side ? [1] : [-1, 1]) {
-    const x0 = cx + s * 21 * W + (side ? 14 : 0), y0 = gy - 48;
-    chain(B, [[x0, y0, 7], [x0 + s * 6 * W, gy - 30, 6], [x0 + s * 5 * W, gy - 12 + R_(P.lunge * 5), 5.5]], obs);
-    for (let i = -1; i <= 1; i++) poly(B, [[x0 + s * 5 * W + i * 3 - 1, gy - 10], [x0 + s * 5 * W + i * 3, gy - 2], [x0 + s * 5 * W + i * 3 + 1, gy - 10]], obs, { base: 4 });
+    const x0 = cx + s * 19 * W + (side ? 14 : 0), y0 = gy - 46;
+    chain(B, [[x0, y0, 6], [x0 + s * 9 * W, gy - 34, 4.6], [x0 + s * 8 * W, gy - 14 + R_(P.lunge * 5), 4]], obs);
+    for (let i = -1; i <= 1; i++) poly(B, [[x0 + s * 8 * W + i * 3 - 1, gy - 14], [x0 + s * 8 * W + i * 3 + (i * s > 0 ? 1 : 0), gy - 3], [x0 + s * 8 * W + i * 3 + 1, gy - 14]], hornR, { base: 3 });
   }
   // neck + head (lighter scale ramp + dark rim so the head never merges with the wings)
   const hx0 = cx + (side ? 26 : 0), hy0 = gy - 62 + R_(br) + R_(P.lunge * 4);
   const hd = [obs[1], R[1], R[2], R[3], mix(R[3], '#ffe0b0', 0.35), mix(R[3], '#ffffff', 0.55)];
   const rim = '#1a0804';
-  const hornR = ['#3a2a1c', '#7a6446', '#b8a47c', '#e0d0a8', '#f4ead0', '#ffffff'];
   // curved horn: sweeps out, up, then hooks inward
   const horn = (sx0, sy0, s, big) => {
     const g = big ? 0.72 : 0.6;
     chain(B, [[sx0, sy0, 4.2 * g], [sx0 + s * 7 * g, sy0 - 3 * g, 3.6 * g], [sx0 + s * 12 * g, sy0 - 10 * g, 2.8 * g], [sx0 + s * 13 * g, sy0 - 19 * g, 1.9 * g], [sx0 + s * 10 * g, sy0 - 25 * g, 0.9 * g]], hornR);
     for (let i = 1; i < 4; i++) B.px(sx0 + s * (4 + i * 3) * g, sy0 - (1 + i * 3.4) * g, hornR[0]);
   };
-  if (!up) {
+  if (!up && !side) {
+    // ---- front view: proper fire-dragon head (wedge skull, snout, hinged jaw, swept horns, cheek spikes, frill)
+    const hx = cx, hy = gy - 55 + R_(br) + R_(P.lunge * 4);
+    const open = R_(P.open * 5) + 2;
+    const H = new Buf(B.w, B.h);
+    const hdF = ['#2a0c06', '#6a2412', '#a8441e', '#d46a34', '#f09c5c', '#ffe0b0'];
+    const s2 = [-1, 1];
+    // neck frill: bony fan behind the skull
+    for (const s of s2) for (let i = 0; i < 4; i++) poly(H, [[hx + s * (10 + i), hy + i * 4 - 3], [hx + s * (23 + i * 0.5), hy - 8 + i * 6], [hx + s * (12 + i), hy + i * 4 + 2]], [hornR[0], hornR[0], hornR[1], hornR[2], hornR[3], hornR[4]], { base: 2 });
+    // neck
+    ball(H, hx, hy + 17, 11, 9, [obs[0], obs[0], obs[0], obs[1], obs[1], obs[1]]);
+    // horns (swept out and up, hooked) + small brow horns
+    for (const s of s2) { chain(H, [[hx + s * 8, hy - 7, 3.4], [hx + s * 14, hy - 12, 3], [hx + s * 19, hy - 21, 2.2], [hx + s * 18, hy - 29, 1]], hornR); }
+    for (const s of s2) poly(H, [[hx + s * 12, hy - 3], [hx + s * 22, hy - 4], [hx + s * 14, hy + 3]], hornR, { base: 3 });
+    // cranium + cheek plates
+    ball(H, hx, hy - 2, 11, 9.5, hdF);
+    poly(H, [[hx - 13, hy - 2], [hx + 13, hy - 2], [hx + 15, hy + 5], [hx + 8, hy + 10], [hx - 8, hy + 10], [hx - 15, hy + 5]], hdF, { base: 3 });
+    for (const s of s2) poly(H, [[hx + s * 13, hy + 4], [hx + s * 22, hy + 10], [hx + s * 12, hy + 12]], hornR, { base: 3 });
+    // snout (wedge) with highlighted bridge
+    poly(H, [[hx - 7, hy + 2], [hx + 7, hy + 2], [hx + 8, hy + 12], [hx + 5, hy + 17], [hx - 5, hy + 17], [hx - 8, hy + 12]], hdF, { base: 3 });
+    H.rect(hx - 1, hy - 8, 2, 9, hdF[4]);
+    // lower jaw (hinges open) with chin spikes
+    poly(H, [[hx - 8, hy + 17], [hx + 8, hy + 17], [hx + 6, hy + 17 + open + 5], [hx + 2, hy + 17 + open + 8], [hx - 2, hy + 17 + open + 8], [hx - 6, hy + 17 + open + 5]], hdF, { base: 1 });
+    for (const s of s2) poly(H, [[hx + s * 8, hy + 17], [hx + s * 14, hy + 20 + open], [hx + s * 6, hy + 17 + open + 4]], hornR, { base: 3 });
+    // dark outline so the head never merges with wings/body
+    const O = new Buf(B.w, B.h);
+    for (let y = 1; y < H.h - 1; y++) for (let x = 1; x < H.w - 1; x++) if (!H.get(x, y) && (H.get(x - 1, y) || H.get(x + 1, y) || H.get(x, y - 1) || H.get(x, y + 1))) O.px(x, y, rim);
+    B.blit(O); B.blit(H);
+    // mouth: glowing maw between snout and jaw, fangs
+    const my = hy + 17;
+    B.rect(hx - 6, my, 12, open + 1, '#1a0804'); B.rect(hx - 5, my + 1, 10, Math.max(1, open - 1), lava[2]); B.rect(hx - 3, my + 1, 6, 1, '#fff0a0');
+    for (const s of s2) { poly(B, [[hx + s * 5 - 1, my - 1], [hx + s * 5 + 1, my - 1], [hx + s * 5, my + 3]], ['#fff6e0', '#fff6e0', '#fff6e0', '#fff6e0', '#fff6e0', '#fff6e0'], { base: 3 }); poly(B, [[hx + s * 3 - 1, my + open + 1], [hx + s * 3 + 1, my + open + 1], [hx + s * 3, my + open - 2]], ['#fff6e0', '#fff6e0', '#fff6e0', '#fff6e0', '#fff6e0', '#fff6e0'], { base: 3 }); }
+    // nostrils with smoke-glow
+    for (const s of s2) { B.rect(hx + s * 3, hy + 12, 2, 2, '#1a0804'); B.px(hx + s * 3, hy + 13, lava[3]); }
+    // angry brow + slit eyes
+    for (const s of s2) {
+      stroke(B, [[hx + s * 1, hy - 6], [hx + s * 8, hy - 4], [hx + s * 14, hy - 1]], '#1a0804', 2);
+      B.line(hx + s * 3, hy - 3, hx + s * 10, hy, '#1a0804', 3); B.line(hx + s * 4, hy - 3, hx + s * 9, hy - 1, hot, 2); B.px(hx + s * 4, hy - 3, '#ffffff'); B.px(hx + s * 5, hy - 3, '#ffffff');
+    }
+    // forehead crest and lava seam
+    for (let i = -1; i <= 1; i++) poly(B, [[hx + i * 4 - 2, hy - 8], [hx + i * 4, hy - 14 + Math.abs(i) * 2], [hx + i * 4 + 2, hy - 8]], hornR, { base: 3 });
+    B.line(hx, hy - 7, hx, hy + 1, lava[2]);
+  } else if (!up) {
     if (side) chain(B, [[cx + 12, gy - 44, 9], [cx + 20, gy - 56, 7], [hx0, hy0, 7]], obs);
     else ball(B, hx0, hy0 + 8, 9, 8, obs);
     // dark rim behind the head silhouette

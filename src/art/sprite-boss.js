@@ -150,85 +150,103 @@ function matriarch(k) {
 // ------------------------------------------------------------------ 4. Pharaoh (undead mummy king, nemes headdress)
 function pharaoh(k) {
   const { B, cx, gy, R, side, up, br, ph, P } = k;
-  const W = side ? 0.62 : 1, fo = side ? 3 : 0, hover = R_(br * 0.8);
+  const W = side ? 0.66 : 1, fo = side ? 3 : 0, hover = R_(br * 0.8);
   const wrap = mkRamp(['#3a2e44', '#6a5a74', '#a090a0', '#d0c4b4', '#ece0cc']);
   const blue = rampOf('#2a58c8');
   const face = rampOf('#c8a468');
   const y0 = gy - 1 - hover;
+  const hy = y0 - 54;
+  const lift = R_(P.raise * 9);
   const bandage = (x, y, i) => { const m = (y + ((x * 3) >> 3)) % 4; return m === 0 ? i - 2 : (m === 1 ? i - 1 : (hash2(x, y, 3) < 0.05 ? i + 1 : i)); };
+  const sunR = ['#2a0c08', '#5a1a10', '#a03418', '#d8581c', '#f08a2c', '#ffd070'];
+  // sun disc behind the head (Sunless: it is a dark, ringed eclipse)
+  if (!side) {
+    ball(B, cx, hy - 2, 24, 23, sunR, { bias: -0.15, dither: 0.1 });
+    ball(B, cx, hy - 2, 20, 19, ['#3a0c08', '#3a0c08', '#3a0c08', '#3a0c08', '#3a0c08', '#3a0c08']);
+    for (let a = 0; a < 28; a++) { const an = a / 28 * TAU; B.px(cx + Math.cos(an) * 22, hy - 2 + Math.sin(an) * 21.5, goldR[(a + (ph > 0.5 ? 1 : 0)) % 2 ? 4 : 3]); }
+  }
   // sand swirl
-  for (let i = 0; i < 16; i++) { const a = i * 0.9 + ph * TAU, x = cx + Math.cos(a) * (16 + (i % 3) * 4) * W, y = gy + Math.sin(a) * 2; B.px(x, y, i % 2 ? '#e8c880' : '#a88848'); }
+  for (let i = 0; i < 22; i++) { const a = i * 0.9 + ph * TAU, x = cx + Math.cos(a) * (22 + (i % 3) * 5) * W, y = gy + Math.sin(a) * 2; B.px(x, y, i % 2 ? '#e8c880' : '#a88848'); }
   // loose trailing wrappings
-  for (const s of [-1, 1]) chain(B, [[cx + s * 9 * W, y0 - 30, 1.6], [cx + s * (13 + br) * W, y0 - 20, 1.4], [cx + s * (11 - br) * W, y0 - 10, 1]], wrap);
+  for (const s of [-1, 1]) chain(B, [[cx + s * 13 * W, y0 - 30, 1.6], [cx + s * (18 + br) * W, y0 - 19, 1.4], [cx + s * (16 - br) * W, y0 - 8, 1]], wrap);
   // wrapped legs + feet
   for (const s of side ? [1] : [-1, 1]) {
-    cap(B, cx + s * 4.5 * W, y0 - 26, cx + s * 5 * W, y0 - 3, 4.6, 3.6, wrap, { fn: bandage });
-    ball(B, cx + s * 5 * W + (side ? 2 : 0), y0 - 1.5, 4.6, 2.2, wrap);
+    cap(B, cx + s * 7 * W, y0 - 26, cx + s * 8 * W, y0 - 3, 5.4, 4.4, wrap, { fn: bandage });
+    ball(B, cx + s * 8 * W + (side ? 3 : 0), y0 - 1.5, 6, 2.6, wrap);
   }
-  if (side) cap(B, cx - 3, y0 - 26, cx - 4, y0 - 3, 4.4, 3.4, wrap, { fn: bandage });
-  // torso (bandaged) + kilt
-  poly(B, [[cx - 10 * W, y0 - 47], [cx + 10 * W, y0 - 47], [cx + 8 * W, y0 - 30], [cx - 8 * W, y0 - 30]], wrap, { base: 2, fn: bandage });
-  const kilt = [[cx - 9 * W, y0 - 31], [cx + 9 * W, y0 - 31], [cx + 12 * W, y0 - 15], [cx - 12 * W, y0 - 15]];
-  poly(B, kilt, wrap, { base: 3, fn: (x, y, i) => ((x >> 1) % 3 === 0 ? i - 1 : i) });
-  B.rect(cx - 12 * W, y0 - 16, 24 * W, 2, goldR[2]);
+  if (side) cap(B, cx - 4, y0 - 26, cx - 5, y0 - 3, 5, 4, wrap, { fn: bandage });
+  // pleated kilt, wide
+  poly(B, [[cx - 12 * W, y0 - 31], [cx + 12 * W, y0 - 31], [cx + 18 * W, y0 - 13], [cx - 18 * W, y0 - 13]], wrap, { base: 3, fn: (x, y, i) => ((x >> 1) % 3 === 0 ? i - 1 : i) });
+  B.rect(cx - 18 * W, y0 - 14, 36 * W, 2, goldR[2]);
+  for (let i = -4; i <= 4; i++) B.px(cx + i * 4 * W, y0 - 12, goldR[3]);
+  // torso (bandaged), broad shoulders
+  poly(B, [[cx - 17 * W, y0 - 48], [cx + 17 * W, y0 - 48], [cx + 11 * W, y0 - 30], [cx - 11 * W, y0 - 30]], wrap, { base: 2, fn: bandage });
   if (!up) {
-    poly(B, [[cx - 3, y0 - 31], [cx + 3, y0 - 31], [cx + 2, y0 - 18], [cx - 2, y0 - 18]], goldR, { base: 3 });
+    poly(B, [[cx - 3, y0 - 31], [cx + 3, y0 - 31], [cx + 2, y0 - 16], [cx - 2, y0 - 16]], goldR, { base: 3 });
     B.rect(cx - 1, y0 - 24, 2, 2, blue[4]);
   }
-  box(B, cx - 10 * W, y0 - 33, 20 * W, 3, goldR, { base: 2 });
-  if (!up) B.rect(cx - 1, y0 - 33, 3, 3, blue[3]);
-  // usekh collar
-  ball(B, cx, y0 - 46, 13 * W, 5, goldR, { fn: (x, y, i) => (((x >> 1) + (y >> 1)) % 2 ? i : i - 1) });
-  if (!up) { for (let i = -3; i <= 3; i++) B.rect(cx + i * 3.4 * W - 1, y0 - 44 + (3 - Math.abs(i)) * -0.5 + Math.abs(i) * 0.8, 2, 2, i % 2 ? blue[3] : blue[4]); }
-  // arms crossed with crook + flail
-  const lift = R_(P.raise * 10);
-  if (!up) {
-    const gx = cx - 5 * W, hx2 = cx + 5 * W, hyh = y0 - 40 - lift;
-    // crook (held by right hand, screen-left) and flail
-    stroke(B, [[hx2, hyh + 2], [cx - 17 * W, y0 - 58 - lift]], goldR[3], 2);
-    for (let t = 0; t < 4; t++) B.px(hx2 + (cx - 17 * W - hx2) * (t / 4), hyh + 2 + (y0 - 58 - lift - hyh - 2) * (t / 4), blue[4]);
-    cap(B, cx - 17 * W, y0 - 58 - lift, cx - 20 * W, y0 - 62 - lift, 1.4, 1.2, goldR); B.px(cx - 21 * W, y0 - 61 - lift, goldR[4]);
-    stroke(B, [[gx, hyh + 2], [cx + 17 * W, y0 - 58 - lift]], blue[3], 2);
-    const fx = cx + 17 * W, fy = y0 - 58 - lift;
-    for (let i = 0; i < 3; i++) { B.line(fx, fy, fx + 3 + i * 2, fy - 3 + i, goldR[1]); ball(B, fx + 3 + i * 2, fy - 3 + i, 1.8, 1.8, goldR); }
-    // forearms crossing the chest
-    const ac = (s) => chain(B, [[cx + s * 10 * W, y0 - 45, 4], [cx + s * 11 * W, y0 - 40 - lift * 0.5, 3.6], [cx - s * 5 * W, hyh, 3.2]], wrap, { fn: bandage });
-    ac(1); ac(-1);
-    ball(B, hx2, hyh, 3, 3, wrap); ball(B, gx, hyh, 3, 3, wrap);
-    for (const s of [-1, 1]) B.rect(cx + s * 11 * W - 2, y0 - 41 - lift * 0.5, 4, 1, goldR[3]);
-  } else {
-    for (let i = 0; i < 5; i++) B.rect(cx - 8 * W + (i % 2) * 2, y0 - 44 + i * 3, 14 * W, 1, wrap[1]);
-    for (const s of [-1, 1]) chain(B, [[cx + s * 10 * W, y0 - 45, 4], [cx + s * 11 * W, y0 - 36, 3.6], [cx + s * 10 * W, y0 - 28, 3]], wrap, { fn: bandage });
+  box(B, cx - 12 * W, y0 - 33, 24 * W, 3, goldR, { base: 2 });
+  if (!up) B.rect(cx - 2, y0 - 33, 4, 3, blue[3]);
+  // arms + regalia
+  const hands = side ? [1] : [-1, 1];
+  const hxs = (s) => cx + s * 25 * W, hyy = y0 - 31 - R_(lift * 0.6);
+  for (const s of hands) {
+    // staff (crook on screen-left, flail on screen-right) behind the hand
+    const sx = hxs(s), top = y0 - 64 - R_(lift * 0.5);
+    stroke(B, [[sx, y0 - 2], [sx, top]], goldR[2], 2);
+    for (let t = 0; t < 8; t++) B.px(sx, y0 - 8 - t * 7, t % 2 ? blue[3] : goldR[4]);
+    if (s < 0) {
+      cap(B, sx, top, sx - 5 * W, top - 6, 1.4, 1.3, goldR); cap(B, sx - 5 * W, top - 6, sx - 9 * W, top - 3, 1.3, 1.2, goldR);
+      B.px(sx - 9 * W, top - 2, goldR[5]);
+    } else {
+      cap(B, sx, top, sx, top - 4, 1.4, 1.3, goldR);
+      for (let i = 0; i < 3; i++) { const ex = sx + (3 + i * 3) * W, ey = top - 4 + (i === 1 ? 2 : 0); B.line(sx, top - 3, ex, ey, goldR[1]); ball(B, ex, ey + 1, 1.8, 1.8, goldR); }
+    }
+    // arm
+    chain(B, [[cx + s * 16 * W, y0 - 46, 4.4], [cx + s * 22 * W, y0 - 40 - lift * 0.5, 3.8], [hxs(s), hyy, 3.4]], wrap, { fn: bandage });
+    ball(B, hxs(s), hyy, 3.2, 3.2, wrap);
+    B.rect(hxs(s) - 3, hyy - 3, 6, 1, goldR[3]);
+    // pauldron
+    if (!up) { ball(B, cx + s * 18 * W, y0 - 47, 6, 4.6, goldR, { fn: (x, y, i) => (x % 3 === 0 ? i - 1 : i) }); B.px(cx + s * 18 * W, y0 - 47, blue[4]); }
   }
-  // nemes headdress (tall, striped blue/gold), drawn in its own buffer so stripes stay inside it
-  const hy = y0 - 54;
+  if (up) {
+    for (let i = 0; i < 6; i++) B.rect(cx - 12 * W + (i % 2) * 2, y0 - 46 + i * 3, 22 * W, 1, wrap[1]);
+    ball(B, cx, y0 - 44, 14 * W, 3, goldR);
+  }
+  if (!up) {
+    // usekh collar, broad
+    ball(B, cx, y0 - 45, 17 * W, 6.5, goldR, { fn: (x, y, i) => (((x >> 1) + (y >> 1)) % 2 ? i : i - 1) });
+    for (let i = -4; i <= 4; i++) B.rect(cx + i * 3.6 * W - 1, y0 - 44 + Math.abs(i) * 0.7 - (4 - Math.abs(i)) * 0.3, 2, 2, i % 2 ? blue[3] : blue[4]);
+    B.rect(cx - 12 * W, y0 - 41, 24 * W, 1, goldR[1]);
+  }
+  // nemes headdress (tall, striped blue/gold), own buffer so stripes stay inside it
   const N = new Buf(B.w, B.h);
   const back = side ? 8 : 0;
-  poly(N, [[cx - 6 * W - back, hy - 14], [cx + 6 * W, hy - 14], [cx + 10 * W, hy - 8], [cx + 11.5 * W, hy + 8], [cx - 11.5 * W - back, hy + 8], [cx - 10 * W - back, hy - 8]], blue, { base: 2 });
-  for (const s of side ? [-1] : [-1, 1]) poly(N, [[cx + s * 12.5 * W - (side ? back : 0), hy + 3], [cx + s * 7 * W - (side ? back : 0), hy + 3], [cx + s * 7.5 * W - (side ? back : 0), y0 - 43], [cx + s * 13.5 * W - (side ? back : 0), y0 - 44]], blue, { base: 2 });
-  if (up) poly(N, [[cx - 4, hy + 6], [cx + 4, hy + 6], [cx + 3, y0 - 28], [cx - 3, y0 - 28]], blue, { base: 2 });
+  poly(N, [[cx - 8 * W - back, hy - 14], [cx + 8 * W, hy - 14], [cx + 13 * W, hy - 7], [cx + 14 * W, hy + 8], [cx - 14 * W - back, hy + 8], [cx - 13 * W - back, hy - 7]], blue, { base: 2 });
+  for (const s of side ? [-1] : [-1, 1]) {
+    const b2 = side ? back : 0;
+    poly(N, [[cx + s * 14.5 * W - b2, hy + 2], [cx + s * 8 * W - b2, hy + 4], [cx + s * 9 * W - b2, y0 - 44], [cx + s * 20 * W - b2, y0 - 41]], blue, { base: 2 });
+  }
+  if (up) poly(N, [[cx - 6, hy + 6], [cx + 6, hy + 6], [cx + 5, y0 - 30], [cx - 5, y0 - 30]], blue, { base: 2 });
   for (let y = 0; y < N.h; y++) for (let x = 0; x < N.w; x++) { if (N.get(x, y) && y % 3 === 0) N.px(x, y, goldR[(x + y) % 2 ? 3 : 2]); }
   B.blit(N);
   // face / back of head
   if (!up) {
-    ball(B, cx + fo, hy, 6.2 * W + 0.4, 8.2, face);
+    ball(B, cx + fo, hy, 7 * W + 0.6, 8.6, face);
     const eg = br > 0 ? '#80ffe0' : '#40e0c0';
-    for (const s of side ? [1] : [-1, 1]) { const ex = cx + s * 2.8 * W + fo - 1; B.rect(ex - 1, hy - 2, 4, 2, '#0a0810'); B.px(ex, hy - 2, eg); B.px(ex + 1, hy - 2, eg); B.px(ex + (s > 0 ? 3 : -2), hy - 2, '#0a0810'); }
-    B.rect(cx - 1 + fo, hy + 1, 2, 2, face[1]); if (side) B.px(cx + 3, hy + 2, face[2]);
+    for (const s of side ? [1] : [-1, 1]) { const ex = cx + s * 3.2 * W + fo - 1; B.rect(ex - 1, hy - 3, 5, 2, '#0a0810'); B.rect(ex, hy - 3, 3, 2, eg); B.px(ex + 1, hy - 3, '#ffffff'); B.px(ex + (s > 0 ? 3 : -2), hy - 2, '#0a0810'); }
+    B.rect(cx - 1 + fo, hy + 1, 2, 2, face[1]); if (side) B.px(cx + 4, hy + 2, face[2]);
     B.rect(cx - 2 + fo, hy + 4, 4, 1, face[0]);
-    // forehead band + uraeus cobra
-    B.rect(cx - 6 * W + fo, hy - 8, 12 * W, 2, goldR[3]);
+    B.rect(cx - 7 * W + fo, hy - 8, 14 * W, 2, goldR[3]);
     const sw = R_(Math.sin(ph * TAU) * 1);
     cap(B, cx + fo, hy - 8, cx + fo + sw, hy - 13, 2.2, 1.6, goldR);
     ball(B, cx + fo + sw, hy - 15, 2.4, 2.4, goldR); B.px(cx + fo + sw, hy - 15, '#ff4040');
-    // false beard
     poly(B, [[cx - 2 + fo, hy + 7], [cx + 2 + fo, hy + 7], [cx + 2 + fo, hy + 12], [cx + 3 + fo, hy + 15], [cx - 3 + fo, hy + 15], [cx - 2 + fo, hy + 12]], blue, { base: 2 });
     B.rect(cx - 2 + fo, hy + 10, 5, 1, goldR[3]); B.rect(cx - 2 + fo, hy + 13, 5, 1, goldR[3]);
   } else {
     B.line(cx, hy - 13, cx, hy + 6, goldR[3]);
   }
-  void P;
-  cracks(B, cx, y0 - 30, 3, 8, 31, '#3a2e44', null, [18, 28]);
+  cracks(B, cx, y0 - 30, 3, 8, 31, '#3a2e44', null, [26, 28]);
 }
 
 
