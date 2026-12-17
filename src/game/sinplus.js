@@ -126,6 +126,7 @@ function installCombatExtras(Game) {
   P.onPlayerHit = function (m, amt, crit, weak) { onPlayerHit(this, m, amt, crit, weak); };
   P.onChainFinisher = function (n) { sinFinisher(this, n); };
   P.sinDmgMul = function () { const sp = SPECIAL(this), p = this.player; if (sp === 'unbowed') return p.hp > p.maxHp * 0.75 ? 1.1 : 1; if (sp === 'fury') return 1 + 0.25 * (1 - Math.max(0, p.hp) / (p.maxHp || 1)); return 1; };
+  P.sinNoKnock = function () { return SPECIAL(this) === 'unbowed'; };
   P.sinCcMul = function () { return SPECIAL(this) === 'enthrall' ? 1.15 : 1; };
   P.sinSlow = function () { return SPECIAL(this) === 'languor' ? 0.22 : 0; };
   P.sinMpMul = function () { return SPECIAL(this) === 'languor' ? 0.92 : 1; };

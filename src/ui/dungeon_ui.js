@@ -58,9 +58,9 @@ export function installDungeonUI(ui) {
   ui.register('dungeonResult', { title: 'win.dungeonResult', w: 420, build(body, _, r) {
     if (!r) { body.append(h('p', { class: 'dim', text: T('board.noRecord') })); return () => { }; }
     const def = getGameData().MAP_BY_ID[r.mapId];
-    body.append(h('h3', { text: N(def.name) }), h('p', { style: { color: r.color }, text: `${N(DG.DUNGEON_MODES[r.mode].name)} · ${N(DG.DIFF_BY_ID[r.diff].name)}` }), h('p', { text: `${T('res.time')} ${fmt(r.time)}${r.newBest ? ' — ' + T('res.newBest') : ''}` }),
+    body.append(...[h('h3', { text: N(def.name) }), h('p', { style: { color: r.color }, text: `${N(DG.DUNGEON_MODES[r.mode].name)} · ${N(DG.DIFF_BY_ID[r.diff].name)}` }), h('p', { text: `${T('res.time')} ${fmt(r.time)}${r.newBest ? ' — ' + T('res.newBest') : ''}` }),
       h('p', { text: `${T('res.gold')} +${r.gold} · ${T('res.chests')} ${r.chests} · ${T('entry.reward')} x${r.rewardMul.toFixed(2)}` }), r.deaths ? h('p', { class: 'dim', text: `${T('res.deaths')} ${r.deaths}` }) : null, r.secret ? h('p', { style: { color: '#c8a0ff' }, text: T('res.secret') }) : null,
-      h('button', { class: 'ds-btn', text: T('res.close'), onclick: () => ui.close('dungeonResult') })); return () => { }; } });
+      h('button', { class: 'ds-btn', text: T('res.close'), onclick: () => ui.close('dungeonResult') })].filter(Boolean)); return () => { }; } });
 
   // ---------------- Boss challenge ----------------
   let cs = { tier: 0, boss: null, mode: 'replay', random: false, noPotion: false, noSin: false };

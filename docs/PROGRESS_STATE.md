@@ -18,3 +18,8 @@ WP1-WP5, WP6a, WP6b, per-skill VFX, boss sprite redo (Pharaoh, Ignarok front), p
 ## After agents report
 Run: node tools/build.mjs; node --test tests/*.test.js; tools/playtest.mjs for several classes; /tmp/allmaps.mjs; /tmp/monkey.mjs. Fix failures, screenshot, update artifact, send Thai report with images, push to stefan-7s.
 Concept art zip extracted at /tmp/concept (re-extract from /root/.claude/uploads/.../24b0a028-DIVINE_SINS_28_Systems_Concept_Art.zip if missing).
+
+## Update (after limit reset, 12:16 UTC)
+Done and pushed to stefan-7s + artifact updated: audio, 8-dir sprites (hand-built class diagonals), UI windows for concept 01-28 (own design), gameplay gaps (3v3 ranged, outskirts, raid arena, routes, guild war win, gamepad analog, boss tier UI, durability bar), VFX review round 1 + Ignarok side, QA round 1.
+Running: VFX round 2 (af9a340c6e9234989: faint buffs, fast projectiles, numeric radius check), QA round 2 (a7ff8b7fcbb71665c: remaining bugs, play-through of guild/merc/ladder/quests/prestige), gameplay round 2 (a89067a367d1c2e9f: hidden form sprites, token shop, remaining GDD_COVERAGE rows).
+Known open: boss diagonals use auto quarterView; bench to re-run on a quiet machine; gamepad real hardware untested.

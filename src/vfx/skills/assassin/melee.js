@@ -227,7 +227,7 @@ export const cast = {
   // ---------------------------------------------------------------- NOVAS
   // Fan of Knives: twelve daggers shot radially, flying out to the true radius and fading
   assassin_a03(c) {
-    const { m, ox, oy, T } = c, r = T(2.9), y = oy + 2;
+    const { m, ox, oy, T } = c, r = T(c.P.radius ?? 2.9), y = oy + 2;
     fx(m, { x: ox, y, dur: 0.5, draw: (ctx, X, Y, k) => {
       const e = ease.out(clamp(k * 1.5)), fade = 1 - ease.in(clamp((k - 0.5) / 0.5));
       for (let i = 0; i < 12; i++) { const q = i / 12 * TAU + (i % 2) * 0.05, d = 5 + (r - 5) * e * (i % 2 ? 0.88 : 1), x1 = X + Math.cos(q) * d, y1 = Y + Math.sin(q) * d; ctx.globalAlpha = fade * 0.6; pline(ctx, X + Math.cos(q) * Math.max(4, d - 12), Y + Math.sin(q) * Math.max(4, d - 12), x1, y1, 1, col(PAL.steel, 0.4)); ctx.globalAlpha = fade; dagger(ctx, x1, y1, q, i % 2 ? 9 : 11, PAL.steel); }
@@ -237,7 +237,7 @@ export const cast = {
   },
   // Blinding Powder: white powder cloud billowing to the radius with glittering flecks and a white flash
   assassin_a09(c) {
-    const { m, K, ox, oy, T } = c, r = T(3.7), y = oy + 2;
+    const { m, K, ox, oy, T } = c, r = T(c.P.radius ?? 3.7), y = oy + 2;
     fx(m, { x: ox, y, dur: 0.22, draw: (ctx, X, Y, k) => { ctx.globalAlpha = (1 - k) * 0.8; pdisc(ctx, X, Y, Math.round(r * 0.5 * ease.out(k)) + 4, '#ffffff', 0.6); ctx.globalAlpha = 1; } });
     m.add(new K.Blast(m, { x: ox, y, ramp: PAL.powder, r: r * 0.95, dur: 1.1, seed: c.seed, lobes: 12, hot: 1 }));
     m.add(new K.Ring(m, { x: ox, y, ramp: PAL.powder, r, n: 1, dur: 0.5, dash: 3 }));
@@ -246,7 +246,7 @@ export const cast = {
   },
   // Dagger Whirl: five daggers spiral around the caster in 1.6 turns, trailing arcs, then flick out
   assassin_a14(c) {
-    const { m, ox, oy, T } = c, r = T(2.9), y = oy + 2;
+    const { m, ox, oy, T } = c, r = T(c.P.radius ?? 2.9), y = oy + 2;
     fx(m, { x: ox, y, dur: 0.62, draw: (ctx, X, Y, k) => {
       const e = ease.out(clamp(k / 0.8)), spin = e * TAU * 1.6, rad = r * (0.45 + 0.5 * ease.in(clamp(k / 0.9))), fade = 1 - ease.in(clamp((k - 0.7) / 0.3));
       for (let i = 0; i < 5; i++) { const q0 = i / 5 * TAU, q = q0 + spin; arcBand(ctx, X, Y, rad, q - 1.1 * (1 - k * 0.4), q, 6, PAL.steel, 1, 0, fade * 0.95, 0.95); const dx = X + Math.cos(q) * rad, dy = Y + Math.sin(q) * rad * 0.95; ctx.globalAlpha = fade; dagger(ctx, dx, dy, q + Math.PI / 2, 16, PAL.steel); ctx.globalAlpha = 1; }

@@ -330,3 +330,19 @@ proj.swordsman_a18 = {
 };
 import * as KK from '../kit.js';
 function c_Spikes(m, x, y) { return new KK.Spikes(m, { x, y, el: 'earth', mode: 'field', r: 12, n: 5, h: 14, dur: .5 }); }
+
+// ---- bold steady-state layers (appended so every buff/heal reads at game scale; each skill has its own composition)
+const swFx = (c, dur, draw) => c.m.add(Object.assign(new Fx({ x: c.p.x, y: c.p.y, follow: c.p, dur }, dur), { draw(ctx, ox, oy) { draw(ctx, Math.round(this.options.x - ox), Math.round(this.options.y - oy), this.t, clamp((dur - this.t) / .5) * clamp(this.t / .2)); } }));
+{ const o = cast.swordsman_a08; cast.swordsman_a08 = c => { o(c); const D = Math.min(c.P.dur || 12, 12); // War Cry: war-drum shock rings pulse outward, red up-arrows float over the head
+  swFx(c, D, (ctx, x, y, t, fa) => { for (let i = 0; i < 2; i++) { const u = ((t * .9 + i / 2) % 1); ctx.globalAlpha = fa * (1 - u); pring(ctx, x, y + 6, 10 + 26 * u, i ? '#ff9a50' : '#ff4a30', 1.1, 2, (10 + 26 * u) * .5); }
+    for (let i = 0; i < 3; i++) { const u = (t * 1.3 + i / 3) % 1, yy = y - 14 - u * 22, xx = x + (i - 1) * 9; ctx.globalAlpha = fa * Math.sin(u * Math.PI); for (let w = 0; w < 3; w++) pline(ctx, xx - 5 + w, yy + 5, xx, yy, 2, w ? '#ff6a38' : '#ffe0a0'), pline(ctx, xx + 5 - w, yy + 5, xx, yy, 2, w ? '#ff6a38' : '#ffe0a0'); } ctx.globalAlpha = 1; }); }; }
+{ const o = cast.swordsman_a16; cast.swordsman_a16 = c => { o(c); const D = Math.min(c.P.dur || 16, 16); // Battle Trance: speed-blurred phantom arcs whirl around the waist
+  swFx(c, D, (ctx, x, y, t, fa) => { for (let i = 0; i < 3; i++) { const q = t * 8 + i * TAU / 3; ctx.globalAlpha = fa * .85; for (let k = 0; k < 7; k++) { const a = q - k * .12; pline(ctx, x + Math.cos(a) * 17, y - 4 + Math.sin(a) * 7, x + Math.cos(a - .12) * 17, y - 4 + Math.sin(a - .12) * 7, k < 2 ? 2 : 1, k < 2 ? '#ffffff' : '#9ab0e8'); } }
+    ctx.globalAlpha = fa * .6; pring(ctx, x, y + 6, 16, '#6a84d8', 1.2, 1, 7, 0, TAU, 2); ctx.globalAlpha = 1; }); }; }
+{ const o = cast.swordsman_a09; cast.swordsman_a09 = c => { o(c); const D = Math.min(c.P.dur || 12, 12); // Iron Stance: six steel plates lock into a ring at the boots and a stone-grey aura plate wall
+  swFx(c, D, (ctx, x, y, t, fa) => { ctx.globalAlpha = fa; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + t * .5, px_ = x + Math.cos(a) * 15, py_ = y + 6 + Math.sin(a) * 7; ctx.fillStyle = '#e4eaf8'; ctx.fillRect(Math.round(px_ - 3), Math.round(py_ - 2), 6, 4); ctx.fillStyle = '#6a7490'; ctx.fillRect(Math.round(px_ - 3), Math.round(py_ + 1), 6, 1); }
+    ctx.globalAlpha = fa * .85; pring(ctx, x, y + 6, 15, '#aeb8d0', 1, 2, 7); ctx.globalAlpha = fa * (.5 + .3 * Math.sin(t * 3)); pring(ctx, x, y - 8, 12, '#e4eaf8', 1.1, 1, 19); ctx.globalAlpha = 1; }); }; }
+{ const o = cast.swordsman_a23; cast.swordsman_a23 = c => { o(c); // Second Wind (heal): green-gold wind spiral and plus-signs rise around the body for ~2s
+  swFx(c, 2.2, (ctx, x, y, t, fa) => { ctx.globalAlpha = fa; for (let i = 0; i < 14; i++) { const u = ((t * .7 + i / 14) % 1), a = u * 9 + i, r = 14 - u * 6; px(ctx, x + Math.cos(a) * r, y + 6 - u * 38 + Math.sin(a) * 4, i % 3 ? 2 : 3, i % 2 ? '#a8f0a0' : '#ffe890'); }
+    for (let i = 0; i < 3; i++) { const u = (t * .9 + i / 3) % 1, xx = x + (i - 1) * 9, yy = y - u * 30; ctx.globalAlpha = fa * Math.sin(u * Math.PI); ctx.fillStyle = '#d8ffd0'; ctx.fillRect(xx - 3, yy, 7, 2); ctx.fillRect(xx, yy - 3, 2, 7); }
+    ctx.globalAlpha = fa * .7; pring(ctx, x, y + 6, 16, '#8ee890', 1.1, 2, 7); ctx.globalAlpha = 1; }); }; }

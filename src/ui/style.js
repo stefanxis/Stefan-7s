@@ -54,7 +54,7 @@ html,body{margin:0;height:100%;background:#07050b;color:var(--txt);font-family:"
 .help-tbl td{padding:2px 10px}kbd{background:#2a2038;border:1px solid #6a5530;padding:1px 6px;border-radius:3px}
 .ds-root.hc{--txt:#fff;--dim:#e0e0e0}.ds-root.hc .ds-panel{border-color:#fff}.ds-root.reduced-motion *{animation:none!important;transition:none!important}
 @media (max-width:900px){.hud-left{width:190px}.hud-potions{display:none}.inv-layout{flex-direction:column}.sk-grid{grid-template-columns:1fr 1fr}.hud-menu{max-width:170px}.ds-window{width:calc(100vw - 16px)!important;left:8px!important}}
-@media (max-width:560px){.ds-row{flex-wrap:wrap}.ds-row>b{white-space:nowrap}.sk-grid{grid-template-columns:1fr}}
+@media (max-width:560px){.ds-row{flex-wrap:wrap}#tutorial{top:auto!important;bottom:170px!important;min-width:0!important;width:calc(100vw - 20px);padding:4px!important}#tutorial>div{font-size:12px!important;margin:2px 0!important}.loot-rule{grid-template-columns:1fr 1fr!important}.loot-rule .ds-input{min-width:0;width:100%}.hud-menu{max-width:206px;bottom:74px!important;gap:2px}.hud-mb{min-width:0!important;width:28px!important;height:28px!important;padding:0!important}.hud-mb small{display:none}.hud-mb span{font-size:13px}.ds-row>b{white-space:nowrap}.sk-grid{grid-template-columns:1fr}}
 
 #ui-layer>.ds-tooltip{pointer-events:none}
 /* WP6a: presentation layer (hotbar drag/drop, log panel, HUD edit mode, settings tabs, presets, combat log) */

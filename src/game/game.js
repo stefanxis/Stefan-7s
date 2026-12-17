@@ -286,7 +286,7 @@ export class Game {
   }
   afterImage() { if (((this.time * 60) | 0) % 3 === 0) this.ghosts.push({ x: this.player.x, y: this.player.y, t: 0.25, anim: this.player.anim, f: this.player.animT, dir: this.player.dir, flip: this.player.flip }); }
   get ghosts() { return this._gh || (this._gh = []); }
-  dodge(a) { const p = this.player; p.sta -= 25; p.dodgeT = 0.22; p.dodgeAge = 0; p.iframes = 0.28; p.dvx = Math.cos(a) * 190; p.dvy = Math.sin(a) * 190; p.animT = 0; this.setFacing(a); this.fx('impacts/hit-flash', p.x, p.y, { light: 0.3 }); p.perfectUsed = false; }
+  dodge(a) { const p = this.player; const cancelled = p.animLock > 0.04 || p.castT > 0; /* B05: dodge cancels attack/cast recovery */ p.animLock = 0; p.castLock = 0; p.castT = 0; p.atkT = Math.min(p.atkT || 0, 0.12); if (cancelled) { p.cancels = (p.cancels || 0) + 1; this.floatText(p.x, p.y - 30, this.t('hud.cancel') || 'CANCEL', '#9fe8ff', 0.7); } p.sta -= 25; p.dodgeT = 0.22; p.dodgeAge = 0; p.iframes = 0.28; p.dvx = Math.cos(a) * 190; p.dvy = Math.sin(a) * 190; p.animT = 0; this.setFacing(a); this.fx('impacts/hit-flash', p.x, p.y, { light: 0.3 }); p.perfectUsed = false; }
   basicAttack(aim) {
     const p = this.player, st = p.stats, wb = this.weaponBase(); const wt = this.weaponType; const ranged = WEAPON_RANGED.has(wt);
     const base = { sword: 0.42, greatsword: 0.75, dagger: 0.28, bow: 0.5, crossbow: 0.65, staff: 0.6, wand: 0.4, mace: 0.55, hammer: 0.85, spear: 0.5, scythe: 0.65, tome: 0.55, claws: 0.3, 'shield-sword': 0.5 }[wt] || 0.45;

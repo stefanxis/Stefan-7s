@@ -487,10 +487,27 @@ const PALS = {
 };
 void PALS;
 
-export function hasBossSprite(def) { return !!(def && BOSS_DRAW[def.id]); }
+// ---- hidden final forms: same silhouette as the base boss, re-lit palette plus a form-specific overlay (crown of cold fire, molten core, extra eyes, halo, void shards)
+export const HIDDEN_PAL = {
+  bone_king: ['#0a1830', '#1d4a8a', '#3f8fd8', '#8fe0ff', '#e8fbff'], ignarok: ['#2a0600', '#8a1c00', '#ff5a10', '#ffb020', '#fff2a0'],
+  baalzeth: ['#14001e', '#4a0a6a', '#9a2ad0', '#e060ff', '#ffd0ff'], fallen_seraph: ['#3a2a00', '#a07a10', '#ffd23a', '#fff0a0', '#ffffff'], demiurge: ['#0a0a14', '#2a2a48', '#6a6aa8', '#c8c8ff', '#ffffff'],
+};
+/** def of the hidden form of a boss (cached on the def) */
+export function hiddenFormDef(def) { if (!def || !HIDDEN_PAL[def.id]) return def; return def._hid || (def._hid = { ...def, id: def.id + '_hidden', hiddenBase: def.id, size: Math.round((def.size || 48) * 1.08), look: { ...(def.look || {}), palette: HIDDEN_PAL[def.id] } }); }
+function hiddenOverlay(k, B, base) {
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) if (B.d[y * B.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x0 > x1) return; const cx = (x0 + x1) >> 1, h = y1 - y0, P = HIDDEN_PAL[base], pu = 0.5 + 0.5 * Math.sin(k.f / Math.max(1, k.nf) * TAU);
+  const flame = (x, y, w, hh, c1, c2) => { B.rect(x - (w >> 1), y - hh, w, hh, c1); B.rect(x - (w >> 1) + 1, y - hh + 2, Math.max(1, w - 2), Math.max(1, hh - 2), c2); };
+  if (base === 'bone_king') { for (let i = -3; i <= 3; i++) { const fh = 6 + (Math.abs(i) === 3 ? 0 : 3) + Math.round(2 * Math.sin(k.f + i)); flame(cx + i * 4, y0 + 3, 3, fh, P[3], P[4]); } cracks(B, cx, y0 + h * 0.5, 7, 12, 21, P[3], P[4], [h * 0.5, h * 0.6]); }
+  else if (base === 'ignarok') { const cy = y0 + h * 0.48; halo(B, cx, cy, 14 + pu * 3, P[2], 0.6, 5); B.rect(cx - 3, cy - 3, 7, 7, P[3]); B.rect(cx - 2, cy - 2, 5, 5, P[4]); cracks(B, cx, cy, 9, 14, 33, P[3], P[4], [h * 0.55, h * 0.6]); }
+  else if (base === 'baalzeth') { for (let i = -2; i <= 2; i++) eye(B, cx + i * 5, y0 + 4 + (Math.abs(i) === 2 ? 2 : 0), P[3], 2, 2, P[0]); halo(B, cx, y0 + h * 0.4, h * 0.62, P[2], 0.5, 8); cracks(B, cx, y0 + h * 0.55, 6, 12, 12, P[3], P[4], [h * 0.5, h * 0.6]); }
+  else if (base === 'fallen_seraph') { const r = Math.max(8, (x1 - x0) * 0.22), hy = y0 - 2; for (let a = 0; a < 40; a++) { const t = a / 40 * TAU; B.px(Math.round(cx + Math.cos(t) * r), Math.round(hy + Math.sin(t) * r * 0.35), P[a % 3 ? 2 : 4]); } for (let i = 0; i < 6; i++) B.line(cx, y0 + h * 0.3, cx + Math.round(Math.cos(i * 1.05 + 0.5) * h * 0.7), y0 + h * 0.3 + Math.round(Math.sin(i * 1.05 + 0.5) * h * 0.7), P[3], 1); halo(B, cx, y0 + h * 0.4, h * 0.65, P[3], 0.45, 3); }
+  else if (base === 'demiurge') { for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + k.f * 0.25, sx = Math.round(cx + Math.cos(a) * (x1 - x0) * 0.62), sy = Math.round(y0 + h * 0.4 + Math.sin(a) * h * 0.35); B.rect(sx - 1, sy - 3, 3, 6, P[3]); B.rect(sx, sy - 2, 1, 4, P[4]); } cracks(B, cx, y0 + h * 0.5, 9, 14, 55, P[4], '#ffffff', [h * 0.6, h * 0.7]); halo(B, cx, y0 + h * 0.4, h * 0.6, P[2], 0.4, 4); }
+}
+export function hasBossSprite(def) { return !!(def && BOSS_DRAW[def.hiddenBase || def.id]); }
 
 export function drawBossSprite(def, S, dir, P, anim, f, nf) {
-  const fn = def && BOSS_DRAW[def.id];
+  const fn = def && BOSS_DRAW[def.hiddenBase || def.id];
   if (!fn) return null;
   const p = (def.look && Array.isArray(def.look.palette) && def.look.palette.length >= 5) ? def.look.palette : ['#222', '#444', '#666', '#888', '#aaa'];
   const B = new Buf(S.fw, S.fh);
@@ -498,7 +515,7 @@ export function drawBossSprite(def, S, dir, P, anim, f, nf) {
     B, fw: S.fw, fh: S.fh, cx: S.fw >> 1, gy: S.fh - 5, dir, side: dir === 'side', up: dir === 'up', down: dir === 'down',
     ph: (f % nf) / nf, br: Math.sin((f / nf) * TAU), f, nf, anim, P, p, R: mkRamp(p), walk: anim === 'walk', def,
   };
-  fn(k);
+  fn(k); if (def.hiddenBase) hiddenOverlay(k, B, def.hiddenBase);
   // safety net: keep every frame inside the sheet cell (transient attack poses may overshoot)
   let x0 = 1e9, x1 = -1e9, y0 = 1e9;
   for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) if (B.d[y * B.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }

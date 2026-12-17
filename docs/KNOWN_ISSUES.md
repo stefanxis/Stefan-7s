@@ -4,7 +4,7 @@
 - Interpolated rendering and the F3 debug overlay were only checked for not crashing, not visually.
 - No settings UI rows yet for `adaptiveQuality`, `interpolate`, `debugOverlay` (keys exist in `g.settings`; `lighting` is defined by the WP6a presets). `fpsCap` and `pixelScale` presets are not implemented in the render loop by WP6b.
 - Admin `qa.*` hooks (lowEnd, render, particles, assets, frameGraph) were added but not exercised through the admin console. `hiddenPhase` admin command is still a stub.
-- Boss art: Pharaoh body proportions, Ignarok front head, Demiurge arms still weakest; hidden final forms have no sprites.
+- Boss art: Pharaoh body proportions, Ignarok front head, Demiurge arms still weakest; hidden final forms are palette + overlay variants of the base boss sprite, not fully bespoke art.
 - Float damage text is not pooled (only particles, entity list and text queue are).
 - GDD_COVERAGE: WP1-5 rows were moved to PARTIAL on grep evidence only; they are not play-verified.
 - Skill descriptions are template-generated; balance untuned. No audio. No team/PvP vs real players. IndexedDB may be unavailable in sandboxed frames.

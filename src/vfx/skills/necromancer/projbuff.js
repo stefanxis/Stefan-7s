@@ -99,3 +99,8 @@ export const proj = {
     impact(g, pr, x, y) { const m = g.fxm; fx(m, { x, y, dur: 0.3, layer: 'front', el: 'dark', fn(ctx, ox, oy, f) { const k = f.k; ctx.globalAlpha = 1 - k; for (let i = 0; i < 8; i++) { const an = i / 8 * TAU + 0.3, L = (i % 2 ? 7 : 12) * ease.out(k * 2); pline(ctx, x - ox + Math.cos(an) * 2, y - oy + Math.sin(an) * 2, x - ox + Math.cos(an) * (2 + L), y - oy + Math.sin(an) * (2 + L), i % 2 ? 1 : 2, i % 2 ? RP.void[3] : RP.void[0]); } pdisc(ctx, x - ox, y - oy, Math.round(4 * (1 - k)) + 1, RP.void[4]); ctx.globalAlpha = 1; } }); m.burst({ x, y, n: 6, speed: 40, ramp: RP.void, shape: 'smoke', size: 2, s1: 4, life: 0.4, glow: 0 }); },
   },
 };
+
+{ const o = cast.necromancer_a30; cast.necromancer_a30 = c => { o(c); const { m, p } = c, rp = RP.soul; // Spirit Mend (heal): green soul-wisps spiral up the body for ~2s over a soft violet ring
+  fx(m, { x: p.x, y: p.y, dur: 2.2, layer: 'front', el: 'dark', fn(ctx, o1, o2, f) { const t = f.t, x = p.x - o1, y = p.y - o2, e = clamp(t * 6) * clamp((2.2 - t) * 2); ctx.globalAlpha = e * .8; pring(ctx, x, y + 6, 15, rp[3], 1.2, 2, 7);
+    for (let i = 0; i < 12; i++) { const u = (t * .7 + i / 12) % 1, a = u * 10 + i * .6, r = 13 - u * 5, hx = x + Math.cos(a) * r, hy = y + 6 - u * 38 + Math.sin(a) * 4; ctx.globalAlpha = e * Math.sin(u * Math.PI); ctx.fillStyle = i % 3 ? rp[3] : rp[4]; ctx.fillRect(Math.round(hx), Math.round(hy), 3, 3); ctx.fillStyle = rp[2]; ctx.fillRect(Math.round(hx - Math.cos(a + 1.5) * 3), Math.round(hy - Math.sin(a + 1.5) * 1.5), 2, 2); }
+    ctx.globalAlpha = 1; } }); }; }

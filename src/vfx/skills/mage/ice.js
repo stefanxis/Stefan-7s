@@ -90,7 +90,7 @@ cast.mage_a23 = c => {
     tick(f, dt) { if (f.R() < dt * 5) m.burst({ x: p.x, y: p.y - 12, n: 1, speed: 6, rx: 14, el: 'ice', shape: 'plus', life: .8, g: 24 }); },
     draw(ctx, ox, oy, f, layer) {
       const t = f.t, X = p.x - ox, Y = p.y - 6 - oy, fa = clamp((DUR - t) / .6) * (DUR - t < 1.5 && Math.sin(t * 20) > .6 ? .5 : 1), tin = ease.out(clamp(t / .35)); ctx.globalAlpha = fa;
-      if (layer === 'back') { pring(ctx, X, Y + 6, 15, IR[2], 1.3, 1, 7, 0, TAU, 2); }
+      if (layer === 'back') { pring(ctx, X, Y + 6, 15, IR[2], 1.3, 1, 7, 0, TAU, 2); ctx.globalAlpha = fa * .22; pdisc(ctx, X, Y - 2, 13, IR[3], .5); ctx.globalAlpha = fa * .95; pring(ctx, X, Y - 2, 15, IR[4], 1.1, 2, 21); for (let i = 0; i < 5; i++) { const q = i / 5 * TAU + t * .3, hx = X + Math.cos(q) * 15, hy = Y - 2 + Math.sin(q) * 21; pline(ctx, hx, hy, hx + Math.cos(q) * 4, hy + Math.sin(q) * 5, 2, IR[4]); } ctx.globalAlpha = fa; }
       for (let i = 0; i < N; i++) { const a = t * 1.7 + i / N * TAU, front = Math.sin(a) > 0; if ((layer === 'front') !== front) continue; const rr = lerp(26, 11, tin), x = X + Math.cos(a) * rr, y = Y + Math.sin(a) * rr * .38 + (i % 2 ? 2 : -3);
         const s = front ? 3 : 2; for (let j = -s; j <= s; j++) { const w = s - Math.abs(j); ctx.fillStyle = j < 0 ? IR[3] : IR[2]; ctx.fillRect(Math.round(x - w), Math.round(y + j), w * 2 + 1, 1); } px(ctx, x, y - s, 1, IR[4]); }
       if (layer === 'front') { ctx.globalAlpha = fa * .5; pring(ctx, X, Y, 9 + Math.sin(t * 4), IR[3], 2, 1, 11, Math.PI * .1, Math.PI * .9); } ctx.globalAlpha = 1; } });
@@ -122,3 +122,7 @@ cast.mage_u02 = c => {
       for (const [sx, sy, h, w, d] of sp) { const u = ease.out4(clamp((t - .08 - d) / .15)); if (u <= 0) continue; ctx.globalAlpha = fade; crystal(ctx, sx, sy, Math.round(h * u), w); }
       ctx.globalAlpha = fade; for (const [sx, sy, sp_, ph] of f.st.sn) { const u = (t * sp_ + ph) % 1, yy = Y + sy - 70 * (1 - u); px(ctx, X + sx + 16 * (1 - u), yy, u > .85 ? 1 : 2, IR[4]); } ctx.globalAlpha = 1; } });
 };
+
+{ const i0 = proj.mage_a05.impact, t0 = proj.mage_a05.trail; proj.mage_a05.impact = (g, pr, x, y) => { i0?.(g, pr, x, y); // Ice Lance: a frost patch with standing shards and a hanging mark rune (the 'mark' mechanic)
+  live(g.fxm, { el: 'ice', dur: 1.4, layer: 'front', draw(ctx, ox, oy, f) { const k = f.k, X = x - ox, Y = y - oy, e = ease.out(clamp(k * 4)); ctx.globalAlpha = (1 - k * k) * .5; pdisc(ctx, X, Y + 3, Math.round(15 * e), IR[2], .5); ctx.globalAlpha = 1 - k * k; pring(ctx, X, Y + 3, 16 * e, IR[4], 1.2, 2, 8 * e); for (let i = -2; i <= 2; i++) { const h = (10 - Math.abs(i) * 2.2) * e; ctx.fillStyle = IR[3]; ctx.fillRect(Math.round(X + i * 4 - 1), Math.round(Y + 3 - h), 3, Math.round(h)); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(X + i * 4), Math.round(Y + 3 - h), 1, Math.round(h * .7)); } star4(ctx, X, Y - 16 - k * 4, 3, IR[4], '#fff'); ctx.globalAlpha = 1; } }); };
+  proj.mage_a05.trail = (g, pr, dt) => { t0?.(g, pr, dt); pr._f = (pr._f || 0) + dt; if (pr._f > 0.025) { pr._f = 0; g.fxm.burst({ x: pr.x, y: pr.y, n: 2, a: pr.a + Math.PI, spread: 0.7, speed: 18, el: 'ice', shape: 'shard', size: 2, life: 0.6 }); } }; }

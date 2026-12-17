@@ -32,19 +32,19 @@ export const cast = {
   // ---------------------------------------------------------------- GROUND: telegraphs
   // Venom Cloud: a green flask is lobbed in a high arc while a poison ring marks the 2.6 tile radius
   assassin_a07(c) {
-    const { m, T, P } = c, r = T(2.6), d = P.delay || 0.55, VR = ramp('poison');
+    const { m, T, P } = c, r = T(P.radius ?? 2.6), d = P.delay || 0.55, VR = ramp('poison');
     tele(m, c, r, d, VR, (ctx, X, Y, f, t) => { for (let i = 0; i < 4; i++) { const q = t * 1.5 + i * 1.57; px(ctx, X + Math.cos(q) * r * 0.5, Y + Math.sin(q) * r * 0.35 - f * 6, 1, col(VR, 0.9)); } });
     lob(m, c, d * 0.92, 40, (ctx, x, y, k) => { if (k >= 1) return; const q = k * 18; pdisc(ctx, x, y, 3, col(VR, 0.5)); ctx.fillStyle = col(PAL.venom, 0.9); ctx.fillRect(Math.round(x - 1), Math.round(y - 5), 2, 2); px(ctx, x - 1 + Math.cos(q), y - 1, 1, '#ffffff'); });
   },
   // Smoke Bomb: a round black bomb with a sparking fuse, small and fast; grey ring marks the radius
   assassin_a08(c) {
-    const { m, T, P } = c, r = T(2.2), d = P.delay || 0.4;
+    const { m, T, P } = c, r = T(P.radius ?? 2.2), d = P.delay || 0.4;
     tele(m, c, r, d, PAL.smoke);
     lob(m, c, d * 0.9, 24, (ctx, x, y, k) => { if (k >= 1) return; pdisc(ctx, x, y, 3, '#1c1a22'); px(ctx, x - 2, y - 2, 1, col(PAL.smoke, 0.7)); const f = Math.floor(k * 30) % 2; px(ctx, x + 2, y - 5, 1, f ? '#ffd060' : '#ff7a20'); pline(ctx, x + 1, y - 3, x + 2, y - 4, 1, '#8a6a40'); });
   },
   // Mark of Terror: a skull sigil burns into the ground, eyes glowing, ring closing in
   assassin_a35(c) {
-    const { m, T, P } = c, r = T(2.2), d = P.delay || 0.4, DK = ramp('dark');
+    const { m, T, P } = c, r = T(P.radius ?? 2.2), d = P.delay || 0.4, DK = ramp('dark');
     tele(m, c, r, d, DK, (ctx, X, Y, f) => { ctx.globalAlpha = f * 0.9; skull(ctx, X, Y - 2, 3, col(PAL.ink, 0.4), col(PAL.blood, 0.99)); ctx.globalAlpha = f * 0.5; for (let i = 0; i < 6; i++) { const q = i / 6 * TAU + f * 2; pline(ctx, X + Math.cos(q) * r * 0.55, Y + Math.sin(q) * r * 0.4, X + Math.cos(q + 1.3) * r * 0.55, Y + Math.sin(q + 1.3) * r * 0.4, 1, col(DK, 0.7)); } ctx.globalAlpha = 1; });
   },
   // Venomstorm: a huge toxic sigil (5.2 tile radius) with spinning clouds, venom drops raining down onto it
@@ -59,7 +59,7 @@ export const cast = {
 export const ground = {
   // Venom Cloud: flask shatters, a toxic green cloud fills the radius and lingers with bubbles and wisps of gas
   assassin_a07(c) {
-    const { m, K, tx, ty, T } = c, r = T(2.6);
+    const { m, K, tx, ty, T } = c, r = T(c.P.radius ?? 2.6);
     fx(m, { x: tx, y: ty, dur: 0.18, draw: (ctx, X, Y, k) => { ctx.globalAlpha = 1 - k; pdisc(ctx, X, Y - 2, 7 - Math.round(k * 5), col(PAL.venom, 0.9)); ctx.globalAlpha = 1; } });
     m.add(new K.Blast(m, { x: tx, y: ty, el: 'poison', r: r * 0.95, dur: 1.6, seed: c.seed, lobes: 12, hot: 0.8 }));
     m.burst({ x: tx, y: ty, n: 8, speed: 60, up: 30, shape: 'shard', size: 1, life: 0.4, ramp: PAL.venom });
@@ -68,7 +68,7 @@ export const ground = {
   },
   // Smoke Bomb: sharp white pop, then a dense grey-black ball of smoke bursting out to 2.2 tiles with a ring of puffs
   assassin_a08(c) {
-    const { m, K, tx, ty, T } = c, r = T(2.2);
+    const { m, K, tx, ty, T } = c, r = T(c.P.radius ?? 2.2);
     fx(m, { x: tx, y: ty, dur: 0.16, draw: (ctx, X, Y, k) => { ctx.globalAlpha = 1 - k; pdisc(ctx, X, Y, Math.round(r * 0.55 * (0.4 + k)), '#ffffff'); pdisc(ctx, X, Y, Math.round(r * 0.8 * (0.4 + k)), col(PAL.powder, 0.6), 0.5); ctx.globalAlpha = 1; } });
     m.add(new K.Blast(m, { x: tx, y: ty, ramp: PAL.smoke, r: r * 0.95, dur: 1.2, seed: c.seed, lobes: 10, hot: 1 }));
     for (let i = 0; i < 8; i++) { const q = i / 8 * TAU; m.burst({ x: tx + Math.cos(q) * r * 0.55, y: ty + Math.sin(q) * r * 0.4, n: 2, a: q, spread: 0.5, speed: 40, ramp: PAL.smoke, shape: 'smoke', size: 3, s1: 6, life: 0.9, glow: 0 }); }
@@ -76,7 +76,7 @@ export const ground = {
   },
   // Mark of Terror: the sigil's skull bursts upward screaming, shriek rings and dark pressure flee-lines radiate out
   assassin_a35(c) {
-    const { m, K, tx, ty, T } = c, r = T(2.2), DK = ramp('dark');
+    const { m, K, tx, ty, T } = c, r = T(c.P.radius ?? 2.2), DK = ramp('dark');
     fx(m, { x: tx, y: ty, dur: 0.7, draw: (ctx, X, Y, k) => { const e = ease.out4(clamp(k * 3)), fade = 1 - ease.in(clamp((k - 0.4) / 0.6)); ctx.globalAlpha = fade; skull(ctx, X, Y - 6 - e * 14, 3 + Math.round(e * 2), col(PAL.bone, 0.7), col(PAL.blood, 0.99)); const j = 4 + Math.round(e * 3); ctx.fillStyle = col(PAL.ink, 0.1); ctx.fillRect(Math.round(X - 3), Math.round(Y - 6 - e * 14 + 9), 7, j - 3); ctx.globalAlpha = 1; for (let i = 0; i < 12; i++) { const q = i / 12 * TAU, r0 = 6 + e * r * 0.5, r1 = r0 + 8 + e * 10; ctx.globalAlpha = fade * 0.9; pline(ctx, X + Math.cos(q) * r0, Y + Math.sin(q) * r0 * 0.7, X + Math.cos(q) * r1, Y + Math.sin(q) * r1 * 0.7, 1, col(DK, 0.9)); } ctx.globalAlpha = 1; } });
     m.add(new K.Ring(m, { x: tx, y: ty, el: 'dark', r, n: 3, thick: 3, dur: 0.6, flat: 0.8 })); m.add(new K.Flash(m, { x: tx, y: ty, el: 'dark', r: 12, dur: 0.2 }));
     for (let i = 0; i < 18; i++) { const q = i / 18 * TAU; m.emit({ x: tx + Math.cos(q) * r * 0.25, y: ty + Math.sin(q) * r * 0.2, vx: Math.cos(q) * 80, vy: Math.sin(q) * 55, g: 0, drag: 2.2, life: 0.5, s0: 2, s1: 0, ramp: DK, shape: 'wisp', glow: 0.5 }); }
@@ -120,9 +120,9 @@ export const proj = {
   },
   // Toxic Shuriken: spinning four-point green star, dripping bubbles; impact: poison splash with a small lingering puddle cloud
   assassin_a23: {
-    draw(ctx, pr, x, y, t) { const s = t * 22; for (let i = 0; i < 4; i++) { const q = s + i * Math.PI / 2; pline(ctx, x, y, x + Math.cos(q) * 6, y + Math.sin(q) * 6, 1, col(PAL.venom, 0.8)); px(ctx, x + Math.cos(q) * 6, y + Math.sin(q) * 6, 1, col(PAL.venom, 0.99)); const q2 = q + 0.5; px(ctx, x + Math.cos(q2) * 3, y + Math.sin(q2) * 3, 1, col(PAL.venom, 0.55)); } pdisc(ctx, x, y, 1, '#ffffff'); },
-    trail: trailer('poison', { every: 0.04, emit: (m, pr) => m.burst({ x: pr.x, y: pr.y, n: 1, a: back(pr), spread: 0.8, speed: 12, g: 50, shape: 'bubble', el: 'poison', size: 1, life: 0.55 }) }),
-    impact(g, pr, x, y) { const m = g.fxm; fx(m, { x, y, dur: 0.6, draw: (ctx, X, Y, k) => { const e = ease.out(clamp(k * 3)); ctx.globalAlpha = 0.7 * (1 - k); pdisc(ctx, X, Y + 2, Math.round(8 * e), col(PAL.venom, 0.35), 0.5); pring(ctx, X, Y + 2, 10 * e, col(PAL.venom, 0.9), 1.2, 1, 6 * e); ctx.globalAlpha = 1; } }); m.burst({ x, y, n: 9, speed: 60, up: 20, g: 90, el: 'poison', shape: 'bubble', size: 2, life: 0.7 }); },
+    draw(ctx, pr, x, y, t) { const s = t * 22; ctx.globalAlpha = 0.35; pdisc(ctx, x, y, 8, col(PAL.venom, 0.3), 0.5); ctx.globalAlpha = 1; for (let i = 0; i < 4; i++) { const q = s + i * Math.PI / 2; pline(ctx, x, y, x + Math.cos(q) * 10, y + Math.sin(q) * 10, 2, col(PAL.venom, 0.7)); pline(ctx, x + Math.cos(q) * 5, y + Math.sin(q) * 5, x + Math.cos(q + 0.7) * 9, y + Math.sin(q + 0.7) * 9, 1, col(PAL.venom, 0.95)); px(ctx, x + Math.cos(q) * 10, y + Math.sin(q) * 10, 2, col(PAL.venom, 0.99)); } pring(ctx, x, y, 3, '#d8ffb0', 1, 1, 3); pdisc(ctx, x, y, 2, '#ffffff'); },
+    trail: trailer('poison', { every: 0.02, emit: (m, pr) => m.burst({ x: pr.x, y: pr.y, n: 2, a: back(pr), spread: 0.8, speed: 14, g: 60, shape: 'bubble', el: 'poison', size: 2, life: 0.8 }) }),
+    impact(g, pr, x, y) { const m = g.fxm; fx(m, { x, y, dur: 0.6, draw: (ctx, X, Y, k) => { const e = ease.out(clamp(k * 3)); ctx.globalAlpha = 0.7 * (1 - k); pdisc(ctx, X, Y + 2, Math.round(14 * e), col(PAL.venom, 0.35), 0.5); pring(ctx, X, Y + 2, 16 * e, col(PAL.venom, 0.9), 1.2, 2, 9 * e); ctx.globalAlpha = 1; } }); fx(m, { x, y, dur: 1.2, draw: (ctx, X, Y, k, t) => { ctx.globalAlpha = 0.5 * (1 - ease.in(k)); pdisc(ctx, X, Y + 3, 10, col(PAL.venom, 0.3), 0.55); for (let i = 0; i < 3; i++) { const u = (t * 1.5 + i / 3) % 1; px(ctx, X - 5 + i * 5, Y - u * 10, 2, col(PAL.venom, 0.9)); } ctx.globalAlpha = 1; } }); m.burst({ x, y, n: 9, speed: 60, up: 20, g: 90, el: 'poison', shape: 'bubble', size: 2, life: 0.7 }); },
   },
   // Ember Star: five-pointed fire star spinning with a flaming tail of embers; impact: fire burst ring with rising embers
   assassin_a24: {
@@ -132,9 +132,9 @@ export const proj = {
   },
   // Frost Kunai: long icy kunai with a ring pommel, frost sparkle trail; impact: ice shatter plus a snowflake that fades
   assassin_a25: {
-    draw(ctx, pr, x, y, t) { const a = pr.a || 0, ca = Math.cos(a), sa = Math.sin(a), I = ramp('ice'); pline(ctx, x - ca * 4, y - sa * 4, x + ca * 6, y + sa * 6, 3, col(I, 0.4)); pline(ctx, x - ca * 4, y - sa * 4, x + ca * 7, y + sa * 7, 1, col(I, 0.95)); px(ctx, x + ca * 7, y + sa * 7, 1, '#ffffff'); pring(ctx, x - ca * 7, y - sa * 7, 2, col(I, 0.8), 1, 1, 2); },
-    trail: trailer('ice', { every: 0.035, emit: (m, pr) => m.burst({ x: pr.x, y: pr.y, n: 1, a: back(pr), spread: 1.2, speed: 14, el: 'ice', shape: 'shard', size: 1, life: 0.35 }) }),
-    impact(g, pr, x, y) { const m = g.fxm; fx(m, { x, y, dur: 0.6, draw: (ctx, X, Y, k) => { const e = ease.out(clamp(k * 3)); ctx.globalAlpha = 1 - ease.in(clamp((k - 0.3) / 0.7)); for (let i = 0; i < 6; i++) { const q = i * TAU / 6, l = 9 * e; pline(ctx, X, Y, X + Math.cos(q) * l, Y + Math.sin(q) * l, 1, col(ramp('ice'), 0.95)); px(ctx, X + Math.cos(q + 0.3) * l * 0.6, Y + Math.sin(q + 0.3) * l * 0.6, 1, '#ffffff'); } ctx.globalAlpha = 1; } }); m.burst({ x, y, n: 9, speed: 70, el: 'ice', shape: 'shard', size: 2, life: 0.5 }); },
+    draw(ctx, pr, x, y, t) { const a = pr.a || 0, ca = Math.cos(a), sa = Math.sin(a), I = ramp('ice'); for (let i = 1; i < 5; i++) { ctx.globalAlpha = 0.5 - i * 0.1; pline(ctx, x - ca * (8 + i * 4), y - sa * (8 + i * 4), x - ca * (4 + i * 4), y - sa * (4 + i * 4), 3, col(I, 0.35)); } ctx.globalAlpha = 1; pline(ctx, x - ca * 6, y - sa * 6, x + ca * 10, y + sa * 10, 5, col(I, 0.35)); pline(ctx, x - ca * 6, y - sa * 6, x + ca * 12, y + sa * 12, 3, col(I, 0.7)); pline(ctx, x - ca * 6, y - sa * 6, x + ca * 13, y + sa * 13, 1, '#ffffff'); pring(ctx, x - ca * 9, y - sa * 9, 3, col(I, 0.85), 1, 1, 3); px(ctx, x + ca * 12 - 1, y + sa * 12 - 1, 3, '#ffffff'); },
+    trail: trailer('ice', { every: 0.02, emit: (m, pr) => m.burst({ x: pr.x, y: pr.y, n: 2, a: back(pr), spread: 1.2, speed: 16, el: 'ice', shape: 'shard', size: 2, life: 0.55 }) }),
+    impact(g, pr, x, y) { const m = g.fxm; fx(m, { x, y, dur: 0.6, draw: (ctx, X, Y, k) => { const e = ease.out(clamp(k * 3)); ctx.globalAlpha = 1 - ease.in(clamp((k - 0.3) / 0.7)); for (let i = 0; i < 6; i++) { const q = i * TAU / 6, l = 16 * e; pline(ctx, X, Y, X + Math.cos(q) * l, Y + Math.sin(q) * l, 2, col(ramp('ice'), 0.95)); px(ctx, X + Math.cos(q + 0.3) * l * 0.6, Y + Math.sin(q + 0.3) * l * 0.6, 1, '#ffffff'); } ctx.globalAlpha = 1; } }); m.burst({ x, y, n: 9, speed: 70, el: 'ice', shape: 'shard', size: 2, life: 0.5 }); },
   },
   // Thunder Needle: a long white-hot needle with a crackling blue halo; trail of tiny bolts; impact: forked lightning flash
   assassin_a26: {

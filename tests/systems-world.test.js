@@ -146,3 +146,14 @@ test('WorldSim: retirement replaces adventurers, legends, events manual trigger'
   for (const t of WORLD_EVENT_TYPES) { s.events = []; assert.ok(s.triggerEvent(t)); }
   assert.ok(s.log.some(l => l.e.startsWith('event:')));
 });
+
+test('QA: joining an AI guild gives weekly goals and a contribution promotion path (recruit -> member -> officer)', () => {
+  const gw = new GuildWorld({ rng: rng(4), count: 4 }); assert.ok(gw.join('g0', 'player')); gw.playerGuildId = 'g0';
+  assert.equal(gw.guilds.g0.members.player, 'recruit'); assert.ok(gw.goals().length > 0, 'AI guild has goals for its player member');
+  assert.equal(gw.deposit('g0', 'player', 10, { gold: 99 }), false, 'recruits cannot deposit');
+  for (let i = 0; i < 100; i++) gw.progress('kill', 1);
+  assert.equal(gw.guilds.g0.members.player, 'member'); assert.ok(gw.deposit('g0', 'player', 10, { gold: 99 }));
+  for (let i = 0; i < 20; i++) gw.progress('boss', 1);
+  assert.equal(gw.guilds.g0.members.player, 'officer'); const c = gw.contribution('g0'); assert.equal(c.next, null);
+  const back = GuildWorld.fromJSON(JSON.parse(JSON.stringify(gw.toJSON()))); assert.equal(back.guilds.g0.members.player, 'officer');
+});

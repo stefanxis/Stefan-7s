@@ -105,7 +105,7 @@ function initPerf(g) {
   g.perf = { ctl: new QualityController(), work: new Ring(240), interval: new Ring(240), level: 0, name: 'high', offset: 0, noLight: false, weatherMul: 1, lowEnd: false, lastT: 0, simMs: 0, renderMs: 0, changes: 0 };
   if (typeof window !== 'undefined') {
     window.__perf = g.perf;
-    addEventListener('keydown', e => { if (e.code === 'F3' && g.state === 'play') { e.preventDefault(); g.settings.debugOverlay = !g.settings.debugOverlay; g.diag = g.diag || {}; g.diag.graph = !!g.settings.debugOverlay; g.saves?.saveSettings?.(g.settings); } });
+    addEventListener('keydown', e => { if (e.code === 'F4' && g.state === 'play') { e.preventDefault(); g.settings.debugGrid = !g.settings.debugGrid; } if (e.code === 'F3' && g.state === 'play') { e.preventDefault(); g.settings.debugOverlay = !g.settings.debugOverlay; g.diag = g.diag || {}; g.diag.graph = !!g.settings.debugOverlay; g.saves?.saveSettings?.(g.settings); } });
   }
   applyLevel(g);
 }

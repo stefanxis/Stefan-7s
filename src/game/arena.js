@@ -12,6 +12,7 @@ import * as LD from '../systems/ladder.js';
 import { damage as calcDamage } from '../systems/stats.js';
 import { hitMonster } from './combat.js';
 import { updateMonster } from './monsters.js';
+import * as RW from '../systems/rewards.js';
 import { BOSS_TIERS } from '../data/monsters.js';
 
 const ARENA_MAP = 'colosseum_of_sins';
@@ -31,6 +32,7 @@ export function installArena(Game) {
   P.arenaOpts = function () { const f = this.char.flags || (this.char.flags = {}); return f.arenaOpts || (f.arenaOpts = { diff: 'normal', noPotions: false, noSin: false, lowHp: false }); };
   P.startArena = function (mode, extra) {
     if (!mode) { this.ui.show('arena'); return; }
+    if (mode === 'boss' && !(extra && extra.bossId)) { this.ui.show('bossChallenge'); return; }
     if (mode === 'raid') { const sim = this.sim; if (sim && !sim.raid && extra && extra.force) { const m = sim.maps.filter(x => x.boss).sort((x, y) => Math.abs(x.lvl[1] - this.player.lvl) - Math.abs(y.lvl[1] - this.player.lvl))[0]; if (m) sim.startRaid(m.id); } if (!sim || !sim.raid) { this.ui.toast(this.t('arena.raidNone')); return; } }
     this.ui.closeAll(); this.paused = false;
     this.loadMap(ARENA_MAP, null); this.monsters.length = 0; this.respawnQ = []; this.challenge = null; this.bt = null;
@@ -77,11 +79,8 @@ export function installArena(Game) {
       this.announce(`${this.t('arena.round') || 'Round'} ${a.round}/${a.rounds}`, '#ff9a4a', this.ui.name(def.name));
     }
   };
-  /** arena tokens for non-boss modes (boss modes pay their own): rated wins pay 1-3, survival 1 per 3 waves, guild war 3 */
-  P.arenaPayTokens = function (a, win) {
-    const n = a.mode === 'survival' ? Math.floor(Math.max(0, a.wave - 1) / 3) : !win ? 0 : a.mode === 'guildwar' ? 3 : a.mode === 'team' ? 2 : a.mode === 'tournament' ? 3 : a.mode === 'raid' ? 5 : 1;
-    a.tokens = n > 0 ? this.giveTokens(n) : 0; const inv = this.char.inv, tk = inv.count ? inv.count('misc_arena_token') : null; a.tokenTotal = tk != null ? tk : null;
-  };
+  /** tokens shown on the result screen. They are paid into the arena wallet by the `arenaEnd` event hook (game/wp4.js, rewards.arenaTokens). */
+  P.arenaPayTokens = function (a, win) { a.tokens = a.mode === 'dummy' ? 0 : RW.arenaTokens(a.mode, win, a.wave || 0, 1, this.char.lvl); };
   P.arenaEnd = function (win) {
     const a = this.arena; if (!a || a.over) return; a.over = true; const f = this.char.flags; const p = this.player;
     if (a.mode !== 'survival') { let dr; if (a.mode === 'team') dr = LD.teamEloDelta([a.startRating, ...(a.myTeam || [a.startRating]).slice(1)], a.foeTeam || [1000], win, 32); else { const opp = 1000 + p.lvl * 6 + (a.mode === 'tournament' ? 80 : 0); dr = LD.eloDelta(a.startRating, opp, win, a.mode === 'tournament' ? 48 : 32); }
@@ -222,7 +221,7 @@ export function installArena(Game) {
     if (mine === 3 && live.length === 0) this.warEnd(true); else if (a.t >= a.dur) this.warEnd(mine >= 2 || (mine === 1 && a.score[0] > a.score[1]));
   };
   P.warEnd = function (win) {
-    const a = this.arena; if (a.over) return; a.over = true; const p = this.player, f = this.char.flags; const gold = Math.round((win ? 1 : 0.25) * p.lvl * 160 * a.ratio); this.char.gold += gold; a.reward = gold; this.arenaPayTokens(a, win);
+    const a = this.arena; if (a.over) return; a.over = true; const p = this.player, f = this.char.flags; const gold = Math.round((win ? 1 : 0.25) * p.lvl * 160 * a.ratio); this.char.gold += gold; a.reward = gold; this.arenaPayTokens(a, win); this.emit('arenaEnd', { mode: 'guildwar', win });
     const G = this.guilds?.guilds, gp = G?.[this.guilds.playerGuildId]; if (gp) { if (win) gp.wins = (gp.wins || 0) + 1; else gp.losses = (gp.losses || 0) + 1; } f.warWins = (f.warWins || 0) + (win ? 1 : 0); this.guilds?.progress?.('war', 1);
     a.summary = `${this.t('gw.score')} ${Math.round(a.score[0])} - ${Math.round(a.score[1])}`; this.announce(this.t(win ? 'gw.win' : 'gw.lose'), win ? '#ffd84a' : '#f88', a.summary); a.won = win ? 1 : 0;
     this.later(1.6, () => { if (!this.player.dead || true) this.ui.show('arenaResult', { ...a, win }); });

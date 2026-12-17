@@ -1,8 +1,10 @@
 // Renderer: ground cache, y-sorted entities, telegraphs, pixelfx layers, lighting, weather, damage text.
+import { HIDDEN_PAL, hiddenFormDef } from '../art/sprite-boss.js';
 import { projectileDraw } from '../vfx/skillvfx.js';
 import { mkCanvas } from '../core/canvas.js';
 import { rng, hashStr } from '../core/rng.js';
-import { TS, C } from './worldgen.js';
+import { TS, C, blocked } from './worldgen.js';
+import { findPath } from './nav.js';
 import { frameRect } from '../art/sprites.js';
 import { EL_COLOR, STATUS_COLORS } from './combat.js';
 import { getGameData } from '../systems/data.js';
@@ -91,6 +93,7 @@ export function installRender(G) {
     this.drawDungeon(ctx, cx, cy);
     this.drawResonance(ctx, cx, cy);
     if (this.settings.showHitbox) this.drawHitboxes(ctx, cx, cy);
+    if (this.settings.debugGrid) this.drawDebugGrid(ctx, cx, cy);
     this.drawTelegraphs(ctx, cx, cy);
     this.drawEntities(ctx, cx, cy);
     this.drawFx(ctx, cam, 'front');
@@ -149,6 +152,16 @@ export function installRender(G) {
     for (const pr of this.projectiles) ring(pr.x, pr.y, pr.hostile ? 4 : 3, pr.hostile ? '#ffa04a' : '#4aa8ff');
     for (const pr of this.map.props) if (pr.solid && !pr.dg) { ctx.strokeStyle = '#ffee4a'; ctx.strokeRect(Math.round(pr.x - cx - pr.solid.w / 2) + 0.5, Math.round(pr.y - cy - pr.solid.h) + 0.5, pr.solid.w, pr.solid.h); }
   };
+  /** debug overlay (J09): tile grid, collision tiles and the A* path from the nearest awake monster to the player */
+  P.drawDebugGrid = function (ctx, cx, cy) {
+    const m = this.map; if (!m) return; const W = ctx.canvas.width, H = ctx.canvas.height; const x0 = Math.max(0, Math.floor(cx / TS)), y0 = Math.max(0, Math.floor(cy / TS)), x1 = Math.min(m.w - 1, Math.ceil((cx + W) / TS)), y1 = Math.min(m.h - 1, Math.ceil((cy + H) / TS));
+    ctx.save(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath();
+    for (let x = x0; x <= x1 + 1; x++) { const px = Math.round(x * TS - cx) + 0.5; ctx.moveTo(px, 0); ctx.lineTo(px, H); } for (let y = y0; y <= y1 + 1; y++) { const py = Math.round(y * TS - cy) + 0.5; ctx.moveTo(0, py); ctx.lineTo(W, py); } ctx.stroke();
+    ctx.fillStyle = 'rgba(255,40,40,0.4)'; for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (blocked(m, tx * TS + TS / 2, ty * TS + TS / 2, 0.5)) ctx.fillRect(Math.round(tx * TS - cx), Math.round(ty * TS - cy), TS, TS);
+    const p = this.player; let best = null, bd = 1e9; for (const o of this.monsters) { if (o.dead || o.ally || !o.aggro) continue; const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < bd && d < 320) { bd = d; best = o; } }
+    if (best) { const path = findPath(m, best.x, best.y, p.x, p.y, this.time); if (path && path.length) { ctx.strokeStyle = '#4af0ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(Math.round(best.x - cx), Math.round(best.y - cy)); for (const q of path) ctx.lineTo(Math.round(q.x - cx), Math.round(q.y - cy)); ctx.stroke(); ctx.fillStyle = '#4af0ff'; for (const q of path) ctx.fillRect(Math.round(q.x - cx) - 2, Math.round(q.y - cy) - 2, 4, 4); } }
+    ctx.restore();
+  };
   P.drawPrompt = function (ctx, x, y) { const t = '[F] ' + (this.t('hud.interact') || 'Interact'); ctx.font = '8px sans-serif'; const w = ctx.measureText(t).width + 6; ctx.fillStyle = 'rgba(10,6,16,0.85)'; ctx.fillRect(Math.round(x - w / 2), Math.round(y - 10), w, 11); ctx.strokeStyle = '#d4a84a'; ctx.strokeRect(Math.round(x - w / 2) + 0.5, Math.round(y - 10) + 0.5, w - 1, 10); ctx.fillStyle = '#ffe8a0'; ctx.textAlign = 'center'; ctx.fillText(t, Math.round(x), Math.round(y - 2)); ctx.textAlign = 'left'; };
   P.drawPlayer = function (ctx, p, cx, cy) {
     const s = this.charSheet(); const x = p.x - cx, y = p.y - cy; this.shadow(ctx, x, y, 7);
@@ -169,7 +182,7 @@ export function installRender(G) {
   P.sinColor = function () { return { pride: '#ffd84a', greed: '#4ade80', lust: '#ff6ab0', envy: '#3ecf8e', gluttony: '#c98a3c', wrath: '#ff3a2a', sloth: '#6a8cff' }[this.char.sin] || '#fff'; };
   P.drawStatusIcons = function (ctx, e, x, y) { if (!e.status) return; let i = 0; for (const id in e.status) { ctx.fillStyle = STATUS_COLORS[id] || '#fff'; ctx.fillRect(Math.round(x - 8 + i * 4), Math.round(y), 3, 3); i++; } };
   P.drawMonster = function (ctx, m, cx, cy) {
-    const x = m.x - cx, y = m.y - cy; const key = m.id; let s = this.sheet(m.boss ? 'boss' : 'mon', key, m.def);
+    const x = m.x - cx, y = m.y - cy; const hf = m.boss && m.hiddenForm && HIDDEN_PAL[m.def.id]; const key = hf ? m.id + '_hidden' : m.id; let s = this.sheet(m.boss ? 'boss' : 'mon', key, hf ? hiddenFormDef(m.def) : m.def);
     this.shadow(ctx, x, y, Math.max(5, m.h / 3.4));
     if (m.spawnT > 0) ctx.globalAlpha = 1 - m.spawnT / 0.6;
     if (m.dead) ctx.globalAlpha = Math.max(0, 1 - Math.max(0, m.deathT - 0.6) / 0.6);
@@ -192,7 +205,7 @@ export function installRender(G) {
   P.drawNpc = function (ctx, n, cx, cy) {
     const x = n.x - cx, y = n.y - cy; this.shadow(ctx, x, y, 6); const s = this.sheet('npc', n.id, n.def);
     if (s) drawSprite(ctx, s, 'down', 'idle', n.animT + this.time, x, y, false); else { ctx.fillStyle = '#c9a'; ctx.fillRect(x - 4, y - 14, 8, 14); }
-    const nm = n.def.name?.[this.lang] || n.def.name?.en || n.id; ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 1, Math.round(y - 30) + 1); ctx.fillStyle = '#ffe8a0'; ctx.fillText(nm, Math.round(x), Math.round(y - 30)); ctx.textAlign = 'left';
+    const nm = n.def.name?.[this.lang] || n.def.name?.en || n.id; ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; const nw = ctx.measureText(nm).width + 4; let ny = y - 30; const NL = this._dropLbl || (this._dropLbl = []); for (let k = 0, o; k < 6 && (o = NL.find(q => Math.abs(q.x - x) < (q.w + nw) / 2 && Math.abs(q.y - (ny - 7)) < 9)); k++) ny = o.y + 7 - 9; NL.push({ x, y: ny - 7, w: nw }); ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 1, Math.round(ny) + 1); ctx.fillStyle = '#ffe8a0'; ctx.fillText(nm, Math.round(x), Math.round(ny)); ctx.textAlign = 'left';
     if (this.nearInteract?.npc === n) this.drawPrompt(ctx, x, y - 36);
   };
   P.drawMerc = function (ctx, e, cx, cy) { const s = this.sheet('char', e.cls + '|' + e.sin + '|', { sin: e.sin, weaponType: e.weaponType, seed: 5 }); const x = e.x - cx, y = e.y - cy; this.shadow(ctx, x, y, 6); if (s) drawSprite(ctx, s, e.dir || 'down', e.anim || 'idle', e.animT || this.time, x, y, e.flip); ctx.fillStyle = '#6cf'; ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(e.name || 'Merc', Math.round(x), Math.round(y - 28)); ctx.textAlign = 'left'; };
@@ -201,7 +214,7 @@ export function installRender(G) {
     if (r >= 4 || d.base?.set) { const bc = d.base?.set ? '#ffd84a' : col, bh = 60 + (r - 3) * 10; ctx.save(); const gr = ctx.createLinearGradient(0, y - bh, 0, y); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, bc); ctx.globalAlpha = 0.35 + Math.sin(this.time * 3 + d.x) * 0.12; ctx.fillStyle = gr; ctx.fillRect(Math.round(x - 3), Math.round(y - bh), 6, bh); ctx.restore(); if (d.base?.set) { ctx.font = 'bold 7px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd84a'; ctx.fillText('SET PIECE!', Math.round(x), Math.round(y - 30)); ctx.textAlign = 'left'; } }
     this.shadow(ctx, x, d.y - cy, 4); const ic = this.art.icon(d.base, d.inst, 16); const bob = Math.sin(this.time * 4 + d.x) * 1;
     if (ic) ctx.drawImage(ic, Math.round(x - 8), Math.round(y - 14 + bob), 16, 16); else { ctx.fillStyle = col; ctx.fillRect(x - 3, y - 6, 6, 6); }
-    if (r >= this.settings.lootFilter) { const nm = (d.base?.name?.[this.lang] || d.base?.name?.en || d.inst.id) + (d.inst.qty > 1 ? ' x' + d.inst.qty : ''); ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; const w = ctx.measureText(nm).width + 4; let ly = y - 25; const L = this._dropLbl || (this._dropLbl = []); for (let k = 0, o; k < 12 && (o = L.find(q => Math.abs(q.x - x) < (q.w + w) / 2 && Math.abs(q.y - ly) < 9)); k++) ly = o.y - 9; L.push({ x, y: ly, w }); ctx.fillStyle = 'rgba(8,4,12,0.75)'; ctx.fillRect(Math.round(x - w / 2), Math.round(ly), w, 9); ctx.fillStyle = col; ctx.fillText(nm, Math.round(x), Math.round(ly + 7)); ctx.textAlign = 'left'; }
+    if (r >= this.settings.lootFilter) { const nm = (d.base?.name?.[this.lang] || d.base?.name?.en || d.inst.id) + (d.inst.qty > 1 ? ' x' + d.inst.qty : ''); ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; const w = ctx.measureText(nm).width + 4; let ly = y - 25; const L = this._dropLbl || (this._dropLbl = []); for (let k = 0, o; k < 12 && (o = L.find(q => Math.abs(q.x - x) < (q.w + w) / 2 && Math.abs(q.y - ly) < 9)); k++) ly = o.y - 9; const crowded = L.some(q => Math.abs(q.x - x) < (q.w + w) / 2 && Math.abs(q.y - ly) < 9); L.push({ x, y: ly, w }); if (!crowded) { ctx.fillStyle = 'rgba(8,4,12,0.75)'; ctx.fillRect(Math.round(x - w / 2), Math.round(ly), w, 9); ctx.fillStyle = col; ctx.fillText(nm, Math.round(x), Math.round(ly + 7)); } ctx.textAlign = 'left'; }
   };
   P.drawTelegraphs = function (ctx, cx, cy) {
     const pulse = 0.5 + Math.sin(this.time * 14) * 0.15;

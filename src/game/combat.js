@@ -1,5 +1,6 @@
 // Combat resolution: skill execution by kind, projectiles, zones, status effects, damage application.
 // All functions take the Game `g` (see game.js). Damage math is delegated to systems/stats.damage (pure).
+import * as MS from '../systems/mastery.js';
 import { damage as calcDamage, effectiveCooldown } from '../systems/stats.js';
 import { tryMove, blocked, TS } from './worldgen.js';
 import { castVfx, groundVfx } from '../vfx/skillvfx.js';
@@ -135,7 +136,7 @@ export function hitMonster(g, m, skill, mult = 1, o = {}) {
   const el0 = r.element || 'physical';
   const rx = !o.noReact && mine && (m.rxT || 0) <= g.time ? reactionOf(m, el0) : null;
   let f = (m.status?.freeze ? 1.2 : 1) * (g.player.counterBuff > 0 && !o.noCounter ? 1.8 : 1) * (rx ? rx[3] : 1) * (m.status?.humbled ? 1.15 : 1);
-  if (mine) { f *= mechDmgMul(m, skill) * (g.sinDmgMul?.(m) || 1) * (weak ? 1.35 : 1); }
+  if (mine) { f *= mechDmgMul(m, skill) * (g.sinDmgMul?.(m) || 1) * (weak ? 1.35 : 1); const mf = g.char?.flags; if (mf) { const ms = mf.mastery || (mf.mastery = MS.blank()); f *= MS.damageMul(ms, g.weaponType, el0); for (const u of MS.addHit(ms, g.weaponType, el0)) g.floatText?.(p.x, p.y - 46, (g.lang === 'th' ? 'ชำนาญ ' : 'Mastery ') + u.key + ' ' + u.rank, '#ffe8a0', 1.2); } }
   let amt = Math.max(1, Math.round(r.amount * f));
   if (m.shield > 0) { m.shield -= amt; if (m.shield < 0) { amt = -m.shield; m.shield = 0; } else amt = 0; }
   m.hp -= amt; m.hitT = 0.12; m.aggro = true; m.lastHitBy = atk; g.totalDamage += amt;

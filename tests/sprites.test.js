@@ -167,3 +167,18 @@ test('exportSheetPNG', opts, () => {
   const url = spr.exportSheetPNG(spr.makeNpcSheet({ id: 'x' }).canvas);
   assert.ok(url.startsWith('data:image/png;base64,'));
 });
+
+test('hidden final forms: 5 bosses get their own 8-direction sheets that differ from the base form', opts, async () => {
+  const { BOSSES, HIDDEN_BOSSES } = await import('../src/data/monsters.js');
+  const { hiddenFormDef, HIDDEN_PAL } = await import('../src/art/sprite-boss.js');
+  assert.equal(HIDDEN_BOSSES.length, 5);
+  for (const id of HIDDEN_BOSSES) {
+    assert.ok(HIDDEN_PAL[id], id + ' has a hidden palette'); const def = BOSSES.find(b => b.id === id), hd = hiddenFormDef(def);
+    assert.notEqual(hd.id, def.id); assert.equal(hd.hiddenBase, id);
+    const a = spr.makeBossSheet(def), b = spr.makeBossSheet(hd);
+    assert.equal(b.meta.dirs.length, 8);
+    for (const dir of b.meta.dirs) for (const an of ['idle', 'attack', 'death']) assert.ok(nonEmpty(frameData(b, dir, an, 0)) > 20, `${id} ${dir} ${an}`);
+    assert.notEqual(hashSheet(a.canvas), hashSheet(b.canvas), id + ' hidden differs');
+    assert.equal(hashSheet(b.canvas), hashSheet(spr.makeBossSheet(hiddenFormDef(def)).canvas), id + ' deterministic');
+  }
+});

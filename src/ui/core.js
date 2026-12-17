@@ -38,10 +38,11 @@ export class UI {
     def._win = win; def._body = body; def._arg = arg; this.open.push(id); win.style.zIndex = 20 + this.open.length;
     def._refresh = def.build(body, this, arg) || (() => { }); this.g.paused = !!def.pause || this.open.some(o => this.windows[o].pause); win.querySelector('button, input')?.focus?.({ preventScroll: true });
     this.g.input.enabled = false; this.layoutWindows();
+    if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(() => { const t = parseFloat(win.style.top); const mx = innerHeight - win.offsetHeight - 10; if (t > mx) win.style.top = Math.max(10, mx) + 'px'; }); ro.observe(win); def._ro = ro; }
   }
   refresh(id) { const d = this.windows[id]; if (d && d._body && this.isOpen(id)) { d._refresh(); } }
   refreshAll() { for (const id of this.open) this.refresh(id); }
-  close(id) { const d = this.windows[id]; if (!d || !this.isOpen(id)) return; d._win.remove(); this.open = this.open.filter(o => o !== id); d.onClose?.(); this.hideTip(); this.g.paused = this.open.some(o => this.windows[o].pause); if (!this.open.length) this.g.input.enabled = true; this.layoutWindows(); }
+  close(id) { const d = this.windows[id]; if (!d || !this.isOpen(id)) return; d._ro?.disconnect(); d._win.remove(); this.open = this.open.filter(o => o !== id); d.onClose?.(); this.hideTip(); this.g.paused = this.open.some(o => this.windows[o].pause); if (!this.open.length) this.g.input.enabled = true; this.layoutWindows(); }
   closeAll() { for (const id of [...this.open]) this.close(id); }
   layoutWindows() { // cascade multiple windows side by side
     const ex = this.open.map(o => this.windows[o]._win); let x = 0; const total = ex.reduce((s, w) => s + w.offsetWidth + 10, -10);

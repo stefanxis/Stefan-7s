@@ -171,7 +171,7 @@ export function installDungeon(Game) {
     const p = this.player; if (p.iframes > 0 || p.dead) { this.floatText(p.x, p.y - 22, this.t('hz.dodged'), '#9cf'); return; }
     const amt = Math.max(1, Math.round(p.maxHp * hd.dmg)); p.hp -= amt; p.hitT = 0.18; this.floatText(p.x, p.y - 20, String(amt), hd.color, 1.2); this.shake(0.25, 3); this.flashHurt = 0.25;
     if (hd.status) applyStatus(this, p, hd.status, 2.5, 0.4); if (hd.stun) applyStatus(this, p, 'stun', hd.stun, 1);
-    if (hd.push) { const a = Math.atan2(p.y - z.y, p.x - z.x); tryMove(this.map, p, Math.cos(a) * hd.push, Math.sin(a) * hd.push, p.r || 5); }
+    if (hd.push && !this.sinNoKnock?.()) { const a = Math.atan2(p.y - z.y, p.x - z.x); tryMove(this.map, p, Math.cos(a) * hd.push, Math.sin(a) * hd.push, p.r || 5); }
     this.stats.hazardHits = (this.stats.hazardHits || 0) + 1; this.emit('hazardHit', { kind: hd.id, amt });
   };
   P.updateHazards = function (dt) {
@@ -263,7 +263,7 @@ export function installDungeon(Game) {
     this.emit('bossResult', res); this.later(1.9, () => { if (this.state === 'play' && !this.player.dead && !this.arena) this.ui.show('bossResult', res); });
     return res;
   };
-  P.giveTokens = function (n) { const D = getGameData(); if (!D.ITEM_BY_ID.misc_arena_token) return 0; const r = this.char.inv.add(makeInstance('misc_arena_token', n)); return r ? r.added : 0; };
+  P.giveTokens = function (n) { const m = this.wpMeta?.(); if (!m || !m.wallet) return 0; m.wallet.arena = Math.min(999999, (m.wallet.arena | 0) + n); return n; };
   const origBossKilled = P.onBossKilled;
   P.onBossKilled = function (m) {
     origBossKilled.call(this, m); this.finishBossFight(m);

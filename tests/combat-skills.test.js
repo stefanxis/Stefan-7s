@@ -110,3 +110,12 @@ test('paragon bonus curve has diminishing returns and a hard cap', () => {
 test('effective cooldown is capped by cdr and never below the floor', async () => {
   const { effectiveCooldown } = await import('../src/systems/stats.js'); assert.equal(effectiveCooldown(10, 0), 10); assert.ok(effectiveCooldown(10, 0.3) < effectiveCooldown(10, 0.1)); assert.ok(effectiveCooldown(10, 0.9) >= 5 - 1e-9);
 });
+
+test('general mastery: weapon and element tracks rank up from hits and give a capped damage perk', async () => {
+  const MS = await import('../src/systems/mastery.js'); const st = MS.blank(); let ups = 0;
+  for (let i = 0; i < 70; i++) ups += MS.addHit(st, 'staff', 'fire').length;
+  assert.equal(MS.rankOf(st.weapon.staff), 1); assert.equal(MS.rankOf(st.element.fire), 1); assert.equal(ups, 2);
+  assert.ok(MS.damageMul(st, 'staff', 'fire') > MS.damageMul(st, 'staff', 'ice') && MS.damageMul(st, 'bow', 'physical') === 1);
+  for (let i = 0; i < 5000; i++) MS.addHit(st, 'staff', 'fire'); assert.equal(MS.rankOf(st.weapon.staff), MS.TRACK_MAX);
+  assert.ok(Math.abs(MS.damageMul(st, 'staff', 'fire') - (1 + 2 * MS.TRACK_MAX * MS.PERK_PER_RANK)) < 1e-9, 'bounded: +20% max');
+});

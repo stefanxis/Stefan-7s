@@ -63,7 +63,7 @@ export function installExtra(ui) {
     }; render(); return render; } });
   ui.register('arenaResult', { title: 'win.arenaResult', w: 420, pause: true, build(body, _, a) {
     body.append(...[h('h3', { text: ui.t(a.win ? 'arena.victory' : 'arena.defeat') }), h('p', { text: `${ui.t('arena.' + a.mode)} — ${ui.t('arena.cleared')}: ${a.mode === 'survival' ? Math.max(0, a.wave - 1) : a.won}` }),
-      a.ratingDelta != null ? h('p', { text: `${ui.t('arena.rating')}: ${g.arenaRating()} (${a.ratingDelta >= 0 ? '+' : ''}${a.ratingDelta})` }) : null, h('p', { text: '◈ +' + a.reward }), (a.tokens != null && a.mode !== 'boss') || a.tokens ? h('p', { class: 'arena-tokens', text: `${ui.t('bc.tokens')}: +${a.tokens || 0}${a.tokenTotal != null ? ' (' + a.tokenTotal + ')' : ''}` }) : null, a.summary ? h('p', { class: 'dim', text: a.summary }) : null,
+      a.ratingDelta != null ? h('p', { text: `${ui.t('arena.rating')}: ${g.arenaRating()} (${a.ratingDelta >= 0 ? '+' : ''}${a.ratingDelta})` }) : null, h('p', { text: '◈ +' + a.reward }), (a.tokens != null && a.mode !== 'boss') || a.tokens ? h('p', { class: 'arena-tokens', text: `${ui.t('bc.tokens')}: +${a.tokens || 0}${' (' + (g.wpMeta?.()?.wallet?.arena ?? 0) + ')'}` }) : null, a.summary ? h('p', { class: 'dim', text: a.summary }) : null,
       h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn', text: ui.t('arena.again'), onclick: () => { ui.close('arenaResult'); g.startArena(a.mode); } }), h('button', { class: 'ds-btn', text: ui.t('arena.leave'), onclick: () => { ui.close('arenaResult'); g.loadMap('town', ARENA_ID); } }))].filter(Boolean));
     return () => { }; } });
 }

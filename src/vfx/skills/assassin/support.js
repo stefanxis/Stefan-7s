@@ -74,6 +74,10 @@ export const cast = {
       const q = f.R() * TAU, d = 12 + f.R() * 8; m.add(new K.Bolt(m, { x: x + Math.cos(q) * d * 0.3, y: y - 6 + Math.sin(q) * 4, tx: x + Math.cos(q) * d, ty: y - 6 + Math.sin(q) * d * 0.8, el: 'lightning', jag: 5, w: 2, dur: 0.14, branches: 0 }));
       if (f.R() < 0.5) m.burst({ x, y: y - 6, n: 1, speed: 24, el: 'lightning', shape: 'spark', life: 0.2, size: 1, rx: 10, ry: 14 });
     }, draw: (ctx, X, Y, k, t) => { const fl = (Math.floor(t * 20) % 3) ? 1 : 0.5; ctx.globalAlpha = 0.8 * fl; for (let i = 0; i < 4; i++) { const q = t * 9 + i * 1.57; px(ctx, X + Math.cos(q) * 12, Y - 6 + Math.sin(q) * 7, 2, col(LR, 0.95)); } pring(ctx, X, Y + 5, 11 + Math.sin(t * 14) * 2, col(LR, 0.8), 1.4, 1, 5); ctx.globalAlpha = 1; } });
+    aura(m, c, { dur: Math.min(c.P.dur || 20, 20), every: 9, spawn: () => { }, draw: (ctx, X, Y, k, t) => { // steady crackling electric halo (bold at game scale)
+      const fade = clamp((1 - k) * 8) * clamp(t * 6), seg = 10, fl = Math.floor(t * 18); ctx.globalAlpha = 0.9 * fade; pring(ctx, X, Y + 4, 15, col(LR, 0.7), 1.2, 2, 7);
+      for (let a = 0; a < 3; a++) { let q = ((fl * 2.1 + a * 2.1) % TAU), x0 = X + Math.cos(q) * 15, y0 = Y + 4 + Math.sin(q) * 7; for (let i = 1; i <= 3; i++) { const q2 = q + i * 0.5, r2 = 15 + (((fl + a + i) * 7) % 5) - 2, x1 = X + Math.cos(q2) * r2, y1 = Y - 2 - i * 3 + Math.sin(q2) * 7; pline(ctx, x0, y0, x1, y1, 1, i % 2 ? '#ffffff' : col(LR, 0.95)); x0 = x1; y0 = y1; } }
+      ctx.globalAlpha = fade; px(ctx, X - 2, Y - 30, 4, col(LR, 0.99)); pline(ctx, X - 5, Y - 28, X + 4, Y - 28, 1, col(LR, 0.8)); ctx.globalAlpha = 1; } });
   },
   // Vanish: smoke pop, then the silhouette dissolves upward into dark pixels with drifting eyes of the void
   assassin_a17(c) {
@@ -81,6 +85,9 @@ export const cast = {
     m.add(new K.Blast(m, { x: ox, y: oy + 2, ramp: PAL.smoke, r: 20, dur: 0.8, seed: c.seed, lobes: 8, hot: 0.9 })); m.burst({ x: ox, y: oy, n: 14, speed: 40, up: 30, ramp: PAL.smoke, shape: 'smoke', size: 3, s1: 6, life: 0.8, glow: 0 });
     aura(m, c, { dur: Math.min(c.P.dur || 8, 8), every: 0.07, spawn: (x, y, f) => { m.emit({ x: x + (f.R() - 0.5) * 12, y: y + 2 - f.R() * 6, vx: (f.R() - 0.5) * 6, vy: -18 - f.R() * 14, g: 0, drag: 0.2, life: 0.8, s0: 2, s1: 0, ramp: PAL.ink, shape: 'px', glow: 0.2 }); },
       draw: (ctx, X, Y, k, t) => { ctx.globalAlpha = 0.85 * (1 - ease.in(clamp((k - 0.85) / 0.15))); for (let j = 0; j < 22; j++) { const yy = Y - j, on = ((j + Math.floor(t * 12)) % 3) === 0; if (on) { ctx.fillStyle = col(PAL.ink, 0.35 + j * 0.02); ctx.fillRect(Math.round(X - 6 + (j % 2)), Math.round(yy), 12 - (j % 4), 1); } } ctx.globalAlpha = 1; } });
+    aura(m, c, { dur: Math.min(c.P.dur || 8, 8), every: 9, spawn: () => { }, draw: (ctx, X, Y, k, t) => { // dotted void outline + drifting eyes so the invisibility reads
+      const fade = clamp((1 - k) * 8) * clamp(t * 5); ctx.globalAlpha = 0.85 * fade; for (let i = 0; i < 28; i++) { const q = i / 28 * TAU + t * 0.8; if (i % 2) continue; px(ctx, X + Math.cos(q) * 12, Y - 8 + Math.sin(q) * 16, 2, col(PAL.ink, 0.55)); }
+      pring(ctx, X, Y + 5, 14, col(PAL.ink, 0.5), 1.8, 1, 6, 0, TAU, 2); for (const s of [-1, 1]) { const bl = (t % 3) < 0.15 ? 0 : 1; if (bl) { px(ctx, X + s * 4, Y - 14 + Math.sin(t * 2 + s) * 2, 2, '#c8a0ff'); px(ctx, X + s * 4, Y - 13 + Math.sin(t * 2 + s) * 2, 1, '#ffffff'); } } ctx.globalAlpha = 1; } });
   },
   // Cloak of Night: a starry midnight dome with a crescent moon floating above; pulses when it absorbs
   assassin_a31(c) {
@@ -100,12 +107,19 @@ export const cast = {
     aura(m, c, { dur: Math.min(c.P.dur || 12, 12), every: 0.05, spawn: (x, y, f) => { m.emit({ x: x + (f.R() - 0.5) * 14, y: y - 2, vx: (f.R() - 0.5) * 8, vy: -30 - f.R() * 16, g: -10, drag: 0.4, life: 0.6, s0: 3, s1: 0, ramp: BL, shape: 'ember', glow: 0.5 }); },
       draw: (ctx, X, Y, k, t) => { const beat = (t % 0.8) / 0.8, pulse = beat < 0.2 ? Math.sin(beat / 0.2 * Math.PI) : 0, fade = clamp((1 - k) * 8); ctx.globalAlpha = (0.12 + 0.3 * pulse) * fade; pdisc(ctx, X, Y - 4, 13, col(BL, 0.4), 0.5); ctx.globalAlpha = (0.55 + 0.45 * pulse) * fade; for (let i = 0; i < 5; i++) { const q = i * 1.26 + 0.4; pline(ctx, X + Math.cos(q) * 4, Y - 6 + Math.sin(q) * 5, X + Math.cos(q) * (11 + pulse * 4), Y - 6 + Math.sin(q) * (12 + pulse * 4), 2, col(BL, 0.8)); }
         const rr = 6 + beat * 18; ctx.globalAlpha = (1 - beat) * 0.6 * fade; pring(ctx, X, Y + 4, rr, col(BL, 0.9), 1.3, 2, rr * 0.5); ctx.globalAlpha = 1; } });
+    aura(m, c, { dur: Math.min(c.P.dur || 12, 12), every: 9, spawn: () => { }, draw: (ctx, X, Y, k, t) => { // thick heartbeat ring + three blood flames licking up the body
+      const fade = clamp((1 - k) * 8) * clamp(t * 6), beat = (t % 0.8) / 0.8, pu = beat < 0.2 ? 1 : 0.6; ctx.globalAlpha = 0.9 * fade * pu; pring(ctx, X, Y + 5, 16 + (beat < 0.2 ? 2 : 0), col(BL, 0.8), 1.1, 2, 8);
+      for (let i = -1; i <= 1; i++) { const h = 12 + Math.sin(t * 14 + i * 2) * 3; for (let j = 0; j < h; j++) { const w = Math.max(0, 2 - Math.floor(j / 5)); ctx.globalAlpha = fade * (1 - j / h) * 0.9; ctx.fillStyle = col(BL, j < h * 0.4 ? 0.45 : 0.9); ctx.fillRect(Math.round(X + i * 8 - w), Math.round(Y + 2 - j), w * 2 + 1, 1); } } ctx.globalAlpha = 1; } });
   },
   // Night Sprint: moon-blue speed streaks and footfall puffs trailing behind; boots flare once
   assassin_m05(c) {
     const { m, K, p, ox, oy, a } = c;
     m.add(new K.Ring(m, { x: ox, y: oy + 7, ramp: PAL.moon, r: 18, flat: 0.4, dur: 0.35 })); for (let i = 0; i < 4; i++) m.burst({ x: ox, y: oy + 6, n: 1, a: a + Math.PI, spread: 0.6, speed: 80, ramp: PAL.moon, shape: 'spark', life: 0.3, size: 1, ry: 10 });
     aura(m, c, { dur: Math.min(c.P.dur || 20, 20), every: 0.11, spawn: (x, y, f) => { const back = (p.dir ?? p.facing ?? a) + Math.PI; m.emit({ x: x + (f.R() - 0.5) * 6, y: y + 4, vx: Math.cos(back) * 40, vy: -4, g: 0, drag: 2.2, life: 0.28, s0: 1, ramp: PAL.moon, shape: 'spark', glow: 0.4 }); m.emit({ x: x + (f.R() - 0.5) * 10, y: y + 5, vx: 0, vy: -22, g: 0, drag: 1, life: 0.45, s0: 2, s1: 0, ramp: PAL.moon, shape: 'wisp', glow: 0.4 }); if (f.R() < 0.6) m.emit({ x, y: y + 6, vx: Math.cos(back) * 20, vy: 0, g: 0, drag: 1, life: 0.35, s0: 3, s1: 0, ramp: PAL.ink, shape: 'wisp', glow: 0 }); } });
+    aura(m, c, { dur: Math.min(c.P.dur || 20, 20), every: 9, spawn: () => { }, draw: (ctx, X, Y, k, t) => { // moon boots: crescent wings at the ankles, speed chevrons and a pulsing ground ring
+      const fade = clamp((1 - k) * 8) * clamp(t * 6), fl = Math.sin(t * 16); ctx.globalAlpha = 0.8 * fade; pring(ctx, X, Y + 6, 15, col(PAL.moon, 0.7), 1.2, 2, 6, t * 4, t * 4 + 2.4, 1); pring(ctx, X, Y + 6, 15, col(PAL.moon, 0.7), 1.2, 2, 6, t * 4 + Math.PI, t * 4 + Math.PI + 2.4, 1);
+      ctx.globalAlpha = fade; for (const s of [-1, 1]) for (let k2 = 0; k2 < 8; k2++) { const a = -1.2 + k2 * 0.3 + fl * 0.08; pline(ctx, X + s * (6 + Math.cos(a) * 7), Y + 3 + Math.sin(a) * 7, X + s * (6 + Math.cos(a + 0.3) * 7), Y + 3 + Math.sin(a + 0.3) * 7, k2 > 5 ? 1 : 2, col(PAL.moon, k2 > 4 ? 0.99 : 0.75)); }
+      for (let i = 0; i < 3; i++) { const u = (t * 2 + i / 3) % 1; ctx.globalAlpha = fade * Math.sin(u * Math.PI); const yy = Y + 8 - u * 28; pline(ctx, X - 6, yy + 4, X, yy, 1, col(PAL.moon, 0.9)); pline(ctx, X + 6, yy + 4, X, yy, 1, col(PAL.moon, 0.9)); } ctx.globalAlpha = 1; } });
   },
 
   // ---------------------------------------------------------------- DRAIN

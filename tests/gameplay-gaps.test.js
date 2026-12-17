@@ -53,3 +53,13 @@ test('team battle: victims are the player plus living allies; allies target livi
 test('boss tiers: stats rise with tier and tier names exist', () => {
   assert.equal(BOSS_TIERS.length, 4); for (let i = 1; i < 4; i++) { assert.ok(BOSS_TIERS[i].hp > BOSS_TIERS[i - 1].hp); assert.ok(BOSS_TIERS[i].dropMult > BOSS_TIERS[i - 1].dropMult); assert.ok(BOSS_TIERS[i].name.th); }
 });
+
+test('sin blessing specials all have a runtime hook; pride is knockback-immune, fury/unbowed change damage, languor slows', async () => {
+  const { installSinPlus } = await import('../src/game/sinplus.js'); const { setGameData } = await import('../src/systems/data.js'); const { SIN_DEFS } = await import('../src/data/skills.js');
+  setGameData({ SIN_DEFS }); class G { }; installSinPlus(G); const g = new G();
+  const mk = (sin, hp = 100) => Object.assign(g, { char: { sin }, player: { hp, maxHp: 100 } });
+  const ids = Object.values(SIN_DEFS).map(d => d.blessing.special.id); assert.equal(new Set(ids).size, 7);
+  mk('pride'); assert.equal(g.sinNoKnock(), true); assert.equal(g.sinDmgMul(), 1.1); mk('pride', 50); assert.equal(g.sinDmgMul(), 1);
+  mk('wrath'); assert.equal(g.sinNoKnock(), false); mk('wrath', 20); assert.ok(g.sinDmgMul() > 1.19);
+  mk('sloth'); assert.ok(g.sinSlow() > 0 && g.sinMpMul() < 1); mk('lust'); assert.equal(g.sinCcMul(), 1.15);
+});
