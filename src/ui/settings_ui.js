@@ -4,7 +4,7 @@ import * as P from './prefs.js';
 import { DEFAULT_KEYS } from '../game/input.js';
 
 export function installSettingsUI(ui, hooks = {}) {
-  const g = ui.g; let tab = 'graphics'; let capture = null;
+  const g = ui.g; let tab = 'graphics'; let capture = null; let capFn = null;
   ui.register('settings', { title: 'menu.settings', w: 680, pause: true, build(body) {
     const S = () => g.settings; const T = (k) => ui.t(k); const tx = (en, th) => (g.lang === 'th' ? th : en); const BI = (en, th) => en + ' // ' + th;
     const seg = (k, opts, after) => h('div', { class: 'set-seg', role: 'group', 'aria-label': k }, ...opts.map(([v, l]) => h('button', { class: 'ds-btn sm' + (Math.abs(+S()[k] - +v) < 0.001 || String(S()[k]) === String(v) ? ' on' : ''), 'data-seg': k, 'data-v': v, text: l, onclick: () => { S()[k] = v; save(); after?.(); render(); } })));
@@ -83,11 +83,11 @@ export function installSettingsUI(ui, hooks = {}) {
     };
     const startCapture = slot => {
       if (capture) return; capture = slot; render();
-      const fn = e => { e.preventDefault(); e.stopImmediatePropagation(); removeEventListener('keydown', fn, true); capture = null;
+      const fn = e => { e.preventDefault(); e.stopImmediatePropagation(); removeEventListener('keydown', fn, true); capFn = null; capture = null;
         if (e.code !== 'Escape') { const r = P.rebind(g.input.keys, slot, e.code); g.input.keys = r.keys; S().keys = JSON.parse(JSON.stringify(r.keys)); save(); if (r.swapped) ui.toast(T('p6.keySwapped') + ': ' + keyName(r.swapped)); }
         render(); };
-      addEventListener('keydown', fn, true);
+      capFn = fn; addEventListener('keydown', fn, true);
     };
     render(); return render;
-  }, onClose() { capture = null; g.saves?.saveSettings?.(g.settings); } });
+  }, onClose() { capture = null; if (capFn) { removeEventListener('keydown', capFn, true); capFn = null; } g.saves?.saveSettings?.(g.settings); } });
 }

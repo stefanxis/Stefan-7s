@@ -23,7 +23,7 @@ export const C2_CSS = `
 .c2-hdr{margin:0 0 6px;padding:5px 8px;text-align:center;color:#ffe0a0;font-weight:700;border:2px solid #4a3a2a;background:#0f0a15;font-size:.88em}
 .c2-ovl{position:absolute;pointer-events:none;color:#e8e0d0;text-shadow:0 1px 2px #000;font-size:11px;z-index:6}
 .c2-ovl .c2-pane{pointer-events:none;background:#0e0914e8}
-@media (max-width:700px){.attr-grid,.stat-grid{grid-template-columns:1fr!important}.ds-window .attr-row{flex-wrap:wrap}.c2-grid.c3{grid-template-columns:1fr!important}.c2-grid.c2c{grid-template-columns:1fr!important}}
+@media (max-width:700px){.ds-title{font-size:.72em!important}.set-row{flex-wrap:wrap}.set-seg{justify-content:flex-start}.attr-grid,.stat-grid{grid-template-columns:1fr!important}.ds-window .attr-row{flex-wrap:wrap}.c2-grid.c3{grid-template-columns:1fr!important}.c2-grid.c2c{grid-template-columns:1fr!important}}
 `;
 
 const TITLE_OF = { hunter: 'hunter', dungeonEntry: 'dungeonEntry', bossChallenge: 'bossChallenge', world: 'world', mercenary: 'mercenary', merccmd: 'merccmd', ascension: 'ascension', guild: 'guild', arena: 'arena', ladder: 'ladder', quests: 'quests', codex: 'codex', menu: 'menu', death: 'death', admin: 'admin', settings: 'settings' };

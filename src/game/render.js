@@ -119,7 +119,7 @@ export function installRender(G) {
     for (const m of this.monsters) { if (m.x - cx < -70 || m.x - cx > W + 70 || m.y - cy < -70 || m.y - cy > H + 70) continue; add(m.y, 'mon', m); }
     for (const m of this.minions) add(m.y, 'mon', m);
     for (const nn of this.npcs) add(nn.y, 'npc', nn);
-    for (const d of this.drops) add(d.y, 'drop', d);
+    this._dropLbl = []; for (const d of this.drops) add(d.y, 'drop', d);
     if (this.mercenary?.ent) add(this.mercenary.ent.y, 'merc', this.mercenary.ent);
     add(this.player.y, 'player', this.player);
     list.length = n; list.sort((a, b) => a.y - b.y);
@@ -201,7 +201,7 @@ export function installRender(G) {
     if (r >= 4 || d.base?.set) { const bc = d.base?.set ? '#ffd84a' : col, bh = 60 + (r - 3) * 10; ctx.save(); const gr = ctx.createLinearGradient(0, y - bh, 0, y); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, bc); ctx.globalAlpha = 0.35 + Math.sin(this.time * 3 + d.x) * 0.12; ctx.fillStyle = gr; ctx.fillRect(Math.round(x - 3), Math.round(y - bh), 6, bh); ctx.restore(); if (d.base?.set) { ctx.font = 'bold 7px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd84a'; ctx.fillText('SET PIECE!', Math.round(x), Math.round(y - 30)); ctx.textAlign = 'left'; } }
     this.shadow(ctx, x, d.y - cy, 4); const ic = this.art.icon(d.base, d.inst, 16); const bob = Math.sin(this.time * 4 + d.x) * 1;
     if (ic) ctx.drawImage(ic, Math.round(x - 8), Math.round(y - 14 + bob), 16, 16); else { ctx.fillStyle = col; ctx.fillRect(x - 3, y - 6, 6, 6); }
-    if (r >= this.settings.lootFilter) { const nm = (d.base?.name?.[this.lang] || d.base?.name?.en || d.inst.id) + (d.inst.qty > 1 ? ' x' + d.inst.qty : ''); ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; const w = ctx.measureText(nm).width + 4; ctx.fillStyle = 'rgba(8,4,12,0.75)'; ctx.fillRect(Math.round(x - w / 2), Math.round(y - 25), w, 9); ctx.fillStyle = col; ctx.fillText(nm, Math.round(x), Math.round(y - 18)); ctx.textAlign = 'left'; }
+    if (r >= this.settings.lootFilter) { const nm = (d.base?.name?.[this.lang] || d.base?.name?.en || d.inst.id) + (d.inst.qty > 1 ? ' x' + d.inst.qty : ''); ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; const w = ctx.measureText(nm).width + 4; let ly = y - 25; const L = this._dropLbl || (this._dropLbl = []); for (let k = 0, o; k < 12 && (o = L.find(q => Math.abs(q.x - x) < (q.w + w) / 2 && Math.abs(q.y - ly) < 9)); k++) ly = o.y - 9; L.push({ x, y: ly, w }); ctx.fillStyle = 'rgba(8,4,12,0.75)'; ctx.fillRect(Math.round(x - w / 2), Math.round(ly), w, 9); ctx.fillStyle = col; ctx.fillText(nm, Math.round(x), Math.round(ly + 7)); ctx.textAlign = 'left'; }
   };
   P.drawTelegraphs = function (ctx, cx, cy) {
     const pulse = 0.5 + Math.sin(this.time * 14) * 0.15;

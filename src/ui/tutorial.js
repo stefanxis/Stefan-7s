@@ -7,7 +7,7 @@ const STEPS = [
   { id: 'potion', key: 'tut.potion' }, { id: 'interact', key: 'tut.interact' }, { id: 'inventory', key: 'tut.inventory' },
 ];
 export function installTutorial(g, ui) {
-  const box = h('div', { id: 'tutorial', class: 'ds-panel', style: { position: 'absolute', bottom: '84px', left: '50%', transform: 'translateX(-50%)', display: 'none', zIndex: 5, minWidth: '300px', textAlign: 'center' } });
+  const box = h('div', { id: 'tutorial', class: 'ds-panel', style: { position: 'absolute', top: '64px', maxWidth: 'calc(100vw - 20px)', left: '50%', transform: 'translateX(-50%)', display: 'none', zIndex: 5, minWidth: '300px', textAlign: 'center' } });
   ui.layer.append(box);
   let step = 0, active = false, moved = 0, clicks = 0, lx = 0, ly = 0, padClicks = 0;
   const flags = () => (g.char.flags || (g.char.flags = {}));
