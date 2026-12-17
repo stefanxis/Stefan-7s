@@ -1,11 +1,12 @@
 // ENV agent: dark-fantasy (gold/crimson) UI kit. 9-slice border images are generated on canvas and embedded as data URLs.
 import { Pix, canvasToURL, mix, shade, hash2, bayer } from './env-color.js';
+import { THEME_CSS } from '../ui/theme_gold.js';
 import { makeBackground, makeLogo, makeCursor, textMask, BG_KINDS } from './env-bg.js';
 export { makeBackground, makeLogo, makeCursor, textMask, BG_KINDS };
 
 const K = {
-  void: '#07040a', ink: '#120a14', panel1: '#241628', panel2: '#150c1a', gold: ['#5a3a0a', '#8a5e14', '#c28c1e', '#e8b83a', '#fbe488'],
-  crim: ['#2a0610', '#5a0c1c', '#8a1428', '#c02438', '#ff5a6c'],
+  void: '#000000', ink: '#0a0a0b', panel1: '#1d1d21', panel2: '#0e0e10', gold: ['#6a4806', '#b8800e', '#e8b83a', '#ffd95a', '#fff1b0'],
+  crim: ['#0a0a0a', '#1a1a1c', '#8a8a8a', '#e0e0e0', '#ffffff'],
 };
 const vgrad = (a, b, y, h) => mix(a, b, h <= 1 ? 0 : y / (h - 1));
 
@@ -35,10 +36,10 @@ function panelImg() {
 function btnImg(state) {
   const g = K.gold;
   const pal = {
-    normal: { fill: ['#7a1a2c', '#3e0a16'], hi: K.crim[4], layers: [[K.void, K.void], [g[4], g[1]], [g[2], g[0]]] },
-    hover: { fill: ['#a02438', '#561020'], hi: '#ffa0ac', layers: [[K.void, K.void], [g[4], g[2]], [g[3], g[1]]] },
-    down: { fill: ['#2e0612', '#5a0e1e'], hi: K.crim[2], layers: [[K.void, K.void], [g[1], g[4]], [g[0], g[2]]] },
-    disabled: { fill: ['#2c2c34', '#1c1c22'], hi: '#4a4a56', layers: [[K.void, K.void], ['#5a5a66', '#34343c'], ['#3c3c46', '#26262c']] },
+    normal: { fill: ['#2c2c30', '#111113'], hi: '#6a5a2a', layers: [[K.void, K.void], [g[4], g[1]], [g[2], g[0]]] },
+    hover: { fill: ['#ffe27a', '#e8a81c'], hi: '#ffffff', layers: [[K.void, K.void], [g[4], g[2]], [g[3], g[1]]] },
+    down: { fill: ['#b88410', '#e0a828'], hi: '#ffe27a', layers: [[K.void, K.void], [g[1], g[4]], [g[0], g[2]]] },
+    disabled: { fill: ['#2a2a2c', '#1a1a1c'], hi: '#3a3a3c', layers: [[K.void, K.void], ['#5a5a5e', '#34343a'], ['#3c3c40', '#26262a']] },
   }[state];
   const P = frame(36, 20, { inner: pal.fill, noise: 0.02, layers: pal.layers, round: true });
   for (let x = 3; x < 33; x++) P.set(x, 3, pal.hi); // top gloss
@@ -47,33 +48,33 @@ function btnImg(state) {
 }
 function slotImg(selected) {
   const g = K.gold;
-  const P = frame(24, 24, { inner: ['#0c0810', '#161020'], noise: 0.03, layers: selected ? [[K.void, K.void], [g[4], g[3]], [g[3], g[2]], [K.crim[3], K.crim[2]]] : [[K.void, K.void], ['#7a5a26', '#4a3416'], ['#241a20', '#3a2c2c']], round: true });
+  const P = frame(24, 24, { inner: ['#0c0c0e', '#1a1a1e'], noise: 0.03, layers: selected ? [[K.void, K.void], [g[4], g[3]], [g[3], g[2]], [K.crim[3], K.crim[2]]] : [[K.void, K.void], ['#8a7440', '#4a3c1c'], ['#1c1c20', '#34343a']], round: true });
   for (let i = 3; i < 21; i++) { P.blend(i, 3, '#000', 0.5); P.blend(3, i, '#000', 0.5); }
   if (selected) for (let i = 4; i < 20; i++) { P.blend(i, 4, K.crim[4], 0.25); P.blend(4, i, K.crim[4], 0.25); }
   return P;
 }
 function barImg() {
-  const g = K.gold, P = frame(24, 12, { inner: ['#0a060c', '#1a1018'], noise: 0.02, layers: [[K.void, K.void], [g[3], g[1]], [g[1], g[0]]], round: true });
+  const g = K.gold, P = frame(24, 12, { inner: ['#08080a', '#1a1a1e'], noise: 0.02, layers: [[K.void, K.void], [g[3], g[1]], [g[1], g[0]]], round: true });
   for (let x = 3; x < 21; x++) P.blend(x, 3, '#000', 0.5);
   return P;
 }
 function fillImg(c) { const P = new Pix(8, 8), r = [c[4], c[3], c[2], c[2], c[1], c[1], c[0], c[0]]; r.forEach((col, y) => P.hline(0, y, 8, col)); for (let x = 0; x < 8; x += 4) P.set(x, 1, '#ffffff66'.slice(0, 7)); return P; }
 function tabImg(active) {
-  const g = K.gold, P = frame(32, 22, { inner: active ? ['#5a1020', '#2a0a14'] : ['#1c1220', '#120a16'], noise: 0.03, layers: active ? [[K.void, K.void], [g[4], g[3]], [g[3], g[1]]] : [[K.void, K.void], ['#6a5028', '#3a2a14'], ['#2a1c20', '#2a1c20']], round: true });
-  for (let x = 0; x < 32; x++) { P.set(x, 21, active ? '#2a0a14' : K.void); if (active) P.set(x, 20, '#2a0a14'); }
+  const g = K.gold, P = frame(32, 22, { inner: active ? ['#ffe27a', '#e8a81c'] : ['#24242a', '#121214'], noise: 0.03, layers: active ? [[K.void, K.void], [g[4], g[3]], [g[3], g[1]]] : [[K.void, K.void], ['#7a6a3a', '#3a3018'], ['#121214', '#121214']], round: true });
+  for (let x = 0; x < 32; x++) { P.set(x, 21, active ? '#e8a81c' : K.void); if (active) P.set(x, 20, '#e8a81c'); }
   return P;
 }
-function tooltipImg() { const g = K.gold; return frame(24, 24, { inner: ['#1a1024', '#0e0814'], noise: 0.03, layers: [[K.void, K.void], [g[2], g[1]], [K.void, K.void], ['#4a2a6a', '#2a1640']], round: true }); }
-function inputImg() { return frame(24, 20, { inner: ['#08050a', '#120a14'], noise: 0.02, layers: [[K.void, K.void], ['#3a2a14', '#8a5e14'], ['#14080c', '#241418']], round: true }); }
+function tooltipImg() { const g = K.gold; return frame(24, 24, { inner: ['#16161a', '#08080a'], noise: 0.03, layers: [[K.void, K.void], [g[2], g[1]], [K.void, K.void], ['#6a5a2a', '#3a3018']], round: true }); }
+function inputImg() { return frame(24, 20, { inner: ['#050506', '#101012'], noise: 0.02, layers: [[K.void, K.void], ['#5a4a22', '#e8b83a'], ['#0a0a0a', '#1a1a1c']], round: true }); }
 function thumbImg() { const g = K.gold; return frame(10, 24, { inner: [g[3], g[1]], noise: 0.04, layers: [[K.void, K.void], [g[4], g[1]]], round: true }); }
-function trackImg() { return frame(10, 10, { inner: ['#08050a', '#120a14'], noise: 0.02, layers: [[K.void, K.void], ['#2a1c10', '#2a1c10']] }); }
+function trackImg() { return frame(10, 10, { inner: ['#050506', '#101012'], noise: 0.02, layers: [[K.void, K.void], ['#2a2a2e', '#2a2a2e']] }); }
 function dividerImg() { const P = new Pix(16, 8); for (let x = 0; x < 16; x++) { P.set(x, 3, K.gold[2]); P.set(x, 4, K.gold[0]); } for (const [x, y, c] of [[8, 1, K.gold[4]], [7, 2, K.gold[3]], [8, 2, K.crim[3]], [9, 2, K.gold[2]], [6, 3, K.gold[3]], [7, 3, K.crim[2]], [8, 3, K.crim[4]], [9, 3, K.crim[2]], [10, 3, K.gold[2]], [7, 4, K.gold[2]], [8, 4, K.crim[2]], [9, 4, K.gold[1]], [8, 5, K.gold[1]], [8, 6, K.gold[0]]]) P.set(x, y, c); return P; }
 function cornerImg() { const P = new Pix(16, 16); for (let i = 0; i < 16; i++) { P.set(i, 0, K.gold[3]); P.set(0, i, K.gold[3]); if (i < 12) { P.set(i, 1, K.gold[1]); P.set(1, i, K.gold[1]); } } jewel(P, 5, 5, 3, K.crim[3]); for (let i = 8; i < 15; i += 3) { P.set(i, 3, K.gold[2]); P.set(3, i, K.gold[2]); } return P; }
 
 let CACHE = null;
 export function buildUIKit(opts = {}) {
   if (!CACHE) {
-    const raw = { panel: panelImg(), button: btnImg('normal'), buttonHover: btnImg('hover'), buttonDown: btnImg('down'), buttonDisabled: btnImg('disabled'), slot: slotImg(false), slotSelected: slotImg(true), barFrame: barImg(), barHp: fillImg(K.crim.map((c, i) => [c, '#8a1428', '#b81c34', '#e03048', '#ff7a8a'][i])), barMp: fillImg(['#0c1c4a', '#1a3a8a', '#2e5ed0', '#5a92ff', '#a8d0ff']), barXp: fillImg(K.gold.map((c) => c)), barSt: fillImg(['#0e3a1a', '#1a6a2c', '#2eb04a', '#6ae88a', '#c0ffd0']), tab: tabImg(false), tabActive: tabImg(true), tooltip: tooltipImg(), input: inputImg(), scrollThumb: thumbImg(), scrollTrack: trackImg(), divider: dividerImg(), corner: cornerImg() };
+    const raw = { panel: panelImg(), button: btnImg('normal'), buttonHover: btnImg('hover'), buttonDown: btnImg('down'), buttonDisabled: btnImg('disabled'), slot: slotImg(false), slotSelected: slotImg(true), barFrame: barImg(), barHp: fillImg(['#8a8a8a', '#c4c4c4', '#ececec', '#ffffff', '#ffffff']), barMp: fillImg(['#6a4806', '#b8800e', '#e8b83a', '#ffd95a', '#fff1b0']), barXp: fillImg(['#8a6008', '#d8a020', '#ffd04a', '#ffe88a', '#fffbe0']), barSt: fillImg(['#3a3a3e', '#6a6a70', '#9a9aa0', '#c4c4c8', '#e8e8ec']), tab: tabImg(false), tabActive: tabImg(true), tooltip: tooltipImg(), input: inputImg(), scrollThumb: thumbImg(), scrollTrack: trackImg(), divider: dividerImg(), corner: cornerImg() };
     const assets = {};
     for (const k of Object.keys(raw)) assets[k] = canvasToURL(raw[k].toCanvas());
     assets.cursor = canvasToURL(makeCursor('arrow')); assets.cursorAttack = canvasToURL(makeCursor('attack'));
@@ -93,7 +94,7 @@ function makeCSS(A) {
   const bi = (img, slice, width, extra = '') => `border-style:solid;border-width:${width};border-image:url(${img}) ${slice} fill / ${width} / 0 stretch;image-rendering:pixelated;${extra}`;
   const S = 'var(--ui-scale)';
   return `/* DIVINE SINS UI kit (generated) */
-:root{--ui-scale:1;--text-scale:1;--ds-gold:#e8b83a;--ds-gold-hi:#fbe488;--ds-gold-dim:#8a5e14;--ds-crimson:#c02438;--ds-crimson-dark:#5a0c1c;--ds-ink:#120a14;--ds-text:#eadfc4;--ds-text-dim:#a89c80;--ds-font:"Trebuchet MS","Segoe UI","Noto Sans Thai","Tahoma",system-ui,-apple-system,sans-serif;--ds-title-font:"Palatino Linotype","Book Antiqua","Noto Serif Thai",Georgia,serif;--rc:#9d9d9d;--ds-focus:#7ad8ff}
+:root{--ui-scale:1;--text-scale:1;--ds-gold:#e8b83a;--ds-gold-hi:#fbe488;--ds-gold-dim:#8a5e14;--ds-crimson:#e8b83a;--ds-crimson-dark:#5a0c1c;--ds-ink:#120a14;--ds-text:#eadfc4;--ds-text-dim:#a89c80;--ds-font:"Trebuchet MS","Segoe UI","Noto Sans Thai","Tahoma",system-ui,-apple-system,sans-serif;--ds-title-font:"Palatino Linotype","Book Antiqua","Noto Serif Thai",Georgia,serif;--rc:#9d9d9d;--ds-focus:#7ad8ff}
 .ds-root,.ds-panel,.ds-btn,.ds-slot,.ds-tab,.ds-tooltip,.ds-input,.ds-title{font-family:var(--ds-font);font-size:calc(14px * var(--text-scale));color:var(--ds-text);box-sizing:border-box}
 .ds-root{line-height:1.35;-webkit-font-smoothing:none}
 .ds-cursor,.ds-cursor *{cursor:url(${A.cursor}) 2 2,auto}
@@ -112,7 +113,7 @@ function makeCSS(A) {
 .ds-slot.disabled{filter:grayscale(1) brightness(.6)}
 .ds-slot>canvas,.ds-slot>img{display:block;width:100%;height:100%;image-rendering:pixelated}
 .ds-slot .ds-count{position:absolute;right:calc(2px * ${S});bottom:0;font-size:calc(11px * var(--text-scale));font-weight:700;text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
-${[0, 1, 2, 3, 4, 5, 6].map((i) => `.ds-r${i}{--rc:${['#9d9d9d', '#5fd35f', '#4a90ff', '#b45cff', '#ff9a2e', '#ff4d6a', '#fff3a8'][i]}}`).join('\n')}
+${[0, 1, 2, 3, 4, 5, 6].map((i) => `.ds-r${i}{--rc:${['#dfe6ff', '#6dff7a', '#58b4ff', '#d49cff', '#ffae3a', '#ff6fa8', '#fff08a'][i]}}`).join('\n')}
 .ds-slot[class*=ds-r]{box-shadow:inset 0 0 calc(8px * ${S}) -1px var(--rc),0 0 calc(5px * ${S}) -1px var(--rc)}
 .ds-slot.ds-r0{box-shadow:none}
 .ds-r6{animation:ds-shimmer 2.2s ease-in-out infinite alternate}
@@ -124,7 +125,7 @@ ${[0, 1, 2, 3, 4, 5, 6].map((i) => `.ds-r${i}{--rc:${['#9d9d9d', '#5fd35f', '#4a
 .ds-bar.sm{height:calc(12px * ${S})}
 .ds-tab{${bi(A.tab, '6 6 0 6', `calc(6px * ${S}) calc(6px * ${S}) 0 calc(6px * ${S})`)}display:inline-flex;align-items:center;min-height:calc(28px * ${S});padding:0 calc(12px * ${S});cursor:pointer;color:var(--ds-text-dim);background:none;font-weight:700;margin-right:calc(2px * ${S})}
 .ds-tab:hover{color:var(--ds-text)}
-.ds-tab.active,.ds-tab[aria-selected=true]{border-image-source:url(${A.tabActive});color:var(--ds-gold-hi)}
+.ds-tab.active,.ds-tab.on,.ds-tab[aria-selected=true]{border-image-source:url(${A.tabActive});color:var(--ds-gold-hi)}
 .ds-tooltip{${bi(A.tooltip, 6, `calc(6px * ${S})`)}position:absolute;z-index:1000;pointer-events:none;max-width:calc(280px * ${S});padding:calc(4px * ${S}) calc(6px * ${S});font-size:calc(13px * var(--text-scale));text-shadow:0 1px 0 #000}
 .ds-tooltip .ds-tt-name{font-weight:700;color:var(--rc);font-size:calc(15px * var(--text-scale))}
 .ds-scroll{overflow:auto;scrollbar-width:thin;scrollbar-color:#c28c1e #120a14}
@@ -141,6 +142,7 @@ ${[0, 1, 2, 3, 4, 5, 6].map((i) => `.ds-r${i}{--rc:${['#9d9d9d', '#5fd35f', '#4a
 .ds-corner.tr{transform:scaleX(-1);right:0;top:0}.ds-corner.bl{transform:scaleY(-1);left:0;bottom:0}.ds-corner.br{transform:scale(-1,-1);right:0;bottom:0}.ds-corner.tl{left:0;top:0}
 .ds-text-dim{color:var(--ds-text-dim)}.ds-gold{color:var(--ds-gold)}.ds-crimson{color:var(--ds-crimson)}
 .ds-fade-in{animation:ds-fade .25s ease-out}@keyframes ds-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+${THEME_CSS}
 /* high contrast: flat, thick borders, pure colours, no ornaments */
 .hc{--ds-text:#ffffff;--ds-text-dim:#e0e0e0;--ds-gold:#ffe45a;--ds-gold-hi:#ffffff;--ds-focus:#00ffff}
 .hc .ds-panel,.hc .ds-tooltip{border-image:none;border:calc(3px * ${S}) solid #fff;background:#000;padding:calc(8px * ${S})}

@@ -28,7 +28,7 @@ for (const [ci, cls] of Array.from({ length: ATTEMPTS }, () => CLASSES.entries()
   const r = await page.evaluate(async ({ cls, frames, mons, every, quality, adapt, interp }) => {
     const g = window.__g, D = window.__D; window.__ui.closeAll(); g.hud.setVisible(false);
     g.settings.quality = quality; g.settings.adaptiveQuality = adapt; g.settings.interpolate = interp; g.applySettings();
-    g.loadMap('emerald_edge', 'town'); g.testFlags = { infinite: true }; g.player.hp = g.player.maxHp = 1e9; g.paused = false; g.safe = false; g.npcs = []; g.monsters.length = 0;
+    g.loadMap('emerald_edge', 'town'); g.player.x = g.map.start.x; g.player.y = g.map.start.y; g.testFlags = { infinite: true }; g.player.hp = g.player.maxHp = 1e9; g.paused = false; g.safe = false; g.npcs = []; g.monsters.length = 0;
     const px = g.player.x, py = g.player.y, pool = (g.mapDef.monsters || []);
     for (let i = 0; i < mons; i++) { const a = i / mons * 6.283, d = 40 + (i % 4) * 22; const m = g.spawnMonsterById(pool[i % pool.length], px + Math.cos(a) * d, py + Math.sin(a) * d, { lvl: 1, noMutation: true }); if (m) { m.hp = m.maxHp = 1e9; m.spawnT = 0; m.atk = 0; } }
     for (const k in D.SKILL_BY_ID) { const u = D.SKILL_BY_ID[k].unlock; if (u?.boss) g.char.flags['boss_' + u.boss] = 1; }

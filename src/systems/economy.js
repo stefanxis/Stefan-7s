@@ -12,6 +12,7 @@ import { clamp } from './data.js';
 
 export const PRICE_BOUNDS = { min: 0.5, max: 3.0 }; // multiples of base price
 export const NPC_SELL_RATE = 0.25;   // player sells to NPC at 25% of base
+export const PLAYER_SELLER = 'player';
 export const NPC_BUY_MARKUP = 1.25;  // player buys from NPC at 125%
 
 export class Ledger {
@@ -38,7 +39,7 @@ export class Market {
   constructor(o = {}) {
     this.base = o.basePrices || {}; this.ledger = o.ledger || new Ledger();
     this.maxListings = o.maxListings || 400; this.feeRate = o.feeRate != null ? o.feeRate : 0.05; this.listingFee = o.listingFee != null ? o.listingFee : 0.01;
-    this.listings = []; this.nextId = 1; this.index = {}; this.demand = {}; this.volume = {}; this.time = 0; this.log = []; this.maxLog = 100;
+    this.listings = []; this.nextId = 1; this.proceeds = {}; this.returned = []; this.index = {}; this.demand = {}; this.volume = {}; this.time = 0; this.log = []; this.maxLog = 100;
   }
   _base(id) { return this.base[id] || 10; }
   priceIndex(id) { return this.index[id] != null ? this.index[id] : 1; }
@@ -48,7 +49,8 @@ export class Market {
   recordDemand(id, n = 1) { this.demand[id] = (this.demand[id] || 0) + n; }
   _log(e) { this.log.push(e); if (this.log.length > this.maxLog) this.log.shift(); }
   list(sellerId, itemId, qty, price, wallet) {
-    if (qty <= 0) return { ok: false, reason: 'qty' };
+    qty = Math.floor(qty); if (!(qty > 0)) return { ok: false, reason: 'qty' };
+    if (price != null && !Number.isFinite(price)) price = null;
     if (this.listings.length >= this.maxListings) { return { ok: false, reason: 'market-full' }; }
     const q = this.quote(itemId); const unit = clamp(price != null ? Math.round(price) : q, Math.ceil(this._base(itemId) * PRICE_BOUNDS.min), Math.floor(this._base(itemId) * PRICE_BOUNDS.max));
     const fee = Math.ceil(unit * qty * this.listingFee);
@@ -57,15 +59,18 @@ export class Market {
   }
   buy(buyerId, listingId, wallet, qty) {
     const i = this.listings.findIndex(l => l.id === listingId); if (i < 0) return { ok: false, reason: 'gone' };
-    const l = this.listings[i]; qty = Math.min(qty || l.qty, l.qty); const cost = l.unit * qty;
+    const l = this.listings[i]; qty = Math.floor(Math.min(qty || l.qty, l.qty)); if (!(qty > 0)) return { ok: false, reason: 'qty' }; const cost = l.unit * qty;
     if (wallet.gold < cost) return { ok: false, reason: 'gold' };
     const fee = Math.ceil(cost * this.feeRate);
     wallet.gold -= cost; this.ledger.sink(fee, 'market-fee');
     l.qty -= qty; if (l.qty <= 0) this.listings.splice(i, 1);
     this.volume[l.itemId] = (this.volume[l.itemId] || 0) + qty; this.recordDemand(l.itemId, qty);
     this._log({ t: this.time, e: 'buy', itemId: l.itemId, qty, unit: l.unit });
+    if (l.sellerId === PLAYER_SELLER && buyerId !== PLAYER_SELLER) this.proceeds[l.sellerId] = (this.proceeds[l.sellerId] || 0) + (cost - fee);   // sold by an AI trader: paid out when the player collects
     return { ok: true, paid: cost, fee, sellerGets: cost - fee, sellerId: l.sellerId, itemId: l.itemId, qty };
   }
+  /** gold from the player's listings that AI traders bought, and items from player listings that expired. Clears both. */
+  takePlayerMail(id = PLAYER_SELLER) { const gold = this.proceeds[id] || 0; delete this.proceeds[id]; const items = this.returned.filter(r => r.sellerId === id); this.returned = this.returned.filter(r => r.sellerId !== id); return { gold, items }; }
   cheapest(itemId) { let b = null; for (const l of this.listings) if (l.itemId === itemId && (!b || l.unit < b.unit)) b = l; return b; }
   /** price index follows supply/demand with mean reversion; bounded. dt in seconds of game time. */
   tick(dt = 60) {
@@ -80,7 +85,7 @@ export class Market {
       this.demand[id] = d * 0.8; if (this.demand[id] < 0.05) delete this.demand[id];
     }
     // listings expire after 3 game-days (goods returned to market sink conceptually)
-    const exp = this.time - 3 * 86400; this.listings = this.listings.filter(l => l.t >= exp);
+    const exp = this.time - 3 * 86400; for (const l of this.listings) if (l.t < exp && l.sellerId === PLAYER_SELLER) this.returned.push({ sellerId: l.sellerId, itemId: l.itemId, qty: l.qty }); this.listings = this.listings.filter(l => l.t >= exp);
     for (const id of Object.keys(this.index)) if (Math.abs(this.index[id] - 1) < 0.001 && !this.demand[id] && !this.supplyOf(id)) delete this.index[id];
   }
   /** AI traders: agents = [{gold, inv:{id:qty}, personality?:{greed}}]. Zero-sum except fees (sink). Returns trades made. */
@@ -96,14 +101,14 @@ export class Market {
         if (!ids.length) continue; const id = rngFn.pick(ids); this.recordDemand(id, 1); const l = this.cheapest(id);
         if (l && l.sellerId !== a.id && a.gold >= l.unit) {
           const held = Object.values(a.inv || {}).reduce((x, y) => x + y, 0); const room = (o.invCap || Infinity) - held; if (room <= 0) continue; const qty = Math.min(l.qty, Math.max(1, Math.floor(a.gold / l.unit / 4)), 5, room); const r = this.buy(a.id, l.id, a, qty);
-          if (r.ok) { a.inv = a.inv || {}; a.inv[id] = (a.inv[id] || 0) + qty; const seller = agents.find(x => x.id === r.sellerId); if (seller) seller.gold += r.sellerGets; else this.ledger.sink(r.sellerGets, 'orphan'); trades++; }
+          if (r.ok) { a.inv = a.inv || {}; a.inv[id] = (a.inv[id] || 0) + qty; const seller = agents.find(x => x.id === r.sellerId); if (seller) seller.gold += r.sellerGets; else if (r.sellerId !== PLAYER_SELLER) this.ledger.sink(r.sellerGets, 'orphan'); trades++; }
         }
       }
     }
     return trades;
   }
-  toJSON() { return { base: this.base, maxListings: this.maxListings, feeRate: this.feeRate, listings: this.listings, nextId: this.nextId, index: this.index, demand: this.demand, volume: this.volume, time: this.time, log: this.log }; }
-  static fromJSON(o, ledger) { const m = new Market({ basePrices: o.base, ledger, maxListings: o.maxListings, feeRate: o.feeRate }); m.listings = o.listings || []; m.nextId = o.nextId || 1; m.index = o.index || {}; m.demand = o.demand || {}; m.volume = o.volume || {}; m.time = o.time || 0; m.log = o.log || []; return m; }
+  toJSON() { return { base: this.base, maxListings: this.maxListings, feeRate: this.feeRate, listings: this.listings, nextId: this.nextId, index: this.index, demand: this.demand, volume: this.volume, time: this.time, log: this.log, proceeds: this.proceeds, returned: this.returned }; }
+  static fromJSON(o, ledger) { const m = new Market({ basePrices: o.base, ledger, maxListings: o.maxListings, feeRate: o.feeRate }); m.listings = o.listings || []; m.nextId = o.nextId || 1; m.index = o.index || {}; m.demand = o.demand || {}; m.volume = o.volume || {}; m.time = o.time || 0; m.log = o.log || []; m.proceeds = o.proceeds || {}; m.returned = o.returned || []; return m; }
 }
 
 /* ---------------- WP4: repair sink + second/third currency ---------------- */

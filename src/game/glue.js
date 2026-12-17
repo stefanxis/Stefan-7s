@@ -14,7 +14,7 @@ import { AdminService, createDevAuthProvider } from '../systems/admin.js';
 import { SaveManager, IndexedDBStorage, MemoryStorage, LocalStorageAdapter } from '../systems/save.js';
 import { hitMonster } from './combat.js';
 import { makeMonster } from './monsters.js';
-import { TS, tryMove } from './worldgen.js';
+import { TS, tryMove, blocked } from './worldgen.js';
 import { dirFromAngle } from '../art/sprite-dirs.js';
 import { DEFAULT_KEYS } from './input.js';
 
@@ -49,7 +49,7 @@ export function installGlue(G) {
     this.on('levelup', l => feed({ type: 'level', value: l })); this.on('craft', e => feed({ type: 'craft', target: e.id }));
     this.on('boss', e => { this.char.flags.boss_any = true; this.guilds?.progress?.('boss', 1); this.checkRewardMercs?.(); this.autosave(); });
     this.on('kill', e => { this.guilds?.progress?.('kill', 1); });
-    this.on('autosave', () => this.autosave()); this.on('death', () => { this.ui.show('death'); });
+    this.on('autosave', () => this.autosave()); this.on('death', () => { if (this.arena && !this.arena.over && this.arena.mode !== 'dummy') return; /* arenaEnd shows the result screen instead */ this.ui.show('death'); });
     this.on('levelup', () => this.checkRewardMercs?.());
     this.on('interact', n => this.onInteract(n)); this.on('levelup', () => this.autosave());
   };
@@ -123,7 +123,7 @@ export function installGlue(G) {
     { const found = detectAnomalies(d, w.seen); if (found.length) { char.anomalies = recordAnomalies(char.anomalies, found, w.time || 0); console.warn('save anomaly flags (soft, informational)', found); } }
     while (char.hotbar.length < 10) char.hotbar.push(null);
     this.char = char; this.player = this.makePlayer(); this.time = w.time || 0; this.stats = { kills: 0, skillsCast: 0, deaths: 0, drops: 0, ...(w.stats || {}) }; this.sinGauge = w.sinGauge || 0; this.char.buffs = char.buffs.map(b => ({ ...b, until: b.until != null ? this.time + b.until : null }));
-    this.checkpoint = w.checkpoint && w.checkpoint.map === char.mapId ? w.checkpoint : null; this.initWorld({ sim: w.sim, market: w.market, guilds: w.guilds, ledger: w.ledger }); this.recalc(); this.loadMap(char.mapId === 'town' || !D.MAP_BY_ID[char.mapId] ? 'town' : char.mapId); if (w.pos && char.mapId !== 'town') { this.player.x = w.pos.x; this.player.y = w.pos.y; } this.player.hp = Math.min(this.player.maxHp, w.hp || this.player.maxHp); this.player.mp = Math.min(this.player.maxMp, w.mp || this.player.maxMp);
+    this.checkpoint = w.checkpoint && w.checkpoint.map === char.mapId ? w.checkpoint : null; this.initWorld({ sim: w.sim, market: w.market, guilds: w.guilds, ledger: w.ledger }); this.recalc(); this.loadMap(char.mapId === 'town' || !D.MAP_BY_ID[char.mapId] ? 'town' : char.mapId); if (w.pos && char.mapId !== 'town' && !blocked(this.map, w.pos.x, w.pos.y, 5)) { this.player.x = w.pos.x; this.player.y = w.pos.y; } this.player.hp = Math.min(this.player.maxHp, w.hp || this.player.maxHp); this.player.mp = Math.min(this.player.maxMp, w.mp || this.player.maxMp);
     if (char.mercenary) this.setMercenary(char.mercenary); this.enterPlay();
   };
   P.startNew = function ({ name, cls, sin, slot }) {
@@ -135,8 +135,19 @@ export function installGlue(G) {
   };
   P.quitToMenu = function () { this.state = 'menu'; this.ui.closeAll(); this.hud.setVisible(false); this.char = null; this.mercenary = null; this.paused = false; this.ui.showScreen('menu'); };
   // ----- simulation tick hooked into frame (world sim, market, guild, mercenary wages) -----------------------------
+  /** pays out player market listings that AI traders bought and returns expired ones to the bag (or the stash when full) */
+  /** adds an item to the bag; whatever does not fit goes to the stash so nothing is ever lost. returns false when both are full */
+  P.giveItemOrStash = function (inst) {
+    const inv = this.char.inv; const r = inv.add(inst); if (r && r.ok) return true; if (r && r.added) inst.qty = r.left;
+    const j = inv.stash.indexOf(null); if (j < 0) return false; inv.stash[j] = inst; return true;
+  };
+  P.collectMarketMail = function () {
+    const m = this.market; if (!m || !this.char || !m.takePlayerMail) return; const mail = m.takePlayerMail(); if (!mail.gold && !mail.items.length) return;
+    if (mail.gold) { this.char.gold += mail.gold; this.ui.toast((this.lang === 'th' ? 'ตลาด: ขายได้ ◈' : 'Market: sold for ◈') + mail.gold, 'good'); }
+    for (const it of mail.items) { this.giveItemOrStash(makeInstance(it.itemId, it.qty)); this.ui.toast((this.lang === 'th' ? 'ตลาด: รายการหมดอายุ คืนของแล้ว' : 'Market: listing expired, item returned')); }
+  };
   P.worldTick = function (dt) {
     this.simAcc += dt; this.autoT = (this.autoT || 0) + dt; if (this.autoT > 60) { this.autoT = 0; this.autosave(); }
-    if (this.simAcc >= 1) { const gs = this.simAcc * 20; this.simAcc = 0; try { this.sim.tick(gs, { playerMap: this.arena?.raid && this.sim.raid ? this.sim.raid.map : this.char.mapId }); this.market.tick(gs); this.guilds.tick(gs, this.rnd); this.onSimTick?.(); } catch (e) { console.warn('sim', e); } this.emit('simtick'); }
+    if (this.simAcc >= 1) { const gs = this.simAcc * 20; this.simAcc = 0; try { this.sim.tick(gs, { playerMap: this.arena?.raid && this.sim.raid ? this.sim.raid.map : this.char.mapId }); this.market.tick(gs); this.guilds.tick(gs, this.rnd); this.collectMarketMail(); this.onSimTick?.(); } catch (e) { console.warn('sim', e); } this.emit('simtick'); }
   };
 }

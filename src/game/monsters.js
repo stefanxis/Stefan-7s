@@ -119,7 +119,7 @@ export function updateMonster(g, m, dt) {
   if (m.atkCd > 0) m.atkCd -= dt; if (m.tauntT > 0) m.tauntT -= dt;
   tickStatus(g, m, dt); if (m.dead) return;
   if (m.kbx || m.kby) { tryMove(g.map, m, m.kbx * dt, m.kby * dt, m.r); m.kbx *= 0.85; m.kby *= 0.85; if (Math.abs(m.kbx) + Math.abs(m.kby) < 4) m.kbx = m.kby = 0; }
-  if (isStunned(m)) { m.tele = null; m.anim = 'hit'; return; }
+  if (isStunned(m)) { m.tele = null; if (m.state === 'windup') m.state = 'idle'; m.anim = 'hit'; return; }
   if (m.boss) return updateBoss(g, m, dt);
   const d = Math.hypot(T.x - m.x, T.y - m.y); const ai = m.doppel ? doppelAi(g, m, d) : sizedAi(m, ATK_BY_AI[m.def.ai] || ATK_BY_AI.melee);
   const aggroR = (m.def.aggro || 120) * (m.rank === 'normal' ? 1 : 1.3);
@@ -133,6 +133,7 @@ export function updateMonster(g, m, dt) {
 
   if (m.state === 'idle' && !m.doppel && !m.retreatT && lowHpRetreat(g, m)) startRetreat(g, m, 3.4);
   if (m.retreatT > 0) return retreatStep(g, m, dt, sp, face);
+  if (m.state === 'windup' && !m.tele) { m.state = 'idle'; m.curAi = null; }
   if (m.state === 'windup') {
     m.st -= dt; m.anim = 'attack'; m.tele.t = 1 - m.st / m.tele.dur;
     if (m.st <= 0) { resolveAttack(g, m, ai); m.state = 'recover'; m.st = ai.rec; m.atkCd = ai.cd * (0.8 + g.rnd() * 0.5); m.tele = null; m.curAi = null; }
@@ -332,7 +333,7 @@ function updateBoss(g, m, dt) {
   const pct = m.hp / m.maxHp; let idx = 0; for (let i = 0; i < phases.length; i++) { const th = phases[i].hpPct ?? 1; if (pct <= (th > 1 ? th / 100 : th) + 1e-6) idx = i; }  // data gives percent (100/65/30)
   if (m.hiddenForm) idx = phases.length;
   if (idx > m.phase && !m.hiddenForm) { m.phase = idx; m.transT = 1.6; m.invuln = true; m.state = 'idle'; g.announce(`${pick(g, phases[idx].name) || 'Phase ' + (idx + 1)}`, '#ff5a5a'); g.fx('shadow/dark-explosion', m.x, m.y); g.shake(0.6, 6); g.hitStop(0.2, 1); if (phases[idx].enrage) m.enraged = true; m.atkCd = 1.5; m.tele = m.affixes?.includes('volatile') ? { kind: 'nova', dur: 1.6, t: 0, r: 90, x: m.x, y: m.y, a: 0 } : null; return; }
-  if (m.staggerT > 0) { m.staggerT -= dt; m.anim = 'hit'; m.tele = null; return; }
+  if (m.staggerT > 0) { m.staggerT -= dt; m.anim = 'hit'; m.tele = null; if (m.state === 'windup') m.state = 'idle'; return; } // a staggered boss must also drop its wind-up state (tele=null + state=windup crashed updateBoss)
   if (m.stagger > 0 && g.time - m.lastHurt > 3) m.stagger = Math.max(0, m.stagger - m.staggerMax * 0.05 * dt);
   const ph = m.hiddenForm ? def.hidden.phase : (phases[m.phase] || { attacks: [{ id: 'swing', tele: 'cone', dmg: 1, windup: 0.8, radius: 50, arc: 1.6, cd: 2, kind: 'melee' }] });
   const face = () => { const a = Math.atan2(p.y - m.y, p.x - m.x); m.flip = false; m.dir = dirFromAngle(a); };
@@ -342,6 +343,7 @@ function updateBoss(g, m, dt) {
   tickAffixes(g, m, dt); tickAdapt(g, m, dt, Math.hypot(p.x - m.x, p.y - m.y));
   if (m.aggro && !p.dead && (m.phase >= 1 || m.tier >= 1)) { m.arenaT -= dt; if (m.arenaT <= 0) { m.arenaT = ([20, 15, 11, 8][Math.min(3, m.phase)]) * (m.tier >= 2 ? 0.8 : 1); fireArenaEvent(g, m); } }
   if (m.lunge) { const L = m.lunge; L.t -= dt; tryMove(g.map, m, Math.cos(L.a) * 260 * dt, Math.sin(L.a) * 260 * dt, m.r); m.anim = 'attack'; if (L.t <= 0) m.lunge = null; }
+  if (m.state === 'windup' && (!m.tele || !m.curAtk)) { m.state = 'idle'; m.tele = null; }
   if (m.state === 'windup') { m.st -= dt; m.tele.t = 1 - m.st / m.tele.dur; m.anim = m.curAtk.kind === 'slam' ? 'slam' : 'attack'; if (m.st <= 0) { bossAttack(g, m, m.curAtk); m.state = 'recover'; m.st = 0.6; m.tele = null; } return; }
   if (m.state === 'recover') { m.st -= dt; if (!m.lunge) m.anim = 'idle'; if (m.st <= 0) m.state = 'idle'; return; }
   m.bossCd -= dt; const d = Math.hypot(p.x - m.x, p.y - m.y); face();

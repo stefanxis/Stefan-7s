@@ -106,6 +106,8 @@ ach('hidden_pacifist', 'hidden', 'Peaceful Walk', 'เดินอย่าง�
 ach('hidden_mutation', 'hidden', 'Mutant Hunter', 'นักล่าผู้กลายพันธุ์', 'mythic_kill', 1, 4, { hidden: true, dEn: 'Slay a Mythic mutated monster.', dTh: 'สังหารมอนสเตอร์กลายพันธุ์ระดับมิธิค' });
 ach('hidden_doppel', 'hidden', 'Face Your Self', 'เผชิญหน้าตัวเอง', 'doppel_kill', 1, 3, { hidden: true, dEn: 'Defeat a Doppelganger.', dTh: 'เอาชนะร่างเลียนแบบ' });
 ach('hidden_divine', 'hidden', 'Touched by God', 'ถูกพระเจ้าแตะต้อง', 'divine_item', 1, 5, { hidden: true, dEn: 'Obtain a Divine rarity item.', dTh: 'ได้ไอเทมระดับเทวา', title: ['Godtouched', 'ผู้ถูกเทพสัมผัส'] });
+ach('story_ending', 'boss', 'The Fall of God', 'การล่มสลายของพระเจ้า', 'ending', 1, 5, { dEn: 'Defeat Demiurge and witness the ending.', dTh: 'สังหารดีมีเออร์จและเป็นสักขีพยานของตอนจบ', title: ['Godslayer', 'ผู้สังหารพระเจ้า'] });
+ach('story_ending_true', 'hidden', 'The First Word', 'ถ้อยคำแรก', 'ending_true', 1, 5, { hidden: true, dEn: 'Defeat Demiurge in his hidden form and hear the first word.', dTh: 'เอาชนะดีมีเออร์จในร่างซ่อนเร้นและได้ยินถ้อยคำแรก', title: ['Wordbearer', 'ผู้ถือถ้อยคำ'] });
 export const ACHIEVEMENTS = A;
 export const ACHIEVEMENT_BY_ID = mkIndex(A);
 

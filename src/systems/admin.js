@@ -85,6 +85,7 @@ function buildCommands() {
   // 5 Boss & Dungeon
   add(B, 'boss.start', 'Start encounter', {}, (ctx, a) => need(ctx, 'startEncounter')(str(a.id, 'boss')));
   add(B, 'boss.end', 'End encounter', {}, ctx => need(ctx, 'endEncounter')());
+  add(B, 'story.ending', 'Play the ending cinematic (QA)', {}, (ctx, a) => need(ctx, 'playEnding')(bool(a.hidden)));
   add(B, 'boss.phase', 'Set boss phase', {}, (ctx, a) => need(ctx, 'setBossPhase')(num(a.phase, 0, 20, 'phase')));
   add(B, 'boss.hidden', 'Toggle hidden phase', {}, (ctx, a) => need(ctx, 'hiddenPhase')(bool(a.on)));
   add(B, 'boss.parts', 'Break/restore boss parts', {}, (ctx, a) => need(ctx, 'bossParts')(a.action === 'restore' ? 'restore' : 'break'));

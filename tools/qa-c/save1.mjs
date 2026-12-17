@@ -1,0 +1,32 @@
+import { chromium } from './lib.mjs';
+const b = await chromium.launch({args:['--no-sandbox']}); const ctx = await b.newContext({viewport:{width:1280,height:720}}); const p = await ctx.newPage();
+const errs=[]; p.on('pageerror',e=>errs.push('PE '+e.message)); p.on('console',m=>{ if(m.type()==='error'||(m.type()==='warning'&&/sim|anomal/.test(m.text()))) errs.push(m.type()+' '+m.text().slice(0,200)); });
+const go=async()=>{ await p.goto('file:///home/user/Game-ARph/dist/index.html'); await p.waitForFunction(()=>window.__g&&window.__ui); await p.waitForTimeout(500); };
+await go();
+await p.evaluate(()=>window.__g.startNew({name:'SaveQA',cls:'necromancer',sin:'lust',slot:2})); await p.waitForTimeout(400);
+const before = await p.evaluate(async ()=>{ const g=window.__g, D=window.__D; window.__ui.closeAll(); g.paused=false; const c=g.char; c.gold=12345; c.lvl=22; g.recalc();
+ g.guilds.createPlayerGuild('Persist','player',c.gold,1000); c.guild='gp'; g.guilds.deposit('gp','player',500,{get gold(){return c.gold},set gold(v){c.gold=v}});
+ const w={get gold(){return c.gold},set gold(v){c.gold=v}}; const id=Object.keys(g.market.base)[3]; g.market.list('player',id,3,null,w);
+ const mr=window.__D.MERC_CATALOG; 
+ g.flagsTest=1; c.flags.arenaRating=1234; c.flags.qa='x';
+ g.loadMap(g.mapDef.connections[0].to,'town'); g.player.x+=10;
+ const item=D.ITEMS.find(i=>i.type==='weapon'); c.inv.add({id:item.id,qty:1,rarity:3,lvl:5,affixes:[]}); 
+ const r=await g.saveGame(true);
+ return {r, gold:c.gold, map:g.mapDef.id, guild:g.guilds.playerGuildId, funds:g.guilds.guilds.gp.funds, listings:g.market.listings.filter(l=>l.sellerId==='player').length, items:c.inv.slots.filter(Boolean).length, rating:c.flags.arenaRating}; });
+console.log('before',JSON.stringify(before));
+await go();
+const slots = await p.evaluate(async ()=> (await window.__g.saves.list()).map(x=>x&&(x.meta||x)));
+console.log('slots',JSON.stringify(slots));
+await p.evaluate(()=>window.__g.loadGame(2)); await p.waitForTimeout(800);
+const after = await p.evaluate(()=>{ const g=window.__g,c=g.char; return {gold:c.gold, map:g.mapDef.id, guild:g.guilds.playerGuildId, cg:c.guild, funds:g.guilds.guilds.gp?.funds, listings:g.market.listings.filter(l=>l.sellerId==='player').length, items:c.inv.slots.filter(Boolean).length, rating:c.flags.arenaRating, lvl:c.lvl, state:g.state, hp:g.player.hp}; });
+console.log('after',JSON.stringify(after));
+// save inside arena, reload
+await p.evaluate(()=>{ window.__ui.closeAll(); window.__g.paused=false; window.__g.startArena('duel'); for(let i=0;i<100;i++) window.__g.step(1/60); });
+await p.evaluate(()=>window.__g.saveGame(true)); await go(); await p.evaluate(()=>window.__g.loadGame(2)); await p.waitForTimeout(800);
+console.log('arena-reload', JSON.stringify(await p.evaluate(()=>({map:window.__g.mapDef.id, arena:window.__g.arena&&window.__g.arena.mode, mons:window.__g.monsters.length, open:Object.keys(window.__ui.windows).filter(k=>window.__ui.isOpen(k)) }))));
+// corrupt save
+await p.evaluate(async()=>{ const s=window.__g.saves.storage; await s.set('ds:slot2','{garbage'); });
+await go(); console.log('list corrupt', JSON.stringify(await p.evaluate(async ()=> (await window.__g.saves.list()).map(x=>x&&(x.meta?x.meta.name:x)))));
+await p.evaluate(()=>window.__g.loadGame(2)); await p.waitForTimeout(500);
+console.log('load after corrupt', JSON.stringify(await p.evaluate(()=>({state:window.__g.state, char:window.__g.char&&window.__g.char.name}))));
+console.log(errs); await b.close();

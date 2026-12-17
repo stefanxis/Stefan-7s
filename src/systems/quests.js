@@ -64,6 +64,7 @@ export class QuestState {
       else if (T === 'collect') { bump('items_collected'); if (tgt) bump('collect:' + tgt); }
       else if (T === 'level') set('level', ev.value | 0);
       else if (T === 'gold') bump('gold_earned', Math.max(0, ev.value | 0));
+      else if (T === 'metric') { const k = String(ev.key || '').slice(0, 40); if (/^[a-z_0-9:]+$/.test(k)) { const v = Number(ev.value); if (isFinite(v)) { if (ev.mode === 'add') bump(k, Math.max(0, v)); else set(k, v); } } } // absolute/derived counters fed by game/achfeed.js (sin_level, codex_monsters, sets_completed, ending ...)
       else { bump(T); if (tgt) bump(T + ':' + tgt); }
     }
     for (const id of Object.keys(this.active)) {

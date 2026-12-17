@@ -511,6 +511,22 @@ export function monPose(anim, f, nf, boss) {
   return P;
 }
 
+/** true when every filled pixel of B lies at least m px away from the buffer edge */
+function bboxInside(B, m) {
+  const w = B.w, h = B.h, d = B.d;
+  for (let y = 0; y < h; y++) { const edgeY = y < m || y >= h - m; for (let x = 0; x < w; x++) if (d[y * w + x] && (edgeY || x < m || x >= w - m)) return false; }
+  return true;
+}
+
+/** shift down by up to dy px but never past the bottom margin (feet may rise a little instead of leaving the cell) */
+function dropInside(B, dy) {
+  let y1 = -1; const w = B.w, h = B.h;
+  for (let y = h - 1; y >= 0 && y1 < 0; y--) for (let x = 0; x < w; x++) if (B.d[y * w + x]) { y1 = y; break; }
+  if (y1 < 0) return B;
+  const room = h - 3 - y1;
+  return B.shifted(0, Math.min(dy, room));
+}
+
 export function renderMonster(def, S, dir, anim, f, nf, boss, enrage) {
   const P = monPose(anim, f, nf, boss);
   const bossS0 = S;
@@ -529,12 +545,16 @@ export function renderMonster(def, S, dir, anim, f, nf, boss, enrage) {
   else if (sy !== 1 || tx || ty) B = B.scaled(1 / Math.sqrt(sy) > 1.08 ? 1.04 : 1, sy, pivX, pivY, R_(tx), R_(ty));
   if (anim === 'death') {
     const p = P.death;
-    if (FALLERS.has(S.body)) {
-      B = B.rotated(p * 85 * D2R * (dir === 'side' ? -1 : 1), pivX + (dir === 'side' ? S.size * 0.25 : -S.size * 0.25), pivY - S.size * 0.3).shifted(0, R_(p * S.size * 0.14));
-    } else {
-      const drop = flyer ? R_(p * S.size * 0.35) : 0;
-      B = B.scaled(1 + p * 0.2, 1 - p * 0.6, pivX, pivY, 0, drop);
-    }
+    const fall = (src, k) => {
+      const A = k < 1 ? src.scaled(k, k, pivX, pivY) : src;
+      if (FALLERS.has(S.body)) return dropInside(A.rotated(p * 85 * D2R * (dir === 'side' ? -1 : 1), pivX + (dir === 'side' ? S.size * 0.25 : -S.size * 0.25), pivY - S.size * 0.3), R_(p * S.size * 0.14));
+      return dropInside(A.scaled(1 + p * 0.2, 1 - p * 0.6, pivX, pivY), flyer ? R_(p * S.size * 0.35) : 0);
+    };
+    // the corpse must stay inside the cell (outline adds 1px): shrink about the feet until the alpha bbox clears the border
+    const inside = (X) => bboxInside(X, 2) && (!X.nq || bboxInside(X.nq, 2));
+    let k = 1, R2 = fall(B, k);
+    while (!inside(R2) && k > 0.4) { k -= 0.04; R2 = fall(B, k); }
+    B = R2;
     if (p > 0.55) B.dissolve((p - 0.55) * 0.9, 7 + f);
     B.flash(p * 0.25, '#0c0818');
   }

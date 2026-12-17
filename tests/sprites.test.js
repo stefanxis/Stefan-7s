@@ -182,3 +182,20 @@ test('hidden final forms: 5 bosses get their own 8-direction sheets that differ 
     assert.equal(hashSheet(b.canvas), hashSheet(spr.makeBossSheet(hiddenFormDef(def)).canvas), id + ' deterministic');
   }
 });
+
+test('death frames of every boss and monster sheet stay inside the cell (1px margin)', opts, async () => {
+  const { MONSTERS, BOSSES } = await import('../src/data/monsters.js');
+  const bad = [];
+  const chk = (id, sh) => {
+    const m = sh.meta, ctx = sh.canvas.getContext('2d');
+    for (const d of m.dirs) for (let f = 0; f < m.anims.death.frames; f++) {
+      const r = spr.frameRect(m, d, 'death', f), px = ctx.getImageData(r.sx, r.sy, r.sw, r.sh).data;
+      for (let y = 0; y < r.sh; y++) for (let x = 0; x < r.sw; x++) {
+        if (px[(y * r.sw + x) * 4 + 3] && (x < 1 || y < 1 || x >= r.sw - 1 || y >= r.sh - 1)) { bad.push(`${id} ${d} f${f}`); y = r.sh; break; }
+      }
+    }
+  };
+  for (const b of BOSSES) chk(b.id, spr.makeBossSheet(b));
+  for (const mo of MONSTERS) chk(mo.id, spr.makeMonsterSheet(mo));
+  assert.deepEqual(bad, []);
+});

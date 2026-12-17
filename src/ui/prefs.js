@@ -158,6 +158,23 @@ export function packBits(bits) {
   const bytes = new Uint8Array(Math.ceil(bits.length / 8)); for (let i = 0; i < bits.length; i++) if (bits[i]) bytes[i >> 3] |= 1 << (i & 7);
   let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return (typeof btoa === 'function' ? btoa(s) : Buffer.from(s, 'binary').toString('base64'));
 }
+/** Fog-of-war save format v2: "WxH:" + base64 of run-length pairs [byte, count] over the packed bits (a big field stays ~1-3 KB).
+ *  Legacy saves (plain base64 of the packed bits, written when every field was `legacy` = [80,60]) are remapped onto the current grid. */
+export const FOG_LEGACY = [80, 60];
+export function packFog(bits, w, h) {
+  const raw = atob(packBits(bits)), out = []; let i = 0;
+  while (i < raw.length) { const b = raw.charCodeAt(i); let j = i + 1; while (j < raw.length && j - i < 255 && raw.charCodeAt(j) === b) j++; out.push(String.fromCharCode(b, j - i)); i = j; }
+  return w + 'x' + h + ':' + btoa(out.join(''));
+}
+export function unpackFog(str, w, h) {
+  const bits = new Uint8Array(w * h); if (!str || typeof str !== 'string') return bits;
+  const m = /^(\d+)x(\d+):(.*)$/.exec(str); let ow, oh, old;
+  if (m) { ow = +m[1]; oh = +m[2]; let r = ''; try { r = atob(m[3]); } catch { return bits; } let raw = ''; for (let i = 0; i + 1 < r.length; i += 2) raw += String.fromCharCode(r.charCodeAt(i)).repeat(r.charCodeAt(i + 1)); old = unpackBits(btoa(raw), ow * oh); }
+  else { [ow, oh] = FOG_LEGACY; old = unpackBits(str, ow * oh); }
+  if (ow === w && oh === h) return old;
+  for (let y = 0; y < h; y++) { const oy = Math.min(oh - 1, Math.floor(y * oh / h)); for (let x = 0; x < w; x++) if (old[Math.min(ow - 1, Math.floor(x * ow / w)) + oy * ow]) bits[x + y * w] = 1; }
+  return bits;
+}
 export function unpackBits(str, n) {
   const bits = new Uint8Array(n); if (!str) return bits; let s = ''; try { s = typeof atob === 'function' ? atob(str) : Buffer.from(str, 'base64').toString('binary'); } catch { return bits; }
   for (let i = 0; i < n; i++) { const b = s.charCodeAt(i >> 3); if (b && (b >> (i & 7)) & 1) bits[i] = 1; } return bits;

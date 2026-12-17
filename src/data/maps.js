@@ -58,11 +58,15 @@ const ROWS = [
 ];
 const WEATHER = { city: 'clear', forest: 'fog', desert: 'sandstorm', snow: 'blizzard', swamp: 'miasma', volcano: 'ashfall', ruins: 'dust', crypt: 'fog', hell: 'embers', heaven: 'godrays', cave: 'none', coast: 'rain' };
 const HAZARD = { city: null, forest: 'thorn-brambles', desert: 'quicksand', snow: 'frostbite', swamp: 'poison-pools', volcano: 'lava-vents', ruins: 'collapsing-floor', crypt: 'curse-circles', hell: 'brimstone-geysers', heaven: 'smiting-light', cave: 'falling-rocks', coast: 'tidal-surge' };
-const SIZE = { city: [64, 48], field: [80, 60], dungeon: [64, 64], arena: [48, 48], secret: [40, 40] };
+// Map footprints in tiles (TS=16px). OLD_SIZE is the pre-expansion footprint: sizeK = area ratio, used to scale monster counts,
+// hazard caps and respawn pools so density per tile stays the same on the bigger maps. Dungeons are room-driven: DUNGEON_SIZE picks the generator size.
+export const OLD_SIZE = { city: [64, 48], field: [80, 60], dungeon: [64, 64], arena: [48, 48], secret: [40, 40] };
+const SIZE = { city: [160, 120], field: [400, 300], dungeon: [192, 192], arena: [80, 80], secret: [96, 96] };
+export const DUNGEON_SIZE = 'huge';
 const DIRS = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const OPP = { n: 's', s: 'n', e: 'w', w: 'e' };
 
-const maps = ROWS.map(([id, en, th, biome, lvl, kind, parents, gx, gy, boss]) => ({ id, name: L(en, th), biome, lvl, w: SIZE[kind][0], h: SIZE[kind][1], kind, monsters: [], density: kind === 'city' ? 0 : kind === 'arena' ? 0.4 : kind === 'dungeon' ? 0.9 : kind === 'secret' ? 0.7 : 0.55, ...(boss ? { boss } : {}), connections: [], weather: WEATHER[biome], ...(HAZARD[biome] && kind !== 'city' ? { hazard: HAZARD[biome] } : {}), seed: hashStr(id) % 1000000, _parents: parents, _g: [gx, gy] }));
+const maps = ROWS.map(([id, en, th, biome, lvl, kind, parents, gx, gy, boss]) => ({ id, name: L(en, th), biome, lvl, w: SIZE[kind][0], h: SIZE[kind][1], sizeK: kind === 'arena' ? 1 : (SIZE[kind][0] * SIZE[kind][1]) / (OLD_SIZE[kind][0] * OLD_SIZE[kind][1]), kind, monsters: [], density: kind === 'city' ? 0 : kind === 'arena' ? 0.4 : kind === 'dungeon' ? 0.9 : kind === 'secret' ? 0.7 : 0.55, ...(boss ? { boss } : {}), connections: [], weather: WEATHER[biome], ...(HAZARD[biome] && kind !== 'city' ? { hazard: HAZARD[biome] } : {}), seed: hashStr(id) % 1000000, _parents: parents, _g: [gx, gy] }));
 const byId = Object.fromEntries(maps.map(m => [m.id, m]));
 // edges (symmetric)
 const edges = [];
@@ -92,6 +96,8 @@ for (const m of maps) {
   if (m.kind !== 'dungeon' && m.kind !== 'arena' && m.connections.length) { const c = m.connections[0]; m.waypoint = { x: c.dir === 'e' ? c.x - 2 : c.dir === 'w' ? c.x + 2 : c.x, y: c.dir === 's' ? c.y - 2 : c.dir === 'n' ? c.y + 2 : c.y }; }
   else if (m.kind === 'dungeon' && m.connections.length) { const c = m.connections[0]; m.waypoint = { x: c.dir === 'e' ? c.x - 2 : c.dir === 'w' ? c.x + 2 : c.x, y: c.dir === 's' ? c.y - 2 : c.dir === 'n' ? c.y + 2 : c.y }; }
 }
+// big fields: the waypoint stands beside the central hub (spawn clearing) so a warp always lands mid-map, never on an edge
+for (const m of maps) if (m.kind === 'field') m.waypoint = { x: (m.w >> 1) + 5, y: (m.h >> 1) + 2 };
 // monsters per map: same biome, level overlap (+/-2), closest-first, >=3 and <=7; ensure every monster used somewhere
 const pool = MONSTERS;
 const center = m => (m.lvl[0] + m.lvl[1]) / 2;
@@ -112,7 +118,7 @@ for (const m of maps) {
   // keep level ranges honest: widen to include assigned monsters
   for (const m of maps) if (m.monsters.length) { const ls = m.monsters.map(id => pool.find(p => p.id === id).lvl); m.lvl = [Math.min(m.lvl[0], ...ls), Math.max(m.lvl[1], ...ls)]; }
 }
-for (const m of maps) { delete m._parents; delete m._g; }
+for (const m of maps) { m.gx = m._g[0]; m.gy = m._g[1]; delete m._parents; delete m._g; } // gx,gy: zone cell on the world grid (drives the world map)
 export const MAPS = maps;
 export const MAP_BY_ID = mkIndex(MAPS);
 export const WORLD_GRAPH = Object.fromEntries(MAPS.map(m => [m.id, m.connections.map(c => c.to)]));

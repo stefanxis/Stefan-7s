@@ -61,6 +61,14 @@ function eightWay(draw, post, anim, f, n, native) {
   return { down, 'down_right': dr, right, 'up_right': ur, up, 'up_left': ur.mirrored(), left: right.mirrored(), 'down_left': dr.mirrored() };
 }
 
+/** Death frames: if any filled pixel touches the cell border (derived diagonals can), shrink the frame about the feet until a 1px margin is clear. */
+function fitCell(B, piv) {
+  const inside = (X) => { for (let y = 0; y < X.h; y++) for (let x = 0; x < X.w; x++) if (X.d[y * X.w + x] && (x < 1 || y < 1 || x >= X.w - 1 || y >= X.h - 1)) return false; return true; };
+  let k = 1, R = B;
+  while (!inside(R) && k > 0.4) { k -= 0.03; R = B.scaled(k, k, piv.x, piv.y); }
+  return R;
+}
+
 function buildSheet(meta, anims, drawFrame, post, native) {
   const rows = meta.dirs.length * anims.length;
   const canvas = mkCanvas(meta.cols * meta.fw, rows * meta.fh);
@@ -73,6 +81,7 @@ function buildSheet(meta, anims, drawFrame, post, native) {
       meta.dirs.forEach((dir, di) => {
         let B = set ? set[dir] : drawFrame(dir, a.name, f, a.frames);
         if (!set && post) B = post(B);
+        if (a.name === 'death' && multi) B = fitCell(B, meta.pivot);
         B.toCtx(ctx, f * meta.fw, (di * anims.length + ai) * meta.fh);
         bufs.push(B);
       });

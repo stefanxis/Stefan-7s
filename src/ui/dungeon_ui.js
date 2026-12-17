@@ -39,7 +39,7 @@ export function installDungeonUI(ui) {
       const best = (f.dgBest || {})[def.id + ':' + sel.mode + ':' + sel.diff]; if (best) body.append(h('p', { class: 'dim', text: `${T('entry.best')}: ${fmt(best)}` })); const eb = (f.endlessBest || {})[def.id]; if (eb) body.append(h('p', { class: 'dim', text: `${T('entry.endlessBest')}: ${eb}` }));
       for (const w of v.warnings) body.append(h('p', { style: { color: '#ff9a4a' }, text: T(w.startsWith('under') ? 'entry.warnUnder' : 'entry.warnNoPotion') }));
       ui.c2?.entryGraph?.(body, def);
-      body.append(h('div', { class: 'ds-row', style: { position: 'sticky', bottom: '0', background: '#1a1220', padding: '6px 0' } }, h('button', { class: 'ds-btn big', id: 'dg-enter', disabled: !v.ok, text: T('entry.enter'), onclick: () => { ui.close('dungeonEntry'); g.enterDungeon(def.id, { mode: sel.mode, diff: sel.diff, mods: sel.mods.filter(m => !forced.includes(m) && !seas.includes(m)) }); } }), h('button', { class: 'ds-btn', text: T('entry.cancel'), onclick: () => ui.close('dungeonEntry') })));
+      body.append(h('div', { class: 'ds-row', style: { position: 'sticky', bottom: '0', background: '#191919', padding: '6px 0' } }, h('button', { class: 'ds-btn big', id: 'dg-enter', disabled: !v.ok, text: T('entry.enter'), onclick: () => { ui.close('dungeonEntry'); g.enterDungeon(def.id, { mode: sel.mode, diff: sel.diff, mods: sel.mods.filter(m => !forced.includes(m) && !seas.includes(m)) }); } }), h('button', { class: 'ds-btn', text: T('entry.cancel'), onclick: () => ui.close('dungeonEntry') })));
     }; render(); return render; } });
 
   // ---------------- results ----------------

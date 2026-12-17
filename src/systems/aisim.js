@@ -12,6 +12,7 @@ import { clamp } from './data.js';
 import { Ledger, Market } from './economy.js';
 import { addExp as _unused } from './stats.js';
 import { expToLevel, LEVEL_CAP } from './stats.js';
+import { pickFarmMap, levelGap, townPlan, killExp, HUNT_STEPS, TOWN_STEPS, FIELD_SPREAD } from './botlogic.js';
 
 export const STEP = 60;           // game seconds per sim step
 export const FAR_EVERY = 5;       // far adventurers act every N steps
@@ -83,9 +84,9 @@ export class WorldSim {
     const a = { id: 'a' + id, name: r.pick(FIRST) + ' ' + r.pick(LAST), cls, lvl: L, exp: 0, gold: r.int(20, 200), power: L * 10, job: r.pick(JOBS),
       pers: { bravery: +r.range(0.1, 1).toFixed(2), greed: +r.range(0.1, 1).toFixed(2), social: +r.range(0.1, 1).toFixed(2), curiosity: +r.range(0.1, 1).toFixed(2), prudence: +r.range(0.1, 1).toFixed(2) },
       goal: null, map: 'town', party: null, guild: null, mem: [], rep: 0, friends: [], rivals: [], inv: {}, alive: true, restUntil: 0, retired: false, legendary: false, bossKills: 0, age: 0 };
-    a.goal = this._newGoal(a, r); a.map = this._bestMapFor(a, r); return a;
+    a.goal = this._newGoal(a, r); a.map = this._bestMapFor(a, r); a.kills = 0; if (r.chance(0.2)) a.map = 'town'; this._initPhase(a, r); return a;
   }
-  _bestMapFor(a, r) { const ok = this.maps.filter(m => m.kind !== 'city' && a.lvl >= m.lvl[0] - 3 && a.lvl <= m.lvl[1] + 5); return ok.length ? r.pick(ok).id : 'town'; }
+  _bestMapFor(a, r) { const occ = {}; for (const o of this.adventurers) if (o !== a && !o.retired && o.phase === 'hunt') occ[o.map] = (occ[o.map] || 0) + 1; const m = pickFarmMap(this.maps, a.lvl, r, FIELD_SPREAD, occ); return m ? m.id : 'town'; }
   _newGoal(a, r) {
     const types = a.job === 'merchant' ? ['trade', 'earn'] : a.job === 'bossHunter' ? ['boss', 'level'] : a.job === 'explorer' ? ['explore', 'level'] : ['level', 'earn', 'gear'];
     const type = r.pick(types);
@@ -133,12 +134,17 @@ export class WorldSim {
   }
   _act(a, r, scale, detail) {
     a.age += STEP * scale;
+    if (!a.phase) this._initPhase(a, r);
+    if (a.phase === 'town') { if (this.time >= a.phaseUntil && a.restUntil <= this.time) this._leaveTown(a, r); return; }
     if (a.restUntil > this.time) return;
     const m = this.maps.find(x => x.id === a.map) || this.maps[0];
     const g = a.goal || (a.goal = this._newGoal(a, r));
-    // travel if map unsuitable
-    if (m.kind === 'city' || a.lvl > m.lvl[1] + 8 || a.lvl < m.lvl[0] - 6) { a.map = this._bestMapFor(a, r); this._mem(a, 0, 'travel:' + a.map); if (m.kind === 'city') { /* shopping in town */ } return; }
-    if (a.job === 'explorer' && r.chance(0.1 * a.pers.curiosity) && m.connections.length) { const to = r.pick(m.connections); const tm = this.maps.find(x => x.id === to); if (tm && a.lvl >= tm.lvl[0] - 5 && tm.kind !== 'city') { a.map = to; g.type === 'explore' && g.progress++; this._mem(a, 0, 'explored:' + to); return; } }
+    // a real player goes home to sell / repair / shop after a while, and moves on when the map no longer fits the level
+    if (m.kind === 'city') { this._leaveTown(a, r); return; }
+    if (this.time >= a.phaseUntil) { this._enterTown(a, r, false); return; }
+    if (levelGap(m, a.lvl) > FIELD_SPREAD + 2) { a.map = this._bestMapFor(a, r); this._mem(a, 0, 'travel:' + a.map); return; }
+    if (a.vis) return; // on screen: the game plays the fights and credits kills through creditKill()
+    if (a.job === 'explorer' && r.chance(0.1 * a.pers.curiosity) && m.connections.length) { const to = r.pick(m.connections); const tm = this.maps.find(x => x.id === to); if (tm && levelGap(tm, a.lvl) <= FIELD_SPREAD + 1 && tm.kind !== 'city' && tm.kind !== 'arena' && tm.kind !== 'secret') { a.map = to; g.type === 'explore' && g.progress++; this._mem(a, 0, 'explored:' + to); return; } }
     // boss hunt
     if (m.boss && (a.job === 'bossHunter' || g.type === 'boss') && a.lvl >= m.lvl[0] + (m.lvl[1] - m.lvl[0]) * 0.5 && (this.bossCooldown[m.id] || 0) <= this.time) {
       const partyPow = this._partyPower(a); const bossPow = m.lvl[1] * 14 * this._fx(m.id, 'boss', 1);
@@ -151,9 +157,49 @@ export class WorldSim {
     const risk = clamp(0.02 * (this._fx(m.id, 'risk', 1)) * (1.3 - a.pers.prudence) * (m.lvl[0] > a.lvl ? 1.5 : 1), 0, 0.5);
     this._fight(a, r, scale, false, !r.chance(risk), m);
   }
+  // ---- real-player cycle: hunt in a map that fits the level, go home to sell / repair / shop, repeat ----
+  _initPhase(a, r) {
+    // random offset inside the phase so the population starts in equilibrium (not everybody changing at the same moment)
+    if (a.map === 'town') { a.phase = 'town'; a.phaseUntil = this.time + r.int(2, TOWN_STEPS[1]) * STEP; a.plan = townPlan(a, r, { time: this.time }); }
+    else { a.phase = 'hunt'; a.phaseUntil = this.time + r.int(2, HUNT_STEPS[1]) * STEP; a.plan = []; }
+  }
+  /** back to town: sells the bag, buys potions, repairs (gold sinks), then lingers while its plan is played out */
+  _enterTown(a, r, died) {
+    a.phase = 'town'; a.map = 'town'; a.plan = townPlan(a, r, { time: this.time, died });
+    const stay = r.int(...TOWN_STEPS) * STEP; a.phaseUntil = Math.max(this.time + stay, died ? a.restUntil + STEP : 0);
+    this._mem(a, 0, died ? 'respawn:town' : 'visit:town');
+    if (died) return; // gear was not used up: the death penalty already happened
+    const items = Object.entries(a.inv || {}); let gain = 0; for (const [id, q] of items) { const px = (this.market.base && this.market.base[id]) || 20; gain += Math.round(px * 0.6 * q); }
+    if (gain > 0) { const got = this.ledger.mint(gain, 'sell-loot'); a.gold += got; a.inv = {}; }
+    if (a.plan.includes('buy')) { const c = Math.min(a.gold, Math.round(10 + a.lvl * 1.5)); a.gold -= c; this.ledger.sink(c, 'potions'); }
+    if (a.plan.includes('repair')) { const c = Math.min(a.gold, Math.round(5 + a.lvl * 2)); a.gold -= c; this.ledger.sink(c, 'repair'); }
+  }
+  _leaveTown(a, r) {
+    a.map = this._bestMapFor(a, r); if (a.map === 'town') { a.phaseUntil = this.time + STEP * 3; return; }
+    a.phase = 'hunt'; a.plan = []; a.phaseUntil = this.time + r.int(...HUNT_STEPS) * STEP; this._mem(a, 0, 'travel:' + a.map);
+  }
+  _syncParty(a, b) { const lead = a.id < b.id ? a : b, o = lead === a ? b : a; if (lead.phase !== o.phase) return; o.map = lead.map; o.phaseUntil = lead.phaseUntil; }
+  /** the game reports a kill made on screen by bot `id` (same exp pace as an off-screen hunt step; capped per step) */
+  creditKill(id, o = {}) {
+    const a = this.adventurers.find(x => x.id === id); if (!a || a.retired || a.phase !== 'hunt') return 0;
+    const m = this.maps.find(x => x.id === a.map), mlvl = o.lvl || (m ? (m.lvl[0] + m.lvl[1]) / 2 : a.lvl);
+    if (a.kxStep !== this.step) { a.kxStep = this.step; a.kx = 0; }
+    const cap = Math.max(1, mlvl) * 3 * 2.5; if (a.kx >= cap) { a.kills = (a.kills || 0) + 1; return 0; }
+    const exp = killExp(mlvl, a.lvl, o.rank); a.kx += exp; a.kills = (a.kills || 0) + 1; this.stats.kills++;
+    this._gainExp(a, exp, 1); const got = this.ledger.mint(Math.round(mlvl * 1.2 * a.pers.greed / 6 * (o.rank && o.rank !== 'normal' ? 3 : 1)), 'hunt'); a.gold += got;
+    return exp;
+  }
+  /** the game reports that bot `id` died on screen: same consequences as an off-screen defeat */
+  creditDeath(id) {
+    const a = this.adventurers.find(x => x.id === id); if (!a || a.retired || a.phase !== 'hunt') return false; const r = this._hashRng();
+    this.stats.deaths++; const lost = Math.floor(a.gold * 0.03); a.gold -= lost; this.ledger.sink(lost, 'death'); a.restUntil = this.time + 120; a.vis = false; this._mem(a, 0, 'died@' + a.map); if (a.rep > -50) a.rep -= 1;
+    this._enterTown(a, r, true); return true;
+  }
+  /** the game reports the bot fled (boss / too strong): it walks home and shops */
+  creditRetreat(id) { const a = this.adventurers.find(x => x.id === id); if (!a || a.retired || a.phase !== 'hunt') return false; a.vis = false; this._mem(a, 0, 'fled@' + a.map); this._enterTown(a, this._hashRng(), false); return true; }
   _partyPower(a) { let p = a.power; if (a.party) for (const o of this.adventurers) if (o !== a && o.party === a.party && !o.retired) p += o.power; return p; }
   _fight(a, r, scale, boss, win, m) {
-    if (!win) { a.alive = true; this.stats.deaths++; const lost = Math.floor(a.gold * 0.03); a.gold -= lost; this.ledger.sink(lost, 'death'); a.restUntil = this.time + 120 * scale; this._mem(a, 0, 'died@' + m.id); if (a.rep > -50) a.rep -= 1; if (boss) this.bossCooldown[m.id] = this.time + 600; return; }
+    if (!win) { a.alive = true; this.stats.deaths++; const lost = Math.floor(a.gold * 0.03); a.gold -= lost; this.ledger.sink(lost, 'death'); a.restUntil = this.time + 120 * scale; this._mem(a, 0, 'died@' + m.id); this._enterTown(a, r, true); if (a.rep > -50) a.rep -= 1; if (boss) this.bossCooldown[m.id] = this.time + 600; return; }
     const lvlF = Math.max(1, (m.lvl[0] + m.lvl[1]) / 2);
     const expGain = Math.round(lvlF * (boss ? 40 : 3) * scale * this._fx(m.id, 'exp', 1) * (a.lvl > lvlF + 10 ? 0.2 : 1));
     this._gainExp(a, expGain, scale);
@@ -177,9 +223,9 @@ export class WorldSim {
     for (const mid in byMap) { const list = byMap[mid]; if (list.length < 2) continue;
       for (let k = 0; k < Math.min(3, list.length); k++) {
         const a = r.pick(list), b = r.pick(list); if (a === b) continue;
-        const sim = 1 - Math.abs(a.lvl - b.lvl) / 40;
-        if (!a.party && !b.party && a.pers.social + b.pers.social > 1.0 && sim > 0.7 && r.chance(0.4)) { const pid = 'p' + this.stats.partiesFormed++; a.party = pid; b.party = pid; this._log('party-formed', { p: pid, a: a.id, b: b.id }); }
-        else if (a.party && !b.party && a.party && this._partySize(a.party) < 4 && b.pers.social > 0.4 && r.chance(0.3)) b.party = a.party;
+        const sim = 1 - Math.abs(a.lvl - b.lvl) / 40; const close = Math.abs(a.lvl - b.lvl) <= 6 && a.phase === b.phase;
+        if (!a.party && !b.party && a.pers.social + b.pers.social > 1.0 && sim > 0.7 && close && r.chance(0.4)) { const pid = 'p' + this.stats.partiesFormed++; a.party = pid; b.party = pid; this._syncParty(a, b); this._log('party-formed', { p: pid, a: a.id, b: b.id }); }
+        else if (a.party && !b.party && a.party && this._partySize(a.party) < 4 && b.pers.social > 0.4 && close && r.chance(0.3)) { b.party = a.party; this._syncParty(a, b); }
         if (a.party && a.party === b.party) { if (!a.friends.includes(b.id) && a.friends.length < 8) a.friends.push(b.id); }
         else if (Math.abs(a.rep - b.rep) > 8 && r.chance(0.05) && a.rivals.length < 5 && !a.rivals.includes(b.id)) { a.rivals.push(b.id); this._mem(a, 0, 'rival:' + b.id); }
       }
@@ -209,7 +255,7 @@ export class WorldSim {
         if (!a.legendary || old) { // legend stays until old
           this.ledger.sink(a.gold, 'retire-estate'); this.stats.retired++; this._log('retired', { a: a.id, lvl: a.lvl }); this._chron('retired', { a: a.id, name: a.name, lvl: a.lvl });
           for (const o of this.adventurers) { o.friends = o.friends.filter(x => x !== a.id); o.rivals = o.rivals.filter(x => x !== a.id); }
-          const n = this._spawn(r, 1); n.map = 'town'; this.adventurers[i] = n; // replacement keeps N bounded; new IDs
+          const n = this._spawn(r, 1); n.map = 'town'; n.phase = 'town'; n.phaseUntil = this.time + r.int(...TOWN_STEPS) * STEP; n.plan = townPlan(n, r, { time: this.time }); this.adventurers[i] = n; // replacement keeps N bounded; new IDs
         }
       }
     }
@@ -253,10 +299,10 @@ export class WorldSim {
   history(n = 40, kind) { const out = []; for (let i = this.chronicle.length - 1; i >= 0 && out.length < n; i--) { const c = this.chronicle[i]; if (kind && c.kind !== kind && !c.kind.startsWith(kind)) continue; out.push(c); } return out; }
   /** lightweight view of adventurers present on a map (for ambient NPCs). Town shows resting and shopping adventurers. */
   ambient(mapId, n = 6) {
-    const here = this.adventurers.filter(a => !a.retired && (mapId === 'town' ? (a.map === 'town' || a.restUntil > this.time || a.job === 'merchant') : a.map === mapId));
-    here.sort((x, y) => (y.legendary - x.legendary) || (y.lvl - x.lvl) || (x.id < y.id ? -1 : 1));
+    const here = this.adventurers.filter(a => !a.retired && a.map === mapId && (mapId === 'town' ? a.phase !== 'hunt' : a.phase !== 'town'));
+    here.sort((x, y) => (x.id < y.id ? -1 : 1)); // stable order: the same bots stay on screen while others come and go
     const keep = []; const mer = here.filter(a => a.job === 'merchant'); const rest = here.filter(a => a.job !== 'merchant');
-    const take = (mapId === 'town' ? mer.slice(0, 2) : []).concat(rest); for (const a of take) { if (keep.length >= n) break; keep.push({ id: a.id, name: a.name, cls: a.cls, lvl: a.lvl, job: a.job, party: a.party, legendary: a.legendary, rep: a.rep, mood: a.restUntil > this.time ? 'resting' : 'active' }); }
+    const take = (mapId === 'town' ? mer.slice(0, 2) : []).concat(rest); for (const a of take) { if (keep.length >= n) break; keep.push({ id: a.id, name: a.name, cls: a.cls, lvl: a.lvl, job: a.job, party: a.party, legendary: a.legendary, rep: a.rep, mood: a.restUntil > this.time ? 'resting' : 'active', plan: a.plan || [], pers: a.pers, gold: a.gold, power: a.power, phase: a.phase, goal: a.goal, kills: a.kills || 0, restUntil: a.restUntil, restFor: Math.max(0, a.restUntil - this.time) }); }
     return keep;
   }
   profile(id) {
@@ -283,6 +329,6 @@ export class WorldSim {
   static deserialize(o) {
     const ledger = Ledger.fromJSON(o.ledger); const market = Market.fromJSON(o.market, ledger);
     const s = new WorldSim({ seed: o.seed, empty: true, ledger, market, materials: o.materials });
-    s.maps = o.maps; Object.assign(s, { step: o.step, time: o.time, acc: o.acc, adventurers: o.adventurers, events: o.events, log: o.log, nextId: o.nextId, stats: o.stats, bossCooldown: o.bossCooldown || {}, legends: o.legends || [], chronicle: o.chronicle || [], raid: o.raid || null, raidHistory: o.raidHistory || [], raidCount: o.raidCount || 0, notices: [] }); return s;
+    s.maps = o.maps; for (const a of o.adventurers || []) delete a.vis; Object.assign(s, { step: o.step, time: o.time, acc: o.acc, adventurers: o.adventurers, events: o.events, log: o.log, nextId: o.nextId, stats: o.stats, bossCooldown: o.bossCooldown || {}, legends: o.legends || [], chronicle: o.chronicle || [], raid: o.raid || null, raidHistory: o.raidHistory || [], raidCount: o.raidCount || 0, notices: [] }); return s;
   }
 }

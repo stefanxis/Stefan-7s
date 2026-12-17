@@ -54,20 +54,22 @@ export function buildMap(def, opts = {}) {
   if (def.kind === 'city') {
     // walled plaza town with cobbled paths, buildings, fountain, NPC spots
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) set(x, y, C.FLOOR, false);
-    const cx = (w / 2) | 0, cy = (h / 2) | 0;
+    const cx = (w / 2) | 0, cy = (h / 2) | 0, F = Math.max(1, w / 64), S = v => Math.round(v * F); // F: town scale vs the original 64-wide layout
     for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2) set(x, y, C.WALL, true);
     for (let x = 2; x < w - 2; x++) { for (let k = -1; k <= 1; k++) set(x, cy + k, C.PATH, false); }
     for (let y = 2; y < h - 2; y++) { for (let k = -1; k <= 1; k++) set(cx + k, y, C.PATH, false); }
-    for (let y = cy - 5; y <= cy + 5; y++) for (let x = cx - 6; x <= cx + 6; x++) if (Math.hypot((x - cx) / 6, (y - cy) / 5) < 1) set(x, y, C.PATH, false);
+    for (let y = cy - S(5); y <= cy + S(5); y++) for (let x = cx - S(6); x <= cx + S(6); x++) if (Math.hypot((x - cx) / S(6), (y - cy) / S(5)) < 1) set(x, y, C.PATH, false);
     addProp('fountain', cx, cy + 1, { solid: { w: 24, h: 12 } });
-    const houses = [[-14, -8, 'house-1'], [-6, -9, 'house-2'], [6, -9, 'house-3'], [14, -8, 'house-1'], [-14, 8, 'house-2'], [-6, 9, 'house-3'], [6, 9, 'house-1'], [14, 8, 'house-2']];
+    // outer districts: a ring of extra houses and market stalls on the avenues (only when the town is bigger than the original)
+    const extraHouses = F > 1.2 ? [[-28, -16], [-20, -17], [20, -17], [28, -16], [-28, 16], [-20, 17], [20, 17], [28, 16], [-36, -8], [36, -8], [-36, 8], [36, 8], [-14, -20], [14, -20], [-14, 20], [14, 20]].map(([dx, dy], i) => [Math.round(dx * F / 1.75), Math.round(dy * F / 1.75), 'house-' + (1 + i % 3)]) : [];
+    const houses = [[-14, -8, 'house-1'], [-6, -9, 'house-2'], [6, -9, 'house-3'], [14, -8, 'house-1'], [-14, 8, 'house-2'], [-6, 9, 'house-3'], [6, 9, 'house-1'], [14, 8, 'house-2']].map(([dx, dy, k]) => [S(dx), S(dy), k]).concat(extraHouses);
     houses.forEach(([dx, dy, k]) => addProp(k, cx + dx, cy + dy, { solid: { w: 48, h: 28 } }));
-    [['anvil', -10, -3], ['stall', 10, -3], ['stall', -10, 3], ['stall', 10, 3], ['altar', 0, -11], ['well', 0, 12]].forEach(([k, dx, dy]) => addProp(k, cx + dx, cy + dy, { solid: { w: 14, h: 8 } }));
-    for (let i = 0; i < 14; i++) { const x = R.int(4, w - 5), y = R.int(4, h - 5); if (cls[x + y * w] === C.FLOOR && !solid[x + y * w]) addProp(R.pick(['lamp', 'barrel', 'crate', 'banner']), x, y, { solid: { w: 8, h: 6 } }); }
+    [['anvil', -10, -3], ['stall', 10, -3], ['stall', -10, 3], ['stall', 10, 3], ['altar', 0, -11], ['well', 0, 12]].forEach(([k, dx, dy]) => addProp(k, cx + S(dx), cy + S(dy), { solid: { w: 14, h: 8 } }));
+    for (let i = 0, nl = Math.round(14 * F * F); i < nl; i++) { const x = R.int(4, w - 5), y = R.int(4, h - 5); if (cls[x + y * w] === C.FLOOR && !solid[x + y * w]) addProp(R.pick(['lamp', 'barrel', 'crate', 'banner']), x, y, { solid: { w: 8, h: 6 } }); }
     start = { x: cx, y: cy - 3 };
     // NPC slots: around the plaza; engine assigns by NPCS order
-    const slots = [[-9, -5], [9, -5], [-9, 5], [9, 5], [-4, -7], [4, -7], [-4, 7], [4, 7], [-13, 0], [13, 0], [0, -6], [0, 6], [-7, 0], [7, 0]];
-    slots.forEach(([dx, dy]) => npcs.push({ x: cx + dx, y: cy + dy }));
+    const slots = [[-9, -5], [9, -5], [-9, 5], [9, 5], [-4, -7], [4, -7], [-4, 7], [4, 7], [-13, 0], [13, 0], [0, -6], [0, 6], [-7, 0], [7, 0], [0, 9]];
+    slots.forEach(([dx, dy]) => npcs.push({ x: cx + S(dx), y: cy + S(dy) }));
     def._cityCenter = { x: cx, y: cy };
   } else if (opts.dungeon) {
     // rasterize dungeon rooms/edges into a grid
@@ -87,10 +89,10 @@ export function buildMap(def, opts = {}) {
   } else {
     const wally = WALLY.has(def.biome), sc = 0.11, sc2 = 0.2;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const n = noise(x * sc, y * sc), n2 = noise(x * sc2 + 99, y * sc2 + 99);
+      const n = noise(x * sc, y * sc), n2 = noise(x * sc2 + 99, y * sc2 + 99), nl = noise(x * 0.03 + 500, y * 0.03 + 500); // nl: macro regions so a big map has massifs / lakes / open plains, not one repeated texture
       let c = C.FLOOR, s = false;
-      if (n > 0.69 && (wally || def.biome === 'mountain')) { c = C.WALL; s = true; }
-      else if (n < 0.2 && n2 > 0.38 && (def.biome === 'swamp' || def.biome === 'coast' || def.biome === 'forest')) { c = C.WATER; s = true; }
+      if ((n > 0.69 || (nl > 0.7 && n > 0.5)) && (wally || def.biome === 'mountain')) { c = C.WALL; s = true; }
+      else if ((n < 0.2 && n2 > 0.38 || nl < 0.24 && n < 0.45 && n2 > 0.3) && (def.biome === 'swamp' || def.biome === 'coast' || def.biome === 'forest')) { c = C.WATER; s = true; }
       else if (n < 0.22 && n2 > 0.42 && (def.biome === 'volcano' || def.biome === 'hell')) { c = C.LAVA; s = true; }
       else if (n2 > 0.74 && !wally) c = C.ACCENT;
       set(x, y, c, s);
@@ -127,9 +129,9 @@ export function buildMap(def, opts = {}) {
   const near = (x, y, r) => { for (const p of portals) if (Math.hypot(p.x - x, p.y - y) < r) return true; return Math.hypot(start.x - x, start.y - y) < r; };
   if (def.kind !== 'city') {
     const solidKinds = bp.solid.filter(has), decoKinds = bp.deco.filter(has);
-    const nProps = Math.floor(floors.length * bp.dens);
-    for (let i = 0; i < nProps && floors.length; i++) {
-      const [x, y] = R.pick(floors); if (occupied[x + y * w] || near(x, y, 4) || cls[x + y * w] === C.PATH || cls[x + y * w] === C.DOOR) continue;
+    const nProps = Math.floor(floors.length * bp.dens), clump = noise2(R.int(1, 1e9)), big = w * h > 12000; // big maps: props gather in groves / boulder fields with open plains between
+    for (let i = 0; i < nProps * (big ? 1.7 : 1) && floors.length; i++) {
+      const [x, y] = R.pick(floors); if (big) { const q = clump(x * 0.045, y * 0.045); if (R() > Math.max(0.08, Math.min(1, (q - 0.3) * 2.6))) continue; } if (occupied[x + y * w] || near(x, y, 4) || cls[x + y * w] === C.PATH || cls[x + y * w] === C.DOOR) continue;
       const solidProp = R.chance(0.6) && solidKinds.length;
       const k = solidProp ? R.pick(solidKinds) : (decoKinds.length ? R.pick(decoKinds) : null); if (!k) continue;
       occupied[x + y * w] = 1;
@@ -141,7 +143,9 @@ export function buildMap(def, opts = {}) {
     for (let i = 0; i < w * h; i++) if (!solid[i] && !seen2[i]) { cls[i] = C.WALL; solid[i] = 1; }
     for (const p of props) if (p.solid && !seen2[p.tx + p.ty * w] && cls[p.tx + p.ty * w] === C.WALL) p.hidden = true;
   }
-  if (def.waypoint && def.kind !== 'city') { const wx = Math.max(3, Math.min(w - 4, def.waypoint.x)), wy = Math.max(3, Math.min(h - 4, def.waypoint.y)); clear(wx, wy, 2); addProp('portal', wx, wy, { interactive: true, solid: { w: 10, h: 6 }, waypoint: true }); }
+  if (def.waypoint && def.kind !== 'city') { let wx = Math.max(3, Math.min(w - 4, def.waypoint.x)), wy = Math.max(3, Math.min(h - 4, def.waypoint.y));
+    if (opts.dungeon) { const en = opts.dungeon.rooms.find(r => r.id === opts.dungeon.entrance); wx = en.x + en.w - 2; wy = en.y + en.h - 2; } // dungeon: waypoint stands in the (safe) entrance room, never in rock
+     if (!opts.dungeon) clear(wx, wy, 2); addProp('portal', wx, wy, { interactive: true, solid: { w: 10, h: 6 }, waypoint: true }); }
   // spawn points: reachable floor away from start/portals
   const spawnPoints = floors.filter(([x, y]) => !solid[x + y * w] && !occupied[x + y * w] && !near(x, y, 9) && cls[x + y * w] !== C.DOOR).map(([x, y]) => ({ x: x * TS + 8, y: y * TS + 8 }));
   return { id: def.id, def, w, h, cls, solid, vr, props: props.filter(p => !p.hidden), portals, npcs, start: { x: start.x * TS + 8, y: start.y * TS + 8 }, spawnPoints, rooms, dungeon: opts.dungeon || null };

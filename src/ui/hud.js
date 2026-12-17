@@ -1,9 +1,10 @@
+import { installPixelText } from '../art/pixfont.js';
 // HUD: bars, 10-slot hotbar, minimap, boss bar, buffs, quest tracker, announcements, console. Updated incrementally.
 import { h, RCOL } from './core.js';
 import { FACTIONS } from '../data/monsters.js';
 import { getGameData } from '../systems/data.js';
 import { C, TS } from '../game/worldgen.js';
-import { hotbarDrop, hotbarClear, hotbarNudge, keyLabel, revealDisc, packBits, unpackBits, lootVerdict } from './prefs.js';
+import { hotbarDrop, hotbarClear, hotbarNudge, keyLabel, revealDisc, packBits, unpackBits, packFog, unpackFog, lootVerdict } from './prefs.js';
 
 export class Hud {
   constructor(ui) {
@@ -17,6 +18,9 @@ export class Hud {
     this.slots = []; const hb = h('div', { class: 'hud-hotbar ds-panel', role: 'toolbar', 'aria-label': 'Hotbar' });
     for (let i = 0; i < 10; i++) { const key = (i + 1) % 10; const ic = h('canvas', { width: 32, height: 32 }), cd = h('div', { class: 'cd' }), cdt = h('span', { class: 'cdt' }), cnt = h('span', { class: 'cnt' }); let kEl; const s = h('button', { class: 'ds-slot hb', draggable: 'true', 'data-i': i, 'aria-label': 'Slot ' + (i + 1), onclick: () => { g.useHotbar(i); }, oncontextmenu: e => { e.preventDefault(); } }, ic, cd, cdt, cnt, (kEl = h('span', { class: 'key', text: String(key) }))); hb.append(s); this.slots.push({ s, ic, cd, cdt, cnt, key: '', kEl }); ui.tipOn(s, () => this.slotTip(i)); this.wireSlot(s, i); }
     this.hotbar = hb;
+    // drags that start in a window (skills, inventory, preset editor) must be able to reach the hotbar even when the window covers it
+    addEventListener('dragstart', e => { const t = e.target; if (t?.closest && t.closest('[data-drag-src],.pe-list,.pe-hb')) hb.classList.add('drag-on'); }, true);
+    addEventListener('dragend', () => hb.classList.remove('drag-on'), true); addEventListener('drop', () => hb.classList.remove('drag-on'), true);
     // top right
     this.mini = h('canvas', { width: 140, height: 105, class: 'hud-mini', tabindex: 0, role: 'button', 'aria-label': ui.t('p6.miniToggle'), title: ui.t('p6.miniTip'), onclick: () => this.cycleMini(), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.cycleMini(); } } }); this.mapName = h('div', { class: 'hud-map' }); this.gold = h('div', { class: 'hud-gold' }); this.fps = h('div', { class: 'hud-fps' });
     this.farm = h('div', { class: 'hud-farm', id: 'hud-farm' }); this.kh = [];
@@ -32,7 +36,7 @@ export class Hud {
     this.menu = h('div', { class: 'hud-menu' }, mk('inventory', '🎒', 'inventory', ui.t('win.inventory')), mk('character', '⚔', 'character', ui.t('win.character')), mk('skills', '✦', 'skills', ui.t('win.skills')), mk('sin', '☠', 'sin', ui.t('win.sin')), mk('map', '🗺', 'map', ui.t('win.map')), mk('quests', '📜', 'quests', ui.t('win.quests')), mk('codex', '📖', 'codex', ui.t('win.codex')), mk('crafting', '⚒', 'crafting', ui.t('win.crafting')), mk('mercenary', '🛡', 'mercenary', ui.t('win.mercenary')), mk('guild', '⚑', 'guild', ui.t('win.guild')), mk('ascension', '✧', 'ascension', ui.t('win.ascension')), mk('presets', '☷', null, ui.t('win.presets')), mk('combatlog', '✎', 'combatlog', ui.t('win.combatlog')), mk('menu', '☰', 'menu', ui.t('win.menu')));
     // console
     this.con = h('input', { class: 'ds-input hud-console', placeholder: '/help', maxlength: 80, 'aria-label': 'Command console' }); this.con.style.display = 'none';
-    this.con.addEventListener('keydown', e => { if (e.key === 'Enter') { const v = this.con.value.trim(); this.con.value = ''; this.closeConsole(); if (v) ui.onCommand?.(v); } else if (e.key === 'Escape') { this.closeConsole(); } e.stopPropagation(); });
+    this.con.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const v = this.con.value.trim(); this.con.value = ''; this.closeConsole(); if (v) ui.onCommand?.(v); } else if (e.key === 'Escape') { this.closeConsole(); } e.stopPropagation(); });
     this.root = h('div', { id: 'hud' }, this.left, this.hotbar, this.right, this.boss, this.ann, this.menu, this.log, this.con); ui.layer.append(this.root);
     this.potions = h('div', { class: 'hud-potions' }); this.hotbar.after(this.potions);
     this.pq = [0, 1].map(i => { const ic = h('canvas', { width: 32, height: 32 }), cnt = h('span', { class: 'cnt' }); const b = h('button', { class: 'ds-slot hb pot', onclick: () => g.quickPotion(i ? 'mana' : 'heal'), 'aria-label': i ? 'Mana potion' : 'Health potion' }, ic, cnt, h('span', { class: 'key', text: i ? 'E' : 'Q' })); this.potions.append(b); return { b, ic, cnt, kEl: b.querySelector('.key') }; });
@@ -124,21 +128,21 @@ export class Hud {
     const col = (c, sol) => c === C.WALL ? [42, 34, 54] : c === C.WATER ? [29, 74, 120] : c === C.LAVA ? [160, 58, 20] : c === C.PATH || c === C.DOOR ? [106, 90, 58] : sol ? [42, 58, 42] : [61, 74, 52];
     for (let i = 0; i < n; i++) { const k = col(m.cls[i], m.solid[i] && m.cls[i] !== C.WALL); px[i * 4] = k[0]; px[i * 4 + 1] = k[1]; px[i * 4 + 2] = k[2]; px[i * 4 + 3] = 255; } x.putImageData(img, 0, 0);
     this.fogOn = this.g.settings.minimapFog !== false && this.g.mapDef?.kind !== 'city'; const persist = this.g.mapDef?.kind === 'field';
-    const saved = persist ? this.g.char.flags?.fog?.[m.id] : null; this.fogBits = unpackBits(saved, n); this.fogDirty = false; this.fogTile = -1;
+    const saved = persist ? this.g.char.flags?.fog?.[m.id] : null; this.fogBits = unpackFog(saved, m.w, m.h); this.fogDirty = false; this.fogTile = -1;
     const fc = this.fogCv = document.createElement('canvas'); fc.width = m.w; fc.height = m.h; const fx = fc.getContext('2d'); const fi = fx.createImageData(m.w, m.h); for (let i = 0; i < n; i++) { fi.data[i * 4 + 3] = this.fogBits[i] ? 0 : 255; fi.data[i * 4] = 8; fi.data[i * 4 + 1] = 5; fi.data[i * 4 + 2] = 14; } fx.putImageData(fi, 0, 0); this.fogImg = fi;
   }
-  saveFog(force) { const g = this.g, m = g.map; if (!m || !this.fogDirty || g.mapDef?.kind !== 'field') return; if (!force && g.time - (this.fogSaveT || 0) < 4) return; this.fogSaveT = g.time; this.fogDirty = false; const f = g.char.flags || (g.char.flags = {}); (f.fog || (f.fog = {}))[m.id] = packBits(this.fogBits); }
+  saveFog(force) { const g = this.g, m = g.map; if (!m || !this.fogDirty || g.mapDef?.kind !== 'field') return; if (!force && g.time - (this.fogSaveT || 0) < 4) return; this.fogSaveT = g.time; this.fogDirty = false; const f = g.char.flags || (g.char.flags = {}); (f.fog || (f.fog = {}))[m.id] = packFog(this.fogBits, m.w, m.h); }
   isExplored(tx, ty) { const m = this.g.map; if (!this.fogOn) return true; if (tx < 0 || ty < 0 || tx >= m.w || ty >= m.h) return false; return !!this.fogBits[(tx | 0) + (ty | 0) * m.w]; }
   drawMini(force) {
-    const g = this.g, m = g.map; if (!m || !g.player) return; const cv = this.mini, x = cv.getContext('2d'); const CW = cv.width, CH = cv.height;
+    const g = this.g, m = g.map; if (!m || !g.player) return; const cv = this.mini, x = installPixelText(cv.getContext('2d')); const CW = cv.width, CH = cv.height;
     if (this.miniKey !== m.id || this.miniFog !== (g.settings.minimapFog !== false)) { if (this.miniKey && this.miniKey !== m.id) this.saveFog(true); this.miniFog = g.settings.minimapFog !== false; this.miniSetup(m); }
     const ptx = g.player.x / TS, pty = g.player.y / TS;
     if (this.fogOn) { const ti = Math.floor(ptx) + Math.floor(pty) * m.w; if (ti !== this.fogTile) { this.fogTile = ti; const R = 9; const b = this.fogBits, w = m.w; const x0 = Math.max(0, Math.floor(ptx - R)), x1 = Math.min(m.w - 1, Math.ceil(ptx + R)), y0 = Math.max(0, Math.floor(pty - R)), y1 = Math.min(m.h - 1, Math.ceil(pty + R)); const fx = this.fogCv.getContext('2d'); let ch = 0; for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) { const dx = tx + 0.5 - ptx, dy = ty + 0.5 - pty; if (dx * dx + dy * dy <= R * R && !b[tx + ty * w]) { b[tx + ty * w] = 1; fx.clearRect(tx, ty, 1, 1); ch++; } } if (ch) this.fogDirty = true; } this.saveFog(false); }
     const local = g.settings.minimapMode === 'local' && Math.max(m.w, m.h) > 40;
     let vx = 0, vy = 0, vw = m.w, vh = m.h, dx0 = 0, dy0 = 0, sc;
-    if (local) { vw = Math.min(m.w, 36); vh = Math.min(m.h, Math.round(vw * CH / CW)); vx = Math.max(0, Math.min(m.w - vw, Math.round(ptx - vw / 2))); vy = Math.max(0, Math.min(m.h - vh, Math.round(pty - vh / 2))); sc = Math.min(CW / vw, CH / vh); }
+    if (local) { vw = Math.min(m.w, m.w > 120 ? 56 : 36); vh = Math.min(m.h, Math.round(vw * CH / CW)); vx = Math.max(0, Math.min(m.w - vw, Math.round(ptx - vw / 2))); vy = Math.max(0, Math.min(m.h - vh, Math.round(pty - vh / 2))); sc = Math.min(CW / vw, CH / vh); }
     else sc = Math.min(CW / m.w, CH / m.h); const dw = vw * sc, dh = vh * sc; dx0 = (CW - dw) / 2; dy0 = (CH - dh) / 2;
-    x.fillStyle = '#0a0710'; x.fillRect(0, 0, CW, CH); x.imageSmoothingEnabled = false; x.drawImage(this.tileCv, vx, vy, vw, vh, dx0, dy0, dw, dh); if (this.fogOn) x.drawImage(this.fogCv, vx, vy, vw, vh, dx0, dy0, dw, dh);
+    x.fillStyle = '#0b0b0b'; x.fillRect(0, 0, CW, CH); x.imageSmoothingEnabled = false; x.drawImage(this.tileCv, vx, vy, vw, vh, dx0, dy0, dw, dh); if (this.fogOn) x.drawImage(this.fogCv, vx, vy, vw, vh, dx0, dy0, dw, dh);
     const P = (wx, wy) => [dx0 + (wx / TS - vx) * sc, dy0 + (wy / TS - vy) * sc]; const inView = (px, py) => px >= dx0 - 2 && px <= dx0 + dw + 2 && py >= dy0 - 2 && py <= dy0 + dh + 2;
     const dot = (wx, wy, col, s, shape) => { const [px, py] = P(wx, wy); if (!inView(px, py)) return; x.fillStyle = col; if (shape === 'dia') { x.beginPath(); x.moveTo(px, py - s); x.lineTo(px + s, py); x.lineTo(px, py + s); x.lineTo(px - s, py); x.closePath(); x.fill(); } else x.fillRect(Math.round(px - s / 2), Math.round(py - s / 2), s, s); };
     const near = (wx, wy, r) => Math.hypot(wx - g.player.x, wy - g.player.y) <= r * TS;

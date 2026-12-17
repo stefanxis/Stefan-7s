@@ -101,6 +101,14 @@ export function rollDrops(monster, ctx, rngFn, pity) {
     if (base.stack > 1 || !isEquipType(base.type)) inst.qty = Math.max(1, qty);
     out.push(inst);
   }
+  // generic crafting materials (ore/leather/cloth/herb tiers) had no drop source above the shop tiers: every kill can yield one matching the monster level
+  if ((monster.drops || []).length || ctx.boss) {
+    const gch = ctx.boss ? 1 : Math.min(0.5, 0.12 * rankMult * (1 + clamp(mf, 0, 3) * 0.25));
+    if (rngFn.chance(gch)) {
+      let pool = matchTag(data, 'material').filter(i => (i.tags.includes('ore') || i.tags.includes('leather') || i.tags.includes('cloth') || i.tags.includes('herb')) && (i.lvl || 1) <= lvl + 4 && (i.lvl || 1) >= lvl - 12);
+      if (pool.length) { const id = rngFn.pick(pool).id, base = itemBase(id, data); const inst = rollItem(id, rngFn, { lvl, data }); inst.qty = ctx.boss ? rngFn.int(2, 4) : rngFn.int(1, 2); if (base) out.push(inst); }
+    }
+  }
   if (ps) {
     for (const it of out) {
       if (!isEquipType((itemBase(it.id, data) || {}).type)) continue;

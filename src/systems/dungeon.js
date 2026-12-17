@@ -8,7 +8,7 @@ import { rng, hashStr } from '../core/rng.js';
 
 export const CELL = 16;
 export const ROOM_TYPES = ['entrance', 'combat', 'hall', 'treasure', 'trap', 'puzzle', 'secret', 'elite', 'event', 'key', 'checkpoint', 'miniboss', 'boss'];
-const SIZES = { small: { len: 5, side: 3, w: 6, h: 6 }, medium: { len: 8, side: 6, w: 9, h: 9 }, large: { len: 12, side: 10, w: 12, h: 12 } };
+const SIZES = { small: { len: 5, side: 3, w: 6, h: 6 }, medium: { len: 8, side: 6, w: 9, h: 9 }, large: { len: 12, side: 10, w: 12, h: 12 }, huge: { len: 17, side: 14, w: 13, h: 13 } };
 const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }; const OPP = { N: 'S', S: 'N', E: 'W', W: 'E' };
 const CRIT_BEATS = ['hall', 'combat', 'trap', 'checkpoint', 'combat', 'elite', 'puzzle', 'combat', 'hall', 'trap', 'combat', 'checkpoint'];
 
@@ -181,7 +181,7 @@ export const DUNGEON_MODES = {
   elite: { id: 'elite', name: T('Elite', 'อีลีท'), desc: T('Elite and champion packs fill every room.', 'มอนสเตอร์อีลีทและแชมเปี้ยนเต็มทุกห้อง'), reward: 1.5, elite: true },
   boss: { id: 'boss', name: T('Boss Rush', 'ล่าบอส'), desc: T('Boss door is open and the halls are empty. Pure boss fight.', 'ประตูบอสเปิด ทางเดินว่าง เน้นสู้บอส'), reward: 0.8, bossOnly: true },
   endless: { id: 'endless', name: T('Endless', 'ไม่รู้จบ'), desc: T('Descend floor after floor. Each floor is harder. Death ends the run.', 'ลงไปเรื่อยๆ ยิ่งลึกยิ่งยาก ตายแล้วจบ'), reward: 1.2, endless: true },
-  challenge: { id: 'challenge', name: T('Challenge', 'ท้าทาย'), desc: T('Timed, no potions, forced modifiers, large rewards.', 'จับเวลา ห้ามยา มีม็อดเดอร์บังคับ รางวัลสูง'), reward: 2, timeLimit: 600, forceMods: ['nopotion', 'brutal'], size: 'large' },
+  challenge: { id: 'challenge', name: T('Challenge', 'ท้าทาย'), desc: T('Timed, no potions, forced modifiers, large rewards.', 'จับเวลา ห้ามยา มีม็อดเดอร์บังคับ รางวัลสูง'), reward: 2, timeLimit: 600, forceMods: ['nopotion', 'brutal'], size: 'huge' },
   seasonal: { id: 'seasonal', name: T('Seasonal', 'ประจำฤดูกาล'), desc: T('This ladder season’s featured modifier set with a bonus.', 'ม็อดเดอร์ประจำฤดูกาลพร้อมโบนัส'), reward: 1.4, seasonal: true },
 };
 export const MODE_IDS = Object.keys(DUNGEON_MODES);
@@ -191,7 +191,7 @@ export function seasonalMods(season) { const a = MODIFIER_IDS.filter(id => id !=
 /** Floor scaling for Endless mode. floor starts at 1. */
 export function endlessFloor(floor) {
   const f = Math.max(1, floor | 0);
-  return { floor: f, hp: 1 + 0.2 * (f - 1), atk: 1 + 0.12 * (f - 1), reward: 1 + 0.15 * (f - 1), size: f <= 2 ? 'small' : f <= 5 ? 'medium' : 'large', depth: f, seedOffset: f * 7919 };
+  return { floor: f, hp: 1 + 0.2 * (f - 1), atk: 1 + 0.12 * (f - 1), reward: 1 + 0.15 * (f - 1), size: f <= 2 ? 'medium' : f <= 5 ? 'large' : 'huge', depth: f, seedOffset: f * 7919 };
 }
 
 /**
@@ -210,7 +210,7 @@ export function buildRun(input, mapDef) {
     if (m.plr) { plrHp *= m.plr.hp || 1; plrAtk *= m.plr.atk || 1; if (m.plr.noPotion) noPotion = true; } }
   if (ef) { hp *= ef.hp; atk *= ef.atk; reward *= ef.reward; }
   const rules = rulesFor(input.mapId); reward *= 1 + rules.length * 0.1;
-  return { mapId: input.mapId, mode: mode.id, diff: diff.id, mods, rules: rules.map(r => r.id), floor, size: ef ? ef.size : mode.size || 'medium', depth: ef ? ef.depth : 1,
+  return { mapId: input.mapId, mode: mode.id, diff: diff.id, mods, rules: rules.map(r => r.id), floor, size: ef ? ef.size : mode.size || 'huge', depth: ef ? ef.depth : 1,
     mul: { hp, atk, spd, reward: Math.round(reward * 100) / 100, exp: Math.round(reward * 100) / 100 }, timeLimit: mode.timeLimit || 0, affixes: AFFIXES_BY_DIFF[diff.id] || [],
     noPotion, extraMonsters: extra, elite: !!mode.elite, bossOnly: !!mode.bossOnly, endless: !!mode.endless, plrHp, plrAtk, seedOffset: ef ? ef.seedOffset : 0 };
 }

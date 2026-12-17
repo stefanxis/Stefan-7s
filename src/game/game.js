@@ -10,6 +10,7 @@ import { makeMonster, makeBoss, updateMonster, makeDoppelganger } from './monste
 import { FxManager } from './fxlib.js';
 import { hitVfx, basicVfx, projectileImpact, projectileTrail } from '../vfx/skillvfx.js';
 import { Input } from './input.js';
+import { DUNGEON_SIZE } from '../data/maps.js';
 import { generateDungeon } from '../systems/dungeon.js';
 import { analogSpeed } from './gamepad.js';
 import { dirFromAngle } from '../art/sprite-dirs.js';
@@ -21,6 +22,7 @@ const WEAPON_RANGE = { bow: 300, crossbow: 260, staff: 190, wand: 150, tome: 170
 export const STEP = 1 / 60;
 const DIRS8 = 8;
 
+export const ACTIVE_R = 760, ACTIVE_R2 = ACTIVE_R * ACTIVE_R;
 export class Game {
   constructor(canvas, opts = {}) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.input = new Input(canvas);
@@ -79,7 +81,7 @@ export class Game {
   loadMap(mapId, from) {
     const D = getGameData(), def = D.MAP_BY_ID[mapId]; if (!def) throw new Error('map ' + mapId);
     this.mapDef = def; let dungeon = null; if (mapId !== 'colosseum_of_sins') this.arena = null;
-    if (def.kind === 'dungeon') { dungeon = generateDungeon(def.seed || hashStr(def.id), { size: 'medium', theme: def.biome, w: def.w, h: def.h }); }
+    if (def.kind === 'dungeon') { dungeon = generateDungeon(def.seed || hashStr(def.id), { size: DUNGEON_SIZE, theme: def.biome, w: def.w, h: def.h }); }
     this.map = buildMap(def, { hasProp: k => this.hasProp?.(k) ?? true, dungeon });
     this.safe = def.kind === 'city'; this.monsters = []; this.projectiles = []; this.zones = []; this.drops = []; this.minions = []; this.floats = []; this.timers = []; this.respawnQ = []; this.npcs = [];
     this.fxm.list.length = 0;
@@ -100,7 +102,7 @@ export class Game {
     if (def.kind === 'city') { this.spawnNpcs(); return; }
     const pts = m.spawnPoints;
     const pool = (def.monsters || []).map(id => D.MONSTER_BY_ID[id]).filter(Boolean);
-    let count = Math.max(10, Math.min(46, Math.round(pts.length * (def.density ?? 0.012)) + 6)); if (def.kind === 'dungeon') count = Math.min(40, 8 + (m.rooms.length * 2));
+    const sK = def.sizeK || 1; let count = Math.max(10, Math.min(Math.round(46 * sK), Math.round(pts.length * (def.density ?? 0.012)) + 6)); if (def.kind === 'dungeon') count = Math.min(40, 8 + (m.rooms.length * 2));
     const placeGroup = (cx, cy, def0, n) => { for (let i = 0; i < n; i++) { const a = R() * 6.28, r = 8 + R() * 26; let x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (blocked(m, x, y, 6)) { x = cx; y = cy; } this.spawnMonster(def0, x, y); } };
     let placed = 0;
     if (!pool.length || !pts.length) { /* no regular spawns */ } else if (def.kind === 'dungeon') {
@@ -111,7 +113,7 @@ export class Game {
       const b = makeBoss(this, bd, bx, by); b.lvl = def.lvl?.[1] || bd.lvl; this.monsters.push(b); this.boss = b; this.bossDef = bd; } }
     this.setupDungeon(def);
     // waypoint + decor chest
-    if (def.kind === 'field' && R() < 0.5) this.addChest(R.pick(pts).x, R.pick(pts).y, def.lvl?.[1] || 5);
+    if (def.kind === 'field' && R() < 0.5) { const cp = R.pick(pts); this.addChest(cp.x, cp.y, def.lvl?.[1] || 5); }
   }
   spawnMonster(d, x, y, o = {}) {
     const lvlRange = this.mapDef?.lvl || [d.lvl, d.lvl]; const lvl = o.lvl || Math.max(1, Math.round(Math.min(Math.max(d.lvl, lvlRange[0]), lvlRange[1]) + (this.rnd() - 0.5) * 2));
@@ -258,7 +260,7 @@ export class Game {
     // aim
     const aim = Math.atan2(this.aimWorld.y - p.y, this.aimWorld.x - p.x);
     const ax = inp.axis(); const stunned = isStunned(p) || p.status.fear;
-    const mm = moveMul(p) * (st.mspd || 1) * (p.castT > 0 ? 0.55 : 1) * (this.wmods?.speed || 1);
+    const mm = moveMul(p) * (st.mspd || 1) * (p.castT > 0 ? 0.55 : 1) * (this.wmods?.speed || 1) * this.travelMul(dt);
     if (p.dashT > 0) { p.dashT -= dt; tryMove(this.map, p, Math.cos(p.dashA) * p.dashSpd * dt, Math.sin(p.dashA) * p.dashSpd * dt, p.r); if (p.dashHit) for (const m of this.monsters) if (!m.dead && !p.dashHit.hit.has(m) && Math.hypot(m.x - p.x, m.y - p.y) < m.r + 12) { p.dashHit.hit.add(m); hitMonster(this, m, p.dashHit.sk, p.dashHit.mul, { kb: 20 }); } p.anim = 'dodge'; this.afterImage(); }
     else if (p.dodgeT > 0) { p.dodgeT -= dt; tryMove(this.map, p, p.dvx * dt, p.dvy * dt, p.r); p.anim = 'dodge'; this.afterImage(); }
     else if (!stunned) {
@@ -338,9 +340,26 @@ export class Game {
   collectAll() { let n = 0; for (const d of this.nearbyDrops()) { const i = this.drops.indexOf(d); if (i >= 0 && this.pickup(d)) { this.drops.splice(i, 1); n++; } } return n; }
   travel(to) { if (this.travelling) return; this.travelling = true; this.emit('travel', to); this.fx('transitions/iris', this.player.x, this.player.y, {}); const from = this.mapDef.id; this.fadeT = 0.4; this.later(0.25, () => { this.loadMap(to, from); this.travelling = false; this.emit('autosave'); }); }
   // ---- sub updates ----------------------------------------------------------------------------------------------
+  /** Out-of-combat "travel pace" on the big open maps: x1.3 when no aggro'd monster is near and nothing was attacked/hurt for a few seconds. Never touches class stats. */
+  travelMul(dt) {
+    const p = this.player, k = this.mapDef?.kind; if (k !== 'field' && k !== 'secret' || this.arena || this.safe) return 1;
+    if (p.atkT > 0 || p.castT > 0 || p.hitT > 0 || (this._lastHp != null && p.hp < this._lastHp - 0.01)) this._combatT = this.time + 3;
+    this._tvT = (this._tvT || 0) - dt; if (this._tvT <= 0) { this._tvT = 0.3; let near = false; for (const m of this.monsters) { if (m.dead || !m.aggro || m.ally) continue; if ((m.x - p.x) ** 2 + (m.y - p.y) ** 2 < 280 * 280) { near = true; break; } } this._tvNear = near; }
+    return this.time >= (this._combatT || 0) && !this._tvNear ? 1.3 : 1;
+  }
+  /** monsters worth touching this frame on big maps: within ACTIVE_R of the player (cached, rebuilt ~4x/s) plus bosses/allies/invaders/aggro'd ones. Small maps return the full list. */
+  activeMonsters(force) {
+    const L = this.monsters; if (L.length <= 90 || this.arena) return L;
+    if (force || this._actN !== L.length || this._actT !== this.mapTime) { /* fallthrough to cache check */ }
+    const stamp = (this.time * 4) | 0; if (this._act && this._actStamp === stamp && this._actSrc === L && this._actN === L.length) return this._act;
+    const px = this.player.x, py = this.player.y, out = []; for (const m of L) { if (m.boss || m.aggro || m.ally || m.invader || m.unique || m.teamTarget || m.dead || (m.x - px) ** 2 + (m.y - py) ** 2 <= ACTIVE_R2 * 1.1) out.push(m); }
+    this._act = out; this._actStamp = stamp; this._actSrc = L; this._actN = L.length; return out;
+  }
   updateMonsters(dt) {
     { const hp = this.player.hp; if (this._lastHp != null && hp < this._lastHp - 0.01) this.noHitKills = 0; this._lastHp = hp; }
-    for (const m of this.monsters) { if (m.dead) { m.deathT += dt; m.animT += dt; continue; } if (this.testFlags?.freezeAI) { m.animT += dt; continue; } updateMonster(this, m, dt); if (m.mutation?.skillAdd === 'corruption_aura') { m.auraT = (m.auraT || 0) - dt; const p = this.player; if (m.auraT <= 0 && !p.dead && Math.hypot(p.x - m.x, p.y - m.y) < 44) { m.auraT = 1; hitPlayer(this, m, 0.25, { element: 'dark', magic: true, kind: 'aura' }); } } }
+    // big maps hold hundreds of monsters: only those near the player (or already aggro'd / special) are simulated
+    const far = this.monsters.length > 90 && !this.arena, px = this.player.x, py = this.player.y;
+    for (const m of far ? this.activeMonsters(true) : this.monsters) { if (m.dead) { m.deathT += dt; m.animT += dt; continue; } if (this.testFlags?.freezeAI) { m.animT += dt; continue; } if (far && !m.boss && !m.aggro && !m.ally && !m.arena && !m.invader && !m.unique && !m.teamTarget && !m.patrolKeep && (m.x - px) ** 2 + (m.y - py) ** 2 > ACTIVE_R2) { m.animT += dt; continue; } updateMonster(this, m, dt); if (m.mutation?.skillAdd === 'corruption_aura') { m.auraT = (m.auraT || 0) - dt; const p = this.player; if (m.auraT <= 0 && !p.dead && Math.hypot(p.x - m.x, p.y - m.y) < 44) { m.auraT = 1; hitPlayer(this, m, 0.25, { element: 'dark', magic: true, kind: 'aura' }); } } }
     for (let i = this.monsters.length - 1; i >= 0; i--) if (this.monsters[i].dead && this.monsters[i].deathT > 1.2) this.monsters.splice(i, 1);
     // minions & mercenary allies
     for (const a of this.minions) { if (a.dead) continue; if (a.teamAlly) continue; a.life -= dt; a.animT += dt; if (a.life <= 0) { a.dead = true; continue; } if (a.spawnT > 0) { a.spawnT -= dt; continue; }
@@ -349,7 +368,7 @@ export class Game {
       else { const d = Math.hypot(P.x - a.x, P.y - a.y); if (d > 30) { const ang = Math.atan2(P.y - a.y, P.x - a.x); tryMove(this.map, a, Math.cos(ang) * 62 * dt, Math.sin(ang) * 62 * dt, a.r); a.anim = 'walk'; a.flip = false; a.dir = dirFromAngle(ang); } else a.anim = 'idle'; } }
     this.minions = this.minions.filter(a => !a.dead || (a.deathT = (a.deathT || 0) + dt) < 0.8);
     // respawn queue (timed respawn, spawn-protection: not near player, cap population)
-    for (let i = this.respawnQ.length - 1; i >= 0; i--) { const r = this.respawnQ[i]; r.t -= dt; if (r.t <= 0 && Math.hypot(r.x - this.player.x, r.y - this.player.y) > 160 && this.monsters.length < 70) { this.spawnMonster(r.def, r.x, r.y); this.respawnQ.splice(i, 1); } else if (r.t <= 0) r.t = 5; }
+    for (let i = this.respawnQ.length - 1; i >= 0; i--) { const r = this.respawnQ[i]; r.t -= dt; if (r.t <= 0 && Math.hypot(r.x - this.player.x, r.y - this.player.y) > 160 && this.monsters.length < Math.round(70 * (this.mapDef.sizeK || 1))) { this.spawnMonster(r.def, r.x, r.y); this.respawnQ.splice(i, 1); } else if (r.t <= 0) r.t = 5; }
     if (this.mercenary) this.mercenary.update?.(this, dt);
   }
   updateProjectiles(dt) {
@@ -371,7 +390,7 @@ export class Game {
       if (d.t > 300) this.drops.splice(i, 1); }
   }
   updateMisc(dt) {
-    for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; t.t -= dt; if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); } }
+    for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; if (!t) continue; /* a callback (travel/loadMap) may have replaced the array */ t.t -= dt; if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); } }
     for (let i = this.floats.length - 1; i >= 0; i--) { const f = this.floats[i]; f.t += dt; f.y -= 18 * dt; f.x += f.vx * dt; if (f.t > 1.1) this.floats.splice(i, 1); }
     const g = this._gh; if (g) for (let i = g.length - 1; i >= 0; i--) { g[i].t -= dt; if (g[i].t <= 0) g.splice(i, 1); }
     if (this.announceQ.length) { const a = this.announceQ[0]; a.t += dt; if (a.t > 2.6) this.announceQ.shift(); }

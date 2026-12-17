@@ -5,7 +5,7 @@ export function h(tag, attrs, ...kids) {
   for (const c of kids.flat(3)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
   return e;
 }
-export const RCOL = ['#9d9d9d', '#5fd35f', '#4a90ff', '#b45cff', '#ff9a2e', '#ff4d6a', '#fff3a8'];
+export const RCOL = ['#dfe6ff', '#6dff7a', '#58b4ff', '#d49cff', '#ffae3a', '#ff6fa8', '#fff08a'];
 export const RNAME = [{ en: 'Common', th: 'ธรรมดา' }, { en: 'Uncommon', th: 'ไม่ธรรมดา' }, { en: 'Rare', th: 'หายาก' }, { en: 'Epic', th: 'เอพิค' }, { en: 'Legendary', th: 'ตำนาน' }, { en: 'Mythic', th: 'มิธิค' }, { en: 'Divine', th: 'เทพ' }];
 
 export class UI {
@@ -23,7 +23,7 @@ export class UI {
   showTip(html, e) { this.tip.innerHTML = ''; if (html.nodeType) this.tip.append(html); else this.tip.innerHTML = html; this.tip.style.display = 'block'; this.moveTip(e); }
   hideTip() { this.tip.style.display = 'none'; }
   moveTip(e) { if (this.tip.style.display === 'none' || !e) return; const w = this.tip.offsetWidth, hh = this.tip.offsetHeight; let x = e.clientX + 16, y = e.clientY + 12; if (x + w > innerWidth - 4) x = e.clientX - w - 12; if (y + hh > innerHeight - 4) y = innerHeight - hh - 4; this.tip.style.left = Math.max(4, x) + 'px'; this.tip.style.top = Math.max(4, y) + 'px'; }
-  tipOn(el, fn) { el.addEventListener('mouseenter', e => { const c = fn(); if (c) this.showTip(c, e); }); el.addEventListener('mouseleave', () => this.hideTip()); el.addEventListener('focus', () => { const c = fn(); if (c) { const r = el.getBoundingClientRect(); this.showTip(c, { clientX: r.right, clientY: r.top }); } }); el.addEventListener('blur', () => this.hideTip()); }
+  tipOn(el, fn) { el.addEventListener('mouseenter', e => { const c = fn(); if (c) this.showTip(c, e); }); el.addEventListener('mouseleave', () => this.hideTip()); el.addEventListener('focus', () => { if (el.matches && !el.matches(':focus-visible')) return; const c = fn(); if (c) { const r = el.getBoundingClientRect(); this.showTip(c, { clientX: r.right, clientY: r.top }); } }); el.addEventListener('blur', () => this.hideTip()); }
   toast(msg, kind = '') { const e = h('div', { class: 'ds-toast ' + kind, text: msg }); this.toasts.append(e); setTimeout(() => e.classList.add('out'), 2600); setTimeout(() => e.remove(), 3100); while (this.toasts.children.length > 5) this.toasts.firstChild.remove(); }
   /** register a window: { id, title(key), build(body, ui) -> optional refresh fn, w, h } */
   register(id, def) { this.windows[id] = def; }
@@ -53,5 +53,5 @@ export class UI {
     const m = h('div', { class: 'ds-modal' }, h('div', { class: 'ds-panel ds-dialog', role: 'alertdialog' }, h('p', { text: msg }), h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn' + (danger ? ' danger' : ''), id: 'dlg-yes', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; onYes(); }, text: yes || this.t('ui.yes') }), h('button', { class: 'ds-btn', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; }, text: no || this.t('ui.no') }))));
     this.modalHost.append(m); this.g.input.enabled = false; m.querySelector('#dlg-yes').focus();
   }
-  prompt(msg, def, onOk) { const inp = h('input', { class: 'ds-input', value: def || '', maxlength: 24 }); const m = h('div', { class: 'ds-modal' }, h('div', { class: 'ds-panel ds-dialog' }, h('p', { text: msg }), inp, h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; onOk(inp.value.trim()); }, text: 'OK' }), h('button', { class: 'ds-btn', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; }, text: this.t('ui.cancel') })))); this.modalHost.append(m); this.g.input.enabled = false; inp.focus(); inp.addEventListener('keydown', e => { if (e.key === 'Enter') m.querySelector('.ds-btn').click(); }); }
+  prompt(msg, def, onOk) { const inp = h('input', { class: 'ds-input', value: def || '', maxlength: 24 }); const m = h('div', { class: 'ds-modal' }, h('div', { class: 'ds-panel ds-dialog' }, h('p', { text: msg }), inp, h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; onOk(inp.value.trim()); }, text: 'OK' }), h('button', { class: 'ds-btn', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; }, text: this.t('ui.cancel') })))); this.modalHost.append(m); this.g.input.enabled = false; inp.focus(); inp.select(); inp.addEventListener('keydown', e => { if (e.key === 'Enter') m.querySelector('.ds-btn').click(); }); }
 }

@@ -40,7 +40,7 @@ export function installWindows(ui) {
 
   /** floating context menu at the pointer: items = [{text, fn, danger?, disabled?}] */
   ui.ctxMenu = (e, items) => {
-    document.querySelectorAll('.ds-ctx').forEach(n => n.remove()); const m = h('div', { class: 'ds-ctx', role: 'menu', style: { position: 'fixed', left: Math.min(e.clientX, innerWidth - 190) + 'px', top: Math.min(e.clientY, innerHeight - 30 - items.length * 30) + 'px', zIndex: 99999, minWidth: '170px', background: '#14101c', border: '1px solid #6b5a8a', padding: '3px', boxShadow: '0 4px 14px #000a' } });
+    document.querySelectorAll('.ds-ctx').forEach(n => n.remove()); const m = h('div', { class: 'ds-ctx', role: 'menu', style: { position: 'fixed', left: Math.min(e.clientX, innerWidth - 190) + 'px', top: Math.min(e.clientY, innerHeight - 30 - items.length * 30) + 'px', zIndex: 99999, minWidth: '170px', background: '#151515', border: '1px solid #6b5a8a', padding: '3px', boxShadow: '0 4px 14px #000a' } });
     const close = () => { m.remove(); removeEventListener('mousedown', away, true); removeEventListener('keydown', esc, true); };
     const away = ev => { if (!m.contains(ev.target)) close(); }, esc = ev => { if (ev.key === 'Escape') close(); };
     items.forEach(it => m.append(h('button', { class: 'ds-btn sm' + (it.danger ? ' danger' : ''), role: 'menuitem', style: { display: 'block', width: '100%', textAlign: 'left', margin: '1px 0' }, text: it.text, disabled: !!it.disabled, onclick: () => { close(); it.fn(); } })));

@@ -331,16 +331,22 @@ function seraph(k) {
       ball(B, hx, hy - 17, 4.5, 4.5, goldR); for (let i = 0; i < 4; i++) B.px(hx + [-5, 0, 5, 0][i], hy - 17 + [0, -5, 0, 5][i], goldR[4]);
     }
   }
-  // head
-  const hy = by - 45, fo = side ? 3 : k.q ? 3 : 0;
-  ball(B, cx + fo, hy, 6.5 * W + 0.5, 7, rampOf('#e8d4c0'));
+  // head: dark ash hair behind a pale, readable face (brows, glowing eyes, nose, mouth, tear streak)
+  const hy = by - 45, fo = side ? 3 : k.q ? 3 : 0, skin = rampOf('#f4dcc4');
   if (!up) {
-    B.rect(cx - 4 * W + fo, hy - 1, 3, 1, '#20101a'); if (!side) B.rect(cx + 1 + (k.q ? 2 : 0), hy - 1, k.q ? 2 : 3, 1, '#20101a');
-    B.px(cx - 3 * W + fo, hy + 1 + (k.f % 2), '#60c8ff'); if (!side) B.px(cx + 3 + (k.q ? 2 : 0), hy + 2 - (k.f % 2), '#60c8ff');
-    cap(B, cx - 7 * W + fo, hy - 4, cx - 8 * W + fo, hy + 10, 2, 1.2, ash); cap(B, cx + 7 * W + fo, hy - 4, cx + 8 * W + fo, hy + 10, 2, 1.2, ash);
-    ball(B, cx + fo, hy - 5, 7 * W, 3.5, ash);
+    ball(B, cx + fo, hy - 1, 8.4 * W + 0.8, 8.6, ash);
+    cap(B, cx - 7 * W + fo, hy - 3, cx - 9 * W + fo, hy + 12, 2.4, 1.2, ash); if (!side) cap(B, cx + 7 * W + fo, hy - 3, cx + 9 * W + fo, hy + 12, 2.4, 1.2, ash);
+    ball(B, cx + fo + (side ? 1 : 0), hy + 1, 5.9 * W + 0.7, 6.8, skin);
+    const ex = (dx) => cx + dx * W + fo, ey = hy;
+    B.rect(ex(-4.5), ey - 3, 4, 1, ash[1]); if (!side) B.rect(ex(1), ey - 3 - (k.q ? 0 : 0), 4, 1, ash[1]);
+    eye(B, ex(-4), ey - 1, '#60c8ff', 2, 2, '#20101a'); if (!side) eye(B, ex(2), ey - 1, '#60c8ff', 2, 2, '#20101a');
+    B.px(ex(-1) + 1, ey + 2, skin[1]); B.px(ex(-1) + 1, ey + 3, skin[0]);
+    B.rect(ex(-2), ey + 5, 4, 1, '#8a3040'); B.px(ex(-2), ey + 5 + (k.f % 2 ? 1 : 0), '#4a1020');
+    B.px(ex(-4), ey + 3, '#a0e8ff'); B.px(ex(-4), ey + 4, '#60c8ff');
+    // fringe
+    for (let i = -2; i <= 2; i++) cap(B, cx + fo + i * 2.8 * W, hy - 6, cx + fo + i * 3 * W, hy - 2 + Math.abs(i) * 0.6, 1.8, 0.6, ash);
   } else {
-    ball(B, cx, hy, 7, 7, ash); cap(B, cx, hy, cx + 1, hy + 18, 4, 1.5, ash);
+    ball(B, cx, hy, 7.6, 7.6, ash); cap(B, cx, hy, cx + 1, hy + 18, 4, 1.5, ash);
   }
   // shattered halo
   const hh = by - 62, sh = R_(Math.sin(ph * TAU));
@@ -480,19 +486,26 @@ function sloth(k) {
 
 // ------------------------------------------------------------------ 14. Pride Echo: mirrored fallen angel of shards
 function pride(k) {
-  const { B, cx, gy, R, side, up, br, ph, P } = k;
-  const W = side ? 0.75 : 1, hv = 1 + R_(br * 1.2), by = gy - hv;
+  const { B, gy, R, side, up, br, ph, P } = k;
+  const q = k.q, cx = k.cx + (q ? 2 : 0);
+  const W = side ? 0.75 : q ? 0.86 : 1, hv = 1 + R_(br * 1.2), by = gy - hv;
   const mirror = mkRamp(['#506078', '#98a8c0', '#d8e4f4', '#f0f8ff', '#ffffff']);
-  const shard = (pts, c) => { poly(B, pts, mirror, { base: c, fn: (x, y, i) => (((x + y) % 7 === 0) ? i + 1 : i) }); };
-  // wings of mirror shards (wide)
-  for (const s of side ? [-1] : [-1, 1]) for (let i = 0; i < 6; i++) {
-    const a = 0.45 + i * 0.32 + Math.sin(ph * TAU + i) * 0.03, L = 30 - i * 1.8 - (i % 2) * 5;
-    const sx = cx + s * 6 * W, sy = by - 33, ex = sx + Math.sin(a) * L * s * W, ey = sy - Math.cos(a) * L * 0.85;
-    const nx = Math.cos(a) * 3.8 * s, ny = Math.sin(a) * 3.8;
-    shard([[sx, sy], [(sx + ex) / 2 + nx, (sy + ey) / 2 - ny], [ex, ey], [(sx + ex) / 2 - nx, (sy + ey) / 2 + ny]], i % 2 ? 2 : 3);
+  const dusk = mkRamp(['#120820', '#2a1448', '#4a2a7a', '#7a50b0', '#a888e0']);
+  const shard = (pts, c) => { poly(B, pts, mirror, { base: c, fn: (x, y, i) => (((x + y) % 7 === 0) ? i + 1 : ((x - y + 40) % 9 === 0 ? i - 1 : i)) }); };
+  halo(B, cx, by - 30, 34, '#88a8ff', 0.4, 6);
+  // wings of mirror shards (wide), dark violet underlayer for a strong silhouette
+  for (const s of side ? [-1] : [-1, 1]) for (let i = 0; i < 7; i++) {
+    const a = 0.4 + i * 0.3 + Math.sin(ph * TAU + i) * 0.03, L = 31 - i * 1.8 - (i % 2) * 5;
+    const sx = cx + s * 6 * W, sy = by - 33, ex = sx + Math.sin(a) * L * s * W, ey = sy - Math.cos(a) * L * 0.9;
+    const nx = Math.cos(a) * 4 * s, ny = Math.sin(a) * 4;
+    const pts = [[sx, sy], [(sx + ex) / 2 + nx, (sy + ey) / 2 - ny], [ex, ey], [(sx + ex) / 2 - nx, (sy + ey) / 2 + ny]];
+    poly(B, pts.map(([x, y]) => [x + s, y + 1]), dusk, { base: 2 });
+    shard(pts, i % 2 ? 2 : 3);
+    B.line(sx, sy, ex, ey, mirror[5]);
   }
-  // tattered cape
-  poly(B, [[cx - 9 * W, by - 30], [cx + 9 * W, by - 30], [cx + 15 * W, by - 3], [cx + 6, by - 7 + R_(br)], [cx, by - 1], [cx - 6, by - 7 - R_(br)], [cx - 15 * W, by - 3]], R, { base: 1, fn: (x, y, i) => ((x >> 1) % 2 ? i : i - 1) });
+  // tattered cape (deep violet with gold hem)
+  poly(B, [[cx - 10 * W, by - 30], [cx + 10 * W, by - 30], [cx + 17 * W, by - 3], [cx + 6, by - 7 + R_(br)], [cx, by - 1], [cx - 6, by - 7 - R_(br)], [cx - 17 * W, by - 3]], dusk, { base: 2, fn: (x, y, i) => ((x >> 1) % 2 ? i : i - 1) });
+  stroke(B, [[cx - 17 * W, by - 3], [cx - 6, by - 7], [cx, by - 1], [cx + 6, by - 7], [cx + 17 * W, by - 3]], goldR[2]);
   // legs: greaves + boots
   for (const s of side ? [1] : [-1, 1]) {
     box(B, cx + s * 4.5 * W - 3, by - 17, 6, 14, mirror, { base: 2 });
@@ -500,44 +513,50 @@ function pride(k) {
     box(B, cx + s * 4.5 * W - 3.5 + (side ? 1 : 0), by - 3, 7, 3, goldR, { base: 2 });
   }
   // torso armor with cuirass + faulds
-  ball(B, cx, by - 25, 10 * W, 11.5, mirror);
-  poly(B, [[cx - 9 * W, by - 17], [cx + 9 * W, by - 17], [cx + 8 * W, by - 12], [cx, by - 10], [cx - 8 * W, by - 12]], mirror, { base: 2 });
-  B.rect(cx - 9 * W, by - 18, 18 * W, 2, goldR[2]);
-  if (!up) { ball(B, cx, by - 26, 2.4, 2.4, ['#8a2a30', '#c04048', '#ff6070', '#ff9aa0', '#fff', '#fff']); B.rect(cx, by - 33, 1, 5, goldR[3]); B.rect(cx - 5 * W, by - 30, 11 * W, 1, goldR[2]); }
-  else { stroke(B, [[cx - 4, by - 32], [cx, by - 22], [cx + 4, by - 32]], mirror[1]); B.rect(cx, by - 32, 1, 14, mirror[1]); }
+  ball(B, cx, by - 25, 11 * W, 12, mirror);
+  poly(B, [[cx - 10 * W, by - 17], [cx + 10 * W, by - 17], [cx + 9 * W, by - 12], [cx, by - 9], [cx - 9 * W, by - 12]], mirror, { base: 2 });
+  B.rect(cx - 10 * W, by - 18, 20 * W, 2, goldR[2]);
+  if (!up) {
+    halo(B, cx, by - 26, 7, '#ff6070', 0.5, 2);
+    ball(B, cx + (q ? 1 : 0), by - 26, 3, 3, ['#8a2a30', '#c04048', '#ff6070', '#ff9aa0', '#fff', '#fff']); B.rect(cx + (q ? 1 : 0), by - 34, 1, 5, goldR[3]); B.rect(cx - 6 * W, by - 31, 12 * W, 1, goldR[2]);
+    B.line(cx - 7 * W, by - 24, cx - 3 * W, by - 33, mirror[5]);
+  }
+  else { stroke(B, [[cx - 4, by - 32], [cx, by - 22], [cx + 4, by - 32]], mirror[1]); B.rect(cx, by - 32, 1, 14, mirror[1]); B.rect(cx - 5, by - 27, 10, 1, goldR[2]); }
   // pauldrons with spikes
   for (const s of side ? [1] : [-1, 1]) {
-    const px = cx + s * 11 * W, py = by - 32;
-    ball(B, px, py, 5.2, 4.6, goldR);
-    poly(B, [[px - 2, py - 3], [px + s * 3, py - 11], [px + s * 4, py - 2]], mirror, { base: 3 });
+    const px = cx + s * 12 * W, py = by - 32;
+    ball(B, px, py, 5.8, 5, goldR);
+    poly(B, [[px - 2, py - 3], [px + s * 4, py - 13], [px + s * 5, py - 2]], mirror, { base: 3 });
   }
   // arms: right grips the greatsword (screen right), left opens a shard orb
   const hy = by - 20 - R_(P.raise * 9) + R_(P.lunge * 4);
-  const bx = cx + (side ? 9 : 16);
+  const bx = cx + (side ? 9 : q ? 18 : 17);
   for (const s of side ? [1] : [-1, 1]) {
-    const hx = s > 0 ? bx : cx - 14 * W;
+    const hx = s > 0 ? bx : cx - 15 * W;
     const hh = s > 0 ? hy : by - 24 - R_(P.raise * 6) + (P.orbs ? -2 : 0);
-    cap(B, cx + s * 11 * W, by - 31, hx, hh, 3, 2.6, mirror);
-    ball(B, hx, hh, 3.2, 3.2, goldR);
-    if (s < 0 && !up) { halo(B, hx, hh - 7, 7 + P.orbs * 3, '#c8e0ff', 0.4, 4); shard([[hx - 3, hh - 5], [hx, hh - 13], [hx + 3, hh - 5], [hx, hh - 3]], 4); }
+    cap(B, cx + s * 11 * W, by - 31, hx, hh, 3.2, 2.8, mirror);
+    ball(B, hx, hh, 3.4, 3.4, goldR);
+    if (s < 0 && !up) { halo(B, hx, hh - 8, 8 + P.orbs * 3, '#c8e0ff', 0.5, 4); shard([[hx - 3, hh - 5], [hx, hh - 14], [hx + 3, hh - 5], [hx, hh - 3]], 4); }
   }
-  const top = hy - 1 - 30 - R_(P.raise * 2);
-  poly(B, [[bx - 3, hy - 6], [bx + 3, hy - 6], [bx + 2, top + 5], [bx, top], [bx - 2, top + 5]], mirror, { base: 3 });
+  const top = hy - 1 - 33 - R_(P.raise * 2);
+  halo(B, bx, (top + hy) / 2, 16, '#a8c8ff', 0.3, 7);
+  poly(B, [[bx - 3.5, hy - 6], [bx + 3.5, hy - 6], [bx + 2.5, top + 5], [bx, top], [bx - 2.5, top + 5]], mirror, { base: 3 });
   B.line(bx - 3, hy - 6, bx - 2, top + 5, mirror[0]); B.line(bx + 3, hy - 6, bx + 2, top + 5, mirror[1]); B.line(bx - 3, hy - 6, bx, top, mirror[0]); B.line(bx, hy - 6, bx, top + 5, mirror[5]);
-  B.rect(bx - 6, hy - 4, 13, 2, goldR[2]); B.rect(bx - 1, hy - 3, 3, 8, goldR[1]); B.rect(bx - 1, hy + 5, 3, 2, goldR[3]);
+  B.rect(bx - 7, hy - 4, 15, 2, goldR[2]); B.rect(bx - 1, hy - 3, 3, 8, goldR[1]); B.rect(bx - 1, hy + 5, 3, 2, goldR[3]);
   // head
-  const fy = by - 40, fo = side ? 2 : 0;
+  const fy = by - 40, fo = side ? 2 : q ? 2 : 0;
   ball(B, cx + fo, fy, 6 * W + 0.8, 6.8, rampOf('#f0e4d8'));
   if (!up) {
-    B.rect(cx - 3.5 * W + fo, fy - 1, 3, 1, goldR[4]); if (!side) B.rect(cx + 1, fy - 1, 3, 1, goldR[4]); B.rect(cx - 1 + fo, fy + 3, 3, 1, '#a07068');
+    B.rect(cx - 3.5 * W + fo, fy - 1, 3, 1, goldR[4]); if (!side) B.rect(cx + 1 + fo, fy - 1, 3, 1, goldR[4]); B.rect(cx - 1 + fo, fy + 3, 3, 1, '#a07068');
+    B.px(cx - 2 * W + fo, fy, '#ff6070'); if (!side) B.px(cx + 2 + fo, fy, '#ff6070');
     B.rect(cx - 5 * W + fo, fy - 5, 10 * W, 1, goldR[1]);
   } else ball(B, cx, fy + 1, 6.6, 6.6, goldR);
   // crown: tall regal spikes
   box(B, cx - 7 * W + fo, fy - 7, 14 * W, 2, goldR, { base: 2 });
-  for (let i = -2; i <= 2; i++) poly(B, [[cx + i * 3.2 * W + fo - 1.6, fy - 7], [cx + i * 3.2 * W + fo, fy - 12 - (2 - Math.abs(i)) * 1.5], [cx + i * 3.2 * W + fo + 1.6, fy - 7]], goldR, { base: 3 });
+  for (let i = -2; i <= 2; i++) poly(B, [[cx + i * 3.2 * W + fo - 1.6, fy - 7], [cx + i * 3.2 * W + fo, fy - 13 - (2 - Math.abs(i)) * 1.5], [cx + i * 3.2 * W + fo + 1.6, fy - 7]], goldR, { base: 3 });
   // floating shards
   for (let i = 0; i < 4; i++) {
-    const a = ph * TAU * 0.5 + i * 1.57, x = cx + Math.cos(a) * 27, y = by - 28 + Math.sin(a * 2) * 12 - i * 2;
+    const a = ph * TAU * 0.5 + i * 1.57, x = cx + Math.cos(a) * 28, y = by - 28 + Math.sin(a * 2) * 12 - i * 2;
     shard([[x - 2, y + 3], [x, y - 4], [x + 2, y + 2]], 3); B.px(x, y - 3, '#ffffff');
   }
 }

@@ -44,7 +44,7 @@ export function installWorldNews(ui) {
       default: return null;
     }
   };
-  const bar = (v, max, col = '#d4a84a') => h('div', { style: { background: '#1a1426', border: '1px solid #3a2f50', height: '9px', width: '100%' } }, h('div', { style: { background: col, height: '100%', width: Math.max(0, Math.min(100, v / Math.max(1, max) * 100)) + '%' } }));
+  const bar = (v, max, col = '#d4a84a') => h('div', { style: { background: '#1c1c1c', border: '1px solid #3d3d3d', height: '9px', width: '100%' } }, h('div', { style: { background: col, height: '100%', width: Math.max(0, Math.min(100, v / Math.max(1, max) * 100)) + '%' } }));
   const sec = t => h('h4', { style: { margin: '10px 0 4px', color: '#e8c050' }, text: t });
   const line = (txt, o = {}) => h('div', { class: 'tip-line', style: { padding: '2px 0', ...(o.style || {}) }, text: txt });
   const btn = (txt, fn, o = {}) => h('button', { class: 'ds-btn sm' + (o.danger ? ' danger' : ''), text: txt, disabled: o.disabled, onclick: fn });

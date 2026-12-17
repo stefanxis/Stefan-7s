@@ -64,7 +64,7 @@ export function installPresentation(g, ui) {
     const render = () => {
       body.innerHTML = ''; body.append(h('p', { class: 'hud-edit-note', text: ui.t('p6.hudEditHelp') })); const hud = P.normalizeHud(g.settings.hud);
       for (const id of P.HUD_ELEMENTS) { const o = hud[id] || {};
-        body.append(h('div', { class: 'he-row', style: sel === id ? { background: '#2a2038' } : {} },
+        body.append(h('div', { class: 'he-row', style: sel === id ? { background: '#2b2b2b' } : {} },
           h('button', { class: 'ds-btn sm' + (sel === id ? ' on' : ''), text: ui.t('p6.hud.' + id), onclick: () => { sel = id; markSel(); render(); } }),
           h('input', { type: 'range', min: P.HUD_SCALE_MIN, max: P.HUD_SCALE_MAX, step: 0.05, value: o.s || 1, 'aria-label': ui.t('p6.hudScale') + ' ' + ui.t('p6.hud.' + id), oninput: e => { hudSet(id, { s: +e.target.value }); clampEl(id); }, onchange: () => save() }),
           h('label', { class: 'ds-row' }, h('input', { type: 'checkbox', checked: !!o.hide, onchange: e => { hudSet(id, { hide: e.target.checked }); save(); } }), h('small', { text: ui.t('p6.hudHide') })),
@@ -173,7 +173,7 @@ export function installPresentation(g, ui) {
 
   // ---- wiring ----
   const as0 = g.applySettings.bind(g);
-  g.applySettings = () => { as0(); g.input.keys = P.mergeKeys(g.input.keys); P.ensureDefaults(g.settings); applyCB(); applyHud(); g.lootRev++; g.hud.cache = {}; };
+  g.applySettings = () => { as0(); g.input.keys = P.mergeKeys(g.input.keys); P.ensureDefaults(g.settings); applyCB(); document.body.classList.toggle('no-vivid', g.settings.vivid === false); applyHud(); g.lootRev++; g.hud.cache = {}; };
   g.settingsPreset = id => { P.applySettingsPreset(g.settings, id); g.applySettings(); save(); ui.refreshAll(); };
   wireDrag(); installSettingsUI(ui, { setEditing, applyHud, save }); g.applySettings();
 }

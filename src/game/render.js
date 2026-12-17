@@ -8,8 +8,9 @@ import { findPath } from './nav.js';
 import { frameRect } from '../art/sprites.js';
 import { EL_COLOR, STATUS_COLORS } from './combat.js';
 import { getGameData } from '../systems/data.js';
+import * as PF from '../art/pixfont.js';
 
-const AMBIENT = { city: 0, forest: 0.08, desert: 0, snow: 0, swamp: 0.28, volcano: 0.18, ruins: 0.22, crypt: 0.6, hell: 0.4, heaven: 0, cave: 0.55, coast: 0 };
+const AMBIENT = { city: 0, forest: 0, desert: 0, snow: 0, swamp: 0.1, volcano: 0.08, ruins: 0.08, crypt: 0.28, hell: 0.2, heaven: 0, cave: 0.26, coast: 0 };
 const WEATHER = { snow: 'snow', volcano: 'ash', hell: 'ash', swamp: 'fog', forest: 'leaf', heaven: 'mote', crypt: 'dust', cave: 'dust', desert: 'dust' };
 
 export function frameIndex(meta, anim, t) {
@@ -44,24 +45,32 @@ export function installRender(G) {
   P.charSheet = function () { const c = this.char; const key = c.cls + '|' + c.sin + '|' + (this.weaponType || ''); if (this._csKey !== key) { this._csKey = key; this._cs = this.sheet('char', key, { sin: c.sin, weaponType: this.weaponType, seed: hashStr(c.name || 'x') }); } return this._cs; };
   P.buildMapArt = function () {
     const m = this.map, def = this.mapDef; const ts = this.tileset = this.art.tileset(def.biome, def.seed || hashStr(def.id)); this.tsInfo = ts;
-    const W = m.w * TS, H = m.h * TS; const cv = this.ground = mkCanvas(W, H), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
-    const idx = ts.index || {}; const R = rng(hashStr(def.id)); const cols = ts.cols || 16; const tsz = ts.tileSize || 16;
+    // ground is painted lazily in 32x32-tile chunks (512px canvases, LRU-capped) so a 400x300-tile field never allocates a 6400x4800 canvas
+    const idx = ts.index || {}; const cols = ts.cols || 16; const tsz = ts.tileSize || 16, CH = 32;
     const pick = (arr, v) => (arr && arr.length ? arr[v % arr.length] : null);
-    this.animTiles = [];
-    const draw = (n, tx, ty) => { if (n == null) return; x.drawImage(ts.canvas, (n % cols) * tsz, ((n / cols) | 0) * tsz, tsz, tsz, tx * TS, ty * TS, TS, TS); };
-    for (let ty = 0; ty < m.h; ty++) for (let tx = 0; tx < m.w; tx++) {
-      const i = tx + ty * m.w, c = m.cls[i], v = m.vr[i];
-      let n;
-      // base floor always underneath
-      draw(pick(idx.floor, v), tx, ty);
-      if (c === C.WALL) { const below = ty + 1 < m.h ? m.cls[i + m.w] : C.WALL; n = below === C.WALL ? pick(idx.wallTop, v) : pick(idx.wall, v); }
-      else if (c === C.WATER) { n = pick(idx.water, v); this.animTiles.push({ tx, ty, kind: 'water', v }); }
-      else if (c === C.LAVA) { n = pick(idx.lava, v); this.animTiles.push({ tx, ty, kind: 'lava', v }); }
-      else if (c === C.PATH) n = pick(idx.path, v); else if (c === C.DOOR) n = pick(idx.door, v) ?? pick(idx.path, v); else if (c === C.ACCENT) n = pick(idx.accent, v); else n = (v === 3 || v === 6) ? pick(idx.floorAlt, v) : null;
-      draw(n, tx, ty);
-    }
-    // soft ambient edge shading for walls
-    x.fillStyle = 'rgba(0,0,0,0.18)'; for (let ty = 1; ty < m.h; ty++) for (let tx = 0; tx < m.w; tx++) { const i = tx + ty * m.w; if (m.cls[i] !== C.WALL && m.cls[i - m.w] === C.WALL) x.fillRect(tx * TS, ty * TS, TS, 3); }
+    this.ground = { chunks: new Map(), n: 0 };
+    this.paintChunk = (kx, ky) => {
+      const cv = mkCanvas(CH * TS, CH * TS), x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+      const draw = (n, tx, ty) => { if (n == null) return; x.drawImage(ts.canvas, (n % cols) * tsz, ((n / cols) | 0) * tsz, tsz, tsz, (tx - kx * CH) * TS, (ty - ky * CH) * TS, TS, TS); };
+      const x0 = kx * CH, y0 = ky * CH, x1 = Math.min(m.w, x0 + CH), y1 = Math.min(m.h, y0 + CH);
+      for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
+        const i = tx + ty * m.w, c = m.cls[i], v = m.vr[i]; let n;
+        draw(pick(idx.floor, v), tx, ty);
+        if (c === C.WALL) { const below = ty + 1 < m.h ? m.cls[i + m.w] : C.WALL; n = below === C.WALL ? pick(idx.wallTop, v) : pick(idx.wall, v); }
+        else if (c === C.WATER) n = pick(idx.water, v); else if (c === C.LAVA) n = pick(idx.lava, v);
+        else if (c === C.PATH) n = pick(idx.path, v); else if (c === C.DOOR) n = pick(idx.door, v) ?? pick(idx.path, v); else if (c === C.ACCENT) n = pick(idx.accent, v); else n = (v === 3 || v === 6) ? pick(idx.floorAlt, v) : null;
+        draw(n, tx, ty);
+      }
+      x.fillStyle = 'rgba(0,0,0,0.18)'; for (let ty = Math.max(1, y0); ty < y1; ty++) for (let tx = x0; tx < x1; tx++) { const i = tx + ty * m.w; if (m.cls[i] !== C.WALL && m.cls[i - m.w] === C.WALL) x.fillRect((tx - x0) * TS, (ty - y0) * TS, TS, 3); }
+      return cv;
+    };
+    this.drawGround = (ctx, cx, cy, W, H) => {
+      const G = this.ground, kx0 = Math.max(0, Math.floor(cx / (CH * TS))), ky0 = Math.max(0, Math.floor(cy / (CH * TS))), kx1 = Math.min(Math.ceil(m.w / CH) - 1, Math.floor((cx + W) / (CH * TS))), ky1 = Math.min(Math.ceil(m.h / CH) - 1, Math.floor((cy + H) / (CH * TS)));
+      for (let ky = ky0; ky <= ky1; ky++) for (let kx = kx0; kx <= kx1; kx++) {
+        const key = kx + ky * 1000; let c = G.chunks.get(key); if (!c) { c = { cv: this.paintChunk(kx, ky), t: 0 }; G.chunks.set(key, c); if (G.chunks.size > 40) { let oldest = null; for (const [k, v] of G.chunks) if (!oldest || v.t < oldest[1].t) oldest = [k, v]; if (oldest && oldest[0] !== key) G.chunks.delete(oldest[0]); } }
+        c.t = ++G.n; ctx.drawImage(c.cv, kx * CH * TS - cx, ky * CH * TS - cy);
+      }
+    };
     this.ambient = AMBIENT[def.biome] ?? 0; this.weatherKind = def.weather || WEATHER[def.biome] || null; this.wx = []; const WR = rng(7); for (let i = 0; i < 70; i++) this.wx.push({ x: WR() * 500, y: WR() * 300, s: 0.5 + WR(), p: WR() * 6.28 });
     this.lightCv = mkCanvas(this.W, this.H);
   };
@@ -72,11 +81,21 @@ export function installRender(G) {
     if (!this.tcv) { this.tcv = document.createElement('canvas'); this.tcv.id = 'gtext'; this.tcv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;display:block'; this.canvas.parentNode?.insertBefore(this.tcv, this.canvas.nextSibling); }
     this.tcv.width = Math.round(this.W * this.scale * dpr); this.tcv.height = Math.round(this.H * this.scale * dpr); this.tcv.style.width = (this.W * this.scale) + 'px'; this.tcv.style.height = (this.H * this.scale) + 'px';
     this.tq = []; this.tqN = 0; const self = this, q = this.tq; ctx.fillText = (t, x, y) => { const e = q[self.tqN] || (q[self.tqN] = {}); self.tqN++; e.t = String(t); e.x = x; e.y = y; e.font = ctx.font; e.fill = ctx.fillStyle; e.al = ctx.textAlign; e.ga = ctx.globalAlpha; };
+    // text metrics follow the pixel font (integer unit per device scale) so boxes sized from measureText fit the bitmap glyphs
+    if (!ctx.__om) ctx.__om = ctx.measureText.bind(ctx); const om = ctx.__om; this.tk = this.tcv.width / this.W;
+    ctx.measureText = t => { t = String(t); return PF.hasAll(t) ? { width: Math.max(0, PF.measureUnits(t) - 1) * pixUnit(ctx.font, self.tk) / self.tk } : om(t); };
   };
+  const pixUnit = (font, k) => { const m = /(\d+(?:\.\d+)?)px/.exec(font); return Math.max(1, Math.round((m ? +m[1] : 8) * k / PF.UNITS - 0.1)); };
   P.flushText = function () {
-    const tc = this.tcv; if (!tc) { this.tqN = 0; return; } const x = tc.getContext('2d'), k = tc.width / this.W; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, tc.width, tc.height); x.textBaseline = 'alphabetic';
-    const fc = this._fontCache || (this._fontCache = new Map()); if (fc.k !== k) { fc.clear(); fc.k = k; } let lf = '', sf = '';
-    for (let i = 0, n = this.tqN; i < n; i++) { const q = this.tq[i]; x.globalAlpha = q.ga; if (q.font !== lf) { lf = q.font; sf = fc.get(lf); if (sf === undefined) { sf = lf.replace(/(\d+(?:\.\d+)?)px/, (m, n2) => (n2 * k).toFixed(1) + 'px'); fc.set(lf, sf); } } x.font = sf; x.fillStyle = q.fill; x.textAlign = q.al; x.fillText(q.t, q.x * k, q.y * k); }
+    const tc = this.tcv; if (!tc) { this.tqN = 0; return; } const x = tc.getContext('2d'), k = tc.width / this.W; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, tc.width, tc.height); x.textBaseline = 'alphabetic'; x.imageSmoothingEnabled = false;
+    const fc = this._fontCache || (this._fontCache = new Map()); if (fc.k !== k) { fc.clear(); fc.k = k; } let lf = '', sf = '', un = 1;
+    for (let i = 0, n = this.tqN; i < n; i++) {
+      const q = this.tq[i]; x.globalAlpha = q.ga; if (q.font !== lf) { lf = q.font; sf = fc.get(lf); if (sf === undefined) { sf = { u: pixUnit(lf, k), f: lf.replace(/(\d+(?:\.\d+)?)px/, (m, n2) => (n2 * k).toFixed(1) + 'px') }; fc.set(lf, sf); } }
+      x.fillStyle = q.fill;
+      // pixel bitmap font at an integer scale, no anti-aliasing; any missing glyph falls back to the vector font for that string
+      if (PF.hasAll(q.t)) PF.drawPix(x, q.t, q.x * k, q.y * k, sf.u, q.al);
+      else { x.font = sf.f; x.textAlign = q.al; x.fillText(q.t, q.x * k, q.y * k); }
+    }
     x.globalAlpha = 1; this.tqN = 0;
   };
   P.propSprite = function (p) { const k = p.kind + ':' + (p.seed % 4); let s = this.propCache[k]; if (!s) { try { s = this.art.prop(p.kind, p.seed % 4 + 1); } catch (e) { s = { canvas: null }; } this.propCache[k] = s; } return s; };
@@ -85,10 +104,10 @@ export function installRender(G) {
     const ctx = this.ctx, cam = this.cam, W = this.W, H = this.H; if (!this.map || !this.ground) return;
     const cx = Math.round(cam.x + cam.sx), cy = Math.round(cam.y + cam.sy);
     ctx.fillStyle = '#07050b'; ctx.fillRect(0, 0, W, H);
-    ctx.drawImage(this.ground, cx, cy, W, H, 0, 0, W, H);
+    this.drawGround(ctx, cx, cy, W, H);
     // animated tiles (cheap 2-frame shimmer)
     const idx = this.tsInfo.index || {}, ts = this.tsInfo, cols = ts.cols || 16, tsz = ts.tileSize || 16, ph = Math.floor(this.time * 2.5) % 2;
-    for (const a of this.animTiles) { const px = a.tx * TS - cx, py = a.ty * TS - cy; if (px < -TS || py < -TS || px > W || py > H) continue; const arr = idx[a.kind]; if (!arr || !arr.length || !ts.frameOffset) continue; const n = arr[a.v % arr.length] + (ph ? (ts.frameOffset || 0) : 0); ctx.drawImage(ts.canvas, (n % cols) * tsz, ((n / cols) | 0) * tsz, tsz, tsz, px, py, TS, TS); }
+    if (ts.frameOffset) { const m = this.map, tx0 = Math.max(0, (cx / TS) | 0), ty0 = Math.max(0, (cy / TS) | 0), tx1 = Math.min(m.w - 1, ((cx + W) / TS) | 0), ty1 = Math.min(m.h - 1, ((cy + H) / TS) | 0); for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) { const i = tx + ty * m.w, c = m.cls[i]; if (c !== C.WATER && c !== C.LAVA) continue; const arr = idx[c === C.WATER ? 'water' : 'lava']; if (!arr || !arr.length) continue; const n = arr[m.vr[i] % arr.length] + (ph ? ts.frameOffset : 0); ctx.drawImage(ts.canvas, (n % cols) * tsz, ((n / cols) | 0) * tsz, tsz, tsz, tx * TS - cx, ty * TS - cy, TS, TS); } }
     this.drawFx(ctx, cam, 'back');
     this.drawDungeon(ctx, cx, cy);
     this.drawResonance(ctx, cx, cy);
@@ -119,7 +138,7 @@ export function installRender(G) {
     const W = this.W, H = this.H; const pool = this._elPool || (this._elPool = []); let n = 0; const list = this._elList || (this._elList = []);
     const add = (y, k, o) => { const e = pool[n] || (pool[n] = { y: 0, k: '', o: null }); e.y = y; e.k = k; e.o = o; list[n++] = e; };
     for (const pr of this.map.props) { if (pr.x - cx < -60 || pr.x - cx > W + 60 || pr.y - cy < -60 || pr.y - cy > H + 80) continue; add(pr.y, 'prop', pr); }
-    for (const m of this.monsters) { if (m.x - cx < -70 || m.x - cx > W + 70 || m.y - cy < -70 || m.y - cy > H + 70) continue; add(m.y, 'mon', m); }
+    for (const m of this.activeMonsters()) { if (m.x - cx < -70 || m.x - cx > W + 70 || m.y - cy < -70 || m.y - cy > H + 70) continue; add(m.y, 'mon', m); }
     for (const m of this.minions) add(m.y, 'mon', m);
     for (const nn of this.npcs) add(nn.y, 'npc', nn);
     this._dropLbl = []; for (const d of this.drops) add(d.y, 'drop', d);
@@ -196,19 +215,19 @@ export function installRender(G) {
     if (m.rank !== 'normal' && !m.dead && !m.ally) { const col = m.rank === 'elite' ? '#4a90ff' : m.rank === 'champion' ? '#ff9a2e' : '#ff4d6a'; ctx.strokeStyle = col; ctx.globalAlpha = 0.5 + Math.sin(this.time * 5) * 0.2; ctx.beginPath(); ctx.ellipse(x, y, Math.max(7, m.h / 3), Math.max(3, m.h / 7), 0, 0, 6.3); ctx.stroke(); ctx.globalAlpha = 1; }
     if (m.shield > 0) { ctx.strokeStyle = '#9cf'; ctx.beginPath(); ctx.arc(x, y - m.h / 2, m.h / 2, 0, 6.3); ctx.stroke(); }
     if (!m.dead && !m.boss && (m.hp < m.maxHp || m.rank !== 'normal' || m.ally)) { const w = Math.max(14, Math.min(26, m.h)), bx = Math.round(x - w / 2), by = Math.round(y - m.h - 5); ctx.fillStyle = '#100'; ctx.fillRect(bx - 1, by - 1, w + 2, 4); ctx.fillStyle = m.ally ? '#5ac8ff' : (m.rank === 'normal' ? '#d33' : m.rank === 'elite' ? '#6ab0ff' : '#ffa030'); ctx.fillRect(bx, by, Math.max(0, w * m.hp / m.maxHp), 2); }
-    if (!m.dead && !m.boss && !m.ally && (m.rank === 'elite' || m.rank === 'champion' || m.rank === 'ancient' || m.mutation)) { const rk = m.rank && m.rank !== 'normal' ? String(m.rank).toUpperCase() : ''; const col = m.mutation?.tint || (m.rank === 'elite' ? '#6ab0ff' : m.rank === 'champion' ? '#ffa030' : '#ff6a8a'); const tag = [rk && '[' + rk + ']', m.lvl ? 'Lv' + m.lvl : '', m.mutation ? this.ui.name(m.mutation.name) : ''].filter(Boolean).join(' '); ctx.save(); ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; if (this._tagT !== this.time) { this._tagT = this.time; this._tagB = []; } const tw = ctx.measureText(tag).width / 2 + 1; let ty = Math.round(y - m.h - 15), tries = 0; while (tries < 4 && this._tagB.some(b => Math.abs(b.x - x) < b.w + tw && Math.abs(b.y - ty) < 8)) { ty -= 8; tries++; } if (tries < 4) { this._tagB.push({ x, y: ty, w: tw }); ctx.fillStyle = '#000'; ctx.fillText(tag, Math.round(x) + 1, ty + 1); ctx.fillStyle = col; ctx.fillText(tag, Math.round(x), ty); } ctx.restore(); }
+    if (!m.dead && !m.boss && !m.ally && (m.rank === 'elite' || m.rank === 'champion' || m.rank === 'ancient' || m.mutation)) { const rk = m.rank && m.rank !== 'normal' ? String(m.rank).toUpperCase() : ''; const col = m.mutation?.tint || (m.rank === 'elite' ? '#6ab0ff' : m.rank === 'champion' ? '#ffa030' : '#ff6a8a'); const tag = [rk && '[' + rk + ']', m.lvl ? 'Lv' + m.lvl : '', m.mutation ? this.ui.name(m.mutation.name) : ''].filter(Boolean).join(' '); ctx.save(); ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; if (this._tagT !== this.time) { this._tagT = this.time; this._tagB = []; } const tw = ctx.measureText(tag).width / 2 + 1; let ty = Math.round(y - m.h - 15), tries = 0; while (tries < 4 && this._tagB.some(b => Math.abs(b.x - x) < b.w + tw && Math.abs(b.y - ty) < 8)) { ty -= 8; tries++; } if (tries < 4) { this._tagB.push({ x, y: ty, w: tw }); ctx.fillStyle = '#000'; ctx.fillText(tag, Math.round(x) + 0.5, ty + 0.5); ctx.fillStyle = '#fff'; ctx.fillText(tag, Math.round(x), ty); } ctx.restore(); }
     if (!m.dead) this.drawStatusIcons(ctx, m, x, y - m.h - 8);
-    if (m.doppel && !m.dead) { ctx.save(); ctx.globalAlpha = 0.25 + Math.sin(this.time * 5) * 0.1; ctx.fillStyle = '#9fb4ff'; ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), Math.max(7, m.h / 2.6), Math.max(3, m.h / 6), 0, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; ctx.font = '8px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#cfd8ff'; ctx.fillText(this.t('mut.doppelName') || 'Doppelganger', Math.round(x), Math.round(y - m.h - 13)); ctx.textAlign = 'left'; ctx.restore(); }
+    if (m.doppel && !m.dead) { ctx.save(); ctx.globalAlpha = 0.25 + Math.sin(this.time * 5) * 0.1; ctx.fillStyle = '#9fb4ff'; ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), Math.max(7, m.h / 2.6), Math.max(3, m.h / 6), 0, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(this.t('mut.doppelName') || 'Doppelganger', Math.round(x), Math.round(y - m.h - 13)); ctx.textAlign = 'left'; ctx.restore(); }
     if (m.mutation && !m.dead && m.mutation.tint) { const col = m.mutation.tint; ctx.save(); ctx.globalAlpha = 0.35 + Math.sin(this.time * 4 + m.x) * 0.15; ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), Math.max(6, m.h / 2.6), Math.max(3, m.h / 6), 0, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.fillRect(Math.round(x) - 1, Math.round(y - m.h - 10), 3, 3); ctx.restore();
-      if (this.nearMonster === m || (this.aimTarget === m)) { ctx.font = '8px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = col; ctx.fillText(this.ui.name(m.mutation.name), Math.round(x), Math.round(y - m.h - 13)); ctx.textAlign = 'left'; } }
+      if (this.nearMonster === m || (this.aimTarget === m)) { ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(this.ui.name(m.mutation.name), Math.round(x), Math.round(y - m.h - 13)); ctx.textAlign = 'left'; } }
   };
   P.drawNpc = function (ctx, n, cx, cy) {
     const x = n.x - cx, y = n.y - cy; this.shadow(ctx, x, y, 6); const s = this.sheet('npc', n.id, n.def);
     if (s) drawSprite(ctx, s, 'down', 'idle', n.animT + this.time, x, y, false); else { ctx.fillStyle = '#c9a'; ctx.fillRect(x - 4, y - 14, 8, 14); }
-    const nm = n.def.name?.[this.lang] || n.def.name?.en || n.id; ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; const nw = ctx.measureText(nm).width + 4; let ny = y - 30; const NL = this._dropLbl || (this._dropLbl = []); for (let k = 0, o; k < 6 && (o = NL.find(q => Math.abs(q.x - x) < (q.w + nw) / 2 && Math.abs(q.y - (ny - 7)) < 9)); k++) ny = o.y + 7 - 9; NL.push({ x, y: ny - 7, w: nw }); ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 1, Math.round(ny) + 1); ctx.fillStyle = '#ffe8a0'; ctx.fillText(nm, Math.round(x), Math.round(ny)); ctx.textAlign = 'left';
+    const nm = n.def.name?.[this.lang] || n.def.name?.en || n.id; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; const nw = ctx.measureText(nm).width + 4; let ny = y - 30; const NL = this._dropLbl || (this._dropLbl = []); for (let k = 0, o; k < 6 && (o = NL.find(q => Math.abs(q.x - x) < (q.w + nw) / 2 && Math.abs(q.y - (ny - 7)) < 9)); k++) ny = o.y + 7 - 9; NL.push({ x, y: ny - 7, w: nw }); ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 0.5, Math.round(ny) + 0.5); ctx.fillStyle = '#fff'; ctx.fillText(nm, Math.round(x), Math.round(ny)); ctx.textAlign = 'left';
     if (this.nearInteract?.npc === n) this.drawPrompt(ctx, x, y - 36);
   };
-  P.drawMerc = function (ctx, e, cx, cy) { const s = this.sheet('char', e.cls + '|' + e.sin + '|', { sin: e.sin, weaponType: e.weaponType, seed: 5 }); const x = e.x - cx, y = e.y - cy; this.shadow(ctx, x, y, 6); if (s) drawSprite(ctx, s, e.dir || 'down', e.anim || 'idle', e.animT || this.time, x, y, e.flip); ctx.fillStyle = '#6cf'; ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(e.name || 'Merc', Math.round(x), Math.round(y - 28)); ctx.textAlign = 'left'; };
+  P.drawMerc = function (ctx, e, cx, cy) { const s = this.sheet('char', e.cls + '|' + e.sin + '|', { sin: e.sin, weaponType: e.weaponType, seed: 5 }); const x = e.x - cx, y = e.y - cy; this.shadow(ctx, x, y, 6); if (s) drawSprite(ctx, s, e.dir || 'down', e.anim || 'idle', e.animT || this.time, x, y, e.flip); ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(e.name || 'Merc', Math.round(x), Math.round(y - 28)); ctx.textAlign = 'left'; };
   P.drawDrop = function (ctx, d, cx, cy) {
     const x = d.x - cx, y = d.y - cy + (d.z || 0); const r = d.inst.rarity || 0; const col = ['#9d9d9d', '#5fd35f', '#4a90ff', '#b45cff', '#ff9a2e', '#ff4d6a', '#fff3a8'][r];
     if (r >= 4 || d.base?.set) { const bc = d.base?.set ? '#ffd84a' : col, bh = 60 + (r - 3) * 10; ctx.save(); const gr = ctx.createLinearGradient(0, y - bh, 0, y); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, bc); ctx.globalAlpha = 0.35 + Math.sin(this.time * 3 + d.x) * 0.12; ctx.fillStyle = gr; ctx.fillRect(Math.round(x - 3), Math.round(y - bh), 6, bh); ctx.restore(); if (d.base?.set) { ctx.font = 'bold 7px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd84a'; ctx.fillText('SET PIECE!', Math.round(x), Math.round(y - 30)); ctx.textAlign = 'left'; } }
@@ -241,7 +260,7 @@ export function installRender(G) {
   };
   P.drawLighting = function (ctx, cx, cy) {
     const amb = this.ambient * (this.settings.highContrast ? 0.4 : 1); if (amb <= 0.01) return; const L = this.lightCv, l = L.getContext('2d');
-    l.globalCompositeOperation = 'source-over'; l.fillStyle = `rgba(6,4,14,${Math.min(0.4, amb * 0.55)})`; l.fillRect(0, 0, this.W, this.H); l.globalCompositeOperation = 'destination-out';
+    l.globalCompositeOperation = 'source-over'; l.fillStyle = `rgba(40,34,70,${Math.min(0.2, amb * 0.4)})`; l.fillRect(0, 0, this.W, this.H); l.globalCompositeOperation = 'destination-out';
     const spr = glowSprite(); const glow = (x, y, r, a) => { l.globalAlpha = a; l.drawImage(spr, x - r, y - r, r * 2, r * 2); };
     glow(this.player.x - cx, this.player.y - cy - 8, 320 + Math.sin(this.time * 3) * 4, 1);
     for (const p of this.map.props) if (p.kind === 'torch' || p.kind === 'campfire' || p.kind === 'lamp' || p.kind === 'crystal' || p.kind === 'portal') { const x = p.x - cx, y = p.y - cy - 8; if (x > -80 && x < this.W + 80 && y > -80 && y < this.H + 80) glow(x, y, 70 + Math.sin(this.time * 7 + p.x) * 3, 0.95); }

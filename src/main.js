@@ -16,6 +16,7 @@ import { installArena } from './game/arena.js';
 import { installWP4 } from './game/wp4.js';
 import { installSpawn } from './game/spawn.js';
 import { installWorldPlay } from './game/worldplay.js';
+import { installBotPlay } from './game/botplay.js';
 import { installGapPlay } from './game/gapplay.js';
 import { installWorldNews } from './ui/worldnews.js';
 import { versionString } from './systems/worldfx.js';
@@ -33,15 +34,22 @@ import { installWorldWindows } from './ui/world.js';
 import { installTown } from './ui/town.js';
 import { installSystem } from './ui/system.js';
 import { BASE_CSS } from './ui/style.js';
+import { registerPixelFont } from './art/pixfont-ttf.js';
 import { buildUIKit } from './art/uikit.js';
+import { installGlyphIcons } from './art/uiicons.js';
 import { DEFAULT_KEYS } from './game/input.js';
 import { installGamepad } from './game/gamepad.js';
 import { installPerf } from './game/perf.js';
 import { installAudio } from './audio/install.js';
 import { installPresentation } from './ui/presentation.js';
+import { installTouch, touchWanted } from './ui/touch.js';
 import { installConcept2 } from './ui/c2_ui.js';
+import { installEnding } from './game/ending.js';
+import { installAchFeed } from './game/achfeed.js';
+import { installEndingUI } from './ui/ending_ui.js';
 
 function boot() {
+  registerPixelFont(); // code-built pixel TTF for all DOM text (canvas text uses the bitmap renderer directly)
   const D = { ...ITEMS, ...SKILLS, ...MONS, ...MAPS, ...QUESTS }; D.BOSS_BY_ID = Object.fromEntries((D.BOSSES || []).map(b => [b.id, b]));
   if (!D.MONSTER_BY_ID) D.MONSTER_BY_ID = Object.fromEntries([...(D.MONSTERS || []), ...(D.BOSSES || [])].map(m => [m.id, m]));
   setGameData(D); window.__D = D;
@@ -52,14 +60,15 @@ function boot() {
   let kit = null; try { kit = buildUIKit(); } catch (e) { console.warn('uikit', e); }
   const app = document.getElementById('app'); const canvas = h('canvas', { id: 'game', tabindex: 0 }); app.append(canvas);
   installRender(Game); installGlue(Game); installAdmin(Game); installDungeon(Game); installSinPlus(Game); installArena(Game); installSpawn(Game); installWP4(Game);
-  installWorldPlay(Game); installGapPlay(Game); // WP5: weather/events/raid/ambient/death/merc orders (needs render + glue installed first)
-  installAudio(Game); installPerf(Game); // WP6b: adaptive quality, interpolation, debug overlay (wraps render/step/frame/applySettings/setupAdmin)
+  installWorldPlay(Game); installBotPlay(Game); installGapPlay(Game); // WP5: weather/events/raid/ambient/death/merc orders (needs render + glue installed first)
+  installEnding(Game); installAchFeed(Game); installAudio(Game); installPerf(Game); // WP6b: adaptive quality, interpolation, debug overlay (wraps render/step/frame/applySettings/setupAdmin)
   const g = new Game(canvas); g.i18n = t; window.__g = g; g.art = createArt(); g.hasProp = k => g.art.hasProp(k); g.setupArt(g.art);
   const ui = new UI(app, g); g.ui = ui; installWindows(ui); installWorldWindows(ui); installTown(ui); installSystem(ui); installExtra(ui); installDungeonUI(ui);
   installWorldNews(ui); // WP5: world/news/adventurer/merchant/merc windows + death window + world chip
+  installGlyphIcons(app); // procedural vector icons replace every unicode/emoji glyph in the DOM
   g.hud = new Hud(ui); g.hud.setVisible(false); installTutorial(g, ui);
   installPresentation(g, ui); // WP6a: colour-blind filter, graphics opts, HUD layout, combat log, loot rules, reticle, presets window, tabbed settings
-  installConcept2(ui); // concept-art pass (systems 15-28): bilingual titles + concept panels
+  installEndingUI(ui); installConcept2(ui); // concept-art pass (systems 15-28): bilingual titles + concept panels
   g.setupStorage(); g.setupAdmin(); g.setupAudio();
   g.sinColors = { pride: '#ffd84a', greed: '#4ade80', lust: '#ff6ab0', envy: '#3ecf8e', gluttony: '#c98a3c', wrath: '#ff3a2a', sloth: '#6a8cff' };
   // resize
@@ -92,6 +101,6 @@ function boot() {
   requestAnimationFrame(loop);
   document.addEventListener('visibilitychange', () => { if (document.hidden && g.state === 'play') { g.input.down.clear(); if (!ui.open.length) ui.show('menu'); } });
   addEventListener('beforeunload', () => { try { g.saveGame(true); } catch (e) { } });
-  window.__ui = ui; window.__version = versionString(); window.__vfx = { SV: VfxSkill, K: VfxKit };
+  window.__ui = ui; if (touchWanted()) installTouch(g); window.__version = versionString(); window.__vfx = { SV: VfxSkill, K: VfxKit };
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

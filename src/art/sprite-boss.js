@@ -107,7 +107,7 @@ function kraken(k) {
 // ------------------------------------------------------------------ 3. Matriarch (spider queen)
 function matriarch(k) {
   const { B, cx, gy, R, side, up, br, ph, P } = k;
-  const W = side ? 0.65 : 1;
+  const q = k.q, W = side ? 0.65 : q ? 0.85 : 1;
   const gl = '#ff5ad8', glD = '#a02090';
   const legR = [R[0], R[1], R[2], R[3], R[4], R[5]];
   const thy = up ? gy - 24 : gy - 32, aby = up ? gy - 42 : gy - 60 + R_(br);
@@ -115,33 +115,34 @@ function matriarch(k) {
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
       if ((i < 2) !== back) continue;
       const m = (i - 1.5) / 1.5, wig = Math.sin(ph * TAU + i * 1.7 + (s > 0 ? 1.5 : 0)) * (k.walk ? 3 : 1);
-      const kx = cx + s * (31 + i * 3) * W, ky = gy - 78 + i * 10 + (up ? 12 : 0);
-      const fx = cx + s * (35 + i * 4 + (i === 0 ? 2 : 0)) * W, fy = gy - 1 - (i % 2) * 2 + wig * 0.4;
-      chain(B, [[cx + s * 8 * W, thy - 3 + m * 3, 4], [kx, ky + wig, 2.8], [fx, fy, 1.2]], legR, { dither: 0.1 });
+      const Wl = q ? (s > 0 ? 1.08 : 0.66) : W;
+      const kx = cx + s * (31 + i * 3) * Wl, ky = gy - 78 + i * 10 + (up ? 12 : 0);
+      const fx = cx + s * (35 + i * 4 + (i === 0 ? 2 : 0)) * Wl, fy = gy - 1 - (i % 2) * 2 + wig * 0.4;
+      chain(B, [[cx + s * 8 * Wl, thy - 3 + m * 3, 4], [kx, ky + wig, 2.8], [fx, fy, 1.2]], legR, { dither: 0.1 });
       B.px(kx, ky + wig - 1, R[5]);
       B.rect(fx - 1, fy, 3, 1, R[0]);
     }
   };
   legs(true);
   // abdomen
-  ball(B, cx - (side ? 10 : 0), aby, 25 * W + 2, 26, R, { dither: 0.18, fn: (x, y, i) => ((x + y) % 7 === 0 && hash2(x, y, 6) < 0.5 ? i - 1 : i) });
-  const axx = cx - (side ? 10 : 0);
+  ball(B, cx - (side ? 10 : q ? 6 : 0), aby, 25 * W + 2, 26, R, { dither: 0.18, fn: (x, y, i) => ((x + y) % 7 === 0 && hash2(x, y, 6) < 0.5 ? i - 1 : i) });
+  const axx = cx - (side ? 10 : q ? 6 : 0);
   // hourglass mark + egg sacs
   const pul = 0.5 + 0.5 * Math.sin(ph * TAU);
   poly(B, [[axx - 7 * W, aby - 14], [axx + 7 * W, aby - 14], [axx + 2, aby - 2], [axx + 8 * W, aby + 12], [axx - 8 * W, aby + 12], [axx - 2, aby - 2]], [glD, glD, gl, '#ff9af0', '#ffd0fa', '#fff'], { base: pul > 0.5 ? 3 : 2 });
   for (let i = 0; i < 6; i++) { const a = i * 1.1 + 0.3, ex = axx + Math.cos(a) * 17 * W, ey = aby + 8 + Math.sin(a) * 12; if (!up || ey > aby) ball(B, ex, ey, 3, 3, [glD, glD, gl, '#ff9af0', '#ffd0fa', '#fff']); }
   // cephalothorax
-  ball(B, cx + (side ? 8 : 0), thy, 16 * W + 1, 13, R, { dither: 0.12 });
+  ball(B, cx + (side ? 8 : q ? 5 : 0), thy, 16 * W + 1, 13, R, { dither: 0.12 });
   if (!up) {
-    const fo = side ? 9 : 0, hx = cx + fo, hy = thy + 6;
+    const fo = side ? 9 : q ? 6 : 0, hx = cx + fo, hy = thy + 6;
     ball(B, hx, hy, 11 * W + 1, 8, R);
     for (const s of side ? [1] : [-1, 1]) cap(B, hx + s * 4 * W, hy + 4, hx + s * 3 * W, hy + 13 + R_(P.open * 4), 2.6, 0.6, [R[5], R[5], R[4], '#f0e6ff', '#fff', '#fff']);
     const eyes = [[-6, -3, 3], [6, -3, 3], [-3, -5, 2], [3, -5, 2], [-9, 0, 2], [9, 0, 2]];
-    for (const [ex, ey, sz] of eyes) { if (side && ex < 0) continue; eye(B, hx + ex * W, hy + ey, gl, sz, sz > 2 ? 2 : 1); }
+    for (const [ex, ey, sz] of eyes) { if (side && ex < 0) continue; eye(B, hx + ex * (q && ex < 0 ? 0.7 : W), hy + ey, gl, sz, sz > 2 ? 2 : 1); }
     // crown spikes
     for (let i = -2; i <= 2; i++) poly(B, [[hx + i * 4 * W - 2, thy - 9], [hx + i * 4 * W, thy - 16 + Math.abs(i) * 2], [hx + i * 4 * W + 2, thy - 9]], goldR, { base: 3 });
   } else {
-    for (let i = -2; i <= 2; i++) poly(B, [[cx + i * 4 - 2, thy - 8], [cx + i * 4, thy - 13 + Math.abs(i)], [cx + i * 4 + 2, thy - 8]], R, { base: 3 });
+    for (let i = -2; i <= 2; i++) poly(B, [[cx + (q ? 5 : 0) + i * 4 - 2, thy - 8], [cx + i * 4, thy - 13 + Math.abs(i)], [cx + i * 4 + 2, thy - 8]], R, { base: 3 });
   }
   legs(false);
   halo(B, cx, gy - 40, 44, glD, 0.12, 5);
@@ -272,14 +273,14 @@ function pharaoh(k) {
 // ------------------------------------------------------------------ 5. Hydra (many necks)
 function hydra(k) {
   const { B, cx, gy, R, side, up, ph, P } = k;
-  const W = side ? 0.65 : 1, belly = mkRamp(['#3a4a10', '#7a8a28', '#b8c050', '#e0e090', '#f6f6c0']);
+  const q = k.q, W = side ? 0.65 : q ? 0.86 : 1, belly = mkRamp(['#3a4a10', '#7a8a28', '#b8c050', '#e0e090', '#f6f6c0']);
   const acid = '#c8ff40';
   // tail
   chain(B, [[cx - 24 * W, gy - 14, 8], [cx - 36 * W, gy - 8 + R_(Math.sin(ph * TAU) * 2), 5], [cx - 42 * W, gy - 18, 2]], R);
   // legs
   for (const s of [-1, 1]) { ball(B, cx + s * 22 * W, gy - 8, 9, 8, R); for (let i = -1; i <= 1; i++) B.rect(cx + s * 22 * W + i * 3, gy - 2, 2, 3, belly[4]); }
-  ball(B, cx, gy - 21, 33 * W, 17, R, { dither: 0.12, fn: (x, y, i) => ((x + y * 2) % 9 === 0 ? i + 1 : i) });
-  if (!up) ball(B, cx, gy - 14, 22 * W, 8, belly);
+  ball(B, cx - (q ? 3 : 0), gy - 21, 33 * W, 17, R, { dither: 0.12, fn: (x, y, i) => ((x + y * 2) % 9 === 0 ? i + 1 : i) });
+  if (!up) ball(B, cx + (q ? 2 : 0), gy - 14, 22 * W, 8, belly);
   else for (let i = -3; i <= 3; i++) poly(B, [[cx + i * 6 * W - 2, gy - 34], [cx + i * 6 * W, gy - 42], [cx + i * 6 * W + 2, gy - 34]], R, { base: 3 });
   const heads = [[-38, 48, 8.5], [-20, 64, 9.5], [0, 74, 12], [20, 63, 9.5], [38, 47, 8.5]];
   const order = [0, 4, 1, 3, 2];
@@ -287,7 +288,7 @@ function hydra(k) {
     const [dx, hh, hr] = heads[i];
     const sw = Math.sin(ph * TAU + i * 1.3) * 3.2;
     const bx = cx + dx * 0.55 * W, by = gy - 28;
-    let hx = cx + dx * 0.9 * W * (side ? 0.9 : 1) + sw + (side ? 12 + i * 2 : 0), hy = gy - hh + R_(Math.cos(ph * TAU + i) * 1.5) + R_(P.lunge * 10 * (i === 2 ? 1 : 0.6));
+    let hx = cx + dx * 0.9 * W * (side ? 0.9 : 1) + sw + (side ? 12 + i * 2 : q ? 7 + i : 0), hy = gy - hh + R_(Math.cos(ph * TAU + i) * 1.5) + R_(P.lunge * 10 * (i === 2 ? 1 : 0.6));
     const mx = (bx + hx) / 2 + (i - 2) * 7 * W, my = (by + hy) / 2 + 8;
     chain(B, [[bx, by, hr * 0.55 + 3], [mx, my, hr * 0.4 + 1.5], [hx, hy + 4, hr * 0.42 + 1]], R, { dither: 0.1 });
     for (let s = 1; s < 4; s++) B.px(R_(bx + (hx - bx) * s / 4 - 1), R_(by + (hy - by) * s / 4), R[5]);
@@ -295,11 +296,11 @@ function hydra(k) {
     if (!up) {
       const op = R_(P.open * hr * 0.5) + 1;
       ball(B, hx, hy, hr, hr * 0.78, R);
-      ball(B, hx + (side ? hr * 0.7 : 0), hy + hr * 0.55, hr * 0.62, hr * 0.42, R, { bias: -0.05 });
+      ball(B, hx + (side ? hr * 0.7 : q ? hr * 0.38 : 0), hy + hr * 0.55, hr * 0.62, hr * 0.42, R, { bias: -0.05 });
       cap(B, hx - hr * 0.4, hy + hr * 0.7, hx + hr * 0.4, hy + hr * 0.7 + op * 0.4, 1.6, 1.6, [belly[1], belly[1], belly[2], belly[3], belly[3], belly[3]]);
       B.rect(hx - hr * 0.35, hy + hr * 0.62, hr * 0.7, op, '#2a0a0a');
       for (const s of [-1, 1]) { B.px(hx + s * hr * 0.3, hy + hr * 0.62, '#fff'); B.px(hx + s * hr * 0.3, hy + hr * 0.62 + op, '#fff'); }
-      for (const s of side ? [1] : [-1, 1]) { eye(B, hx + s * hr * 0.42 + (side ? hr * 0.3 : 0) - 1, hy - hr * 0.2, '#ffe030', 2, 1); }
+      for (const s of side ? [1] : [-1, 1]) { eye(B, hx + s * hr * (q && s < 0 ? 0.3 : 0.42) + (side ? hr * 0.3 : q ? hr * 0.28 : 0) - 1, hy - hr * 0.2, '#ffe030', 2, 1); }
       for (const s of [-1, 1]) poly(B, [[hx + s * hr * 0.6, hy - hr * 0.5], [hx + s * hr * 1.3, hy - hr * 1.3], [hx + s * hr * 0.9, hy - hr * 0.2]], [belly[1], belly[2], belly[3], belly[3], belly[4], belly[4]], { base: 3 });
       if (hash2(i, 5, 2) > 0.35) B.px(hx + 1, hy + hr * 0.62 + op + 2 + ((k.f * 2 + i) % 3), acid);
     } else {
@@ -361,18 +362,23 @@ function frost(k) {
 
 // ------------------------------------------------------------------ 7. Mad Archmage (floating, orbiting tomes; fills the 64px frame)
 function archmage(k) {
-  const { B, cx, gy, R, side, up, br, ph, P } = k;
-  const W = side ? 0.7 : 1, hv = 2 + R_(br * 1.2), by = gy - hv;
+  const { B, gy, R, side, up, br, ph, P } = k;
+  const q = k.q, cx = k.cx + (q ? 2 : 0);
+  const W = side ? 0.7 : q ? 0.88 : 1, hv = 2 + R_(br * 1.2), by = gy - hv;
   const skin = rampOf('#e0b890'), white = rampOf('#e8e4f0'), cyan = '#60f0ff';
   const wood = rampOf('#7a4a20');
-  // rune circle
-  for (let i = 0; i < 26; i++) { const a = i / 26 * TAU + ph * 0.5, x = cx + Math.cos(a) * 26, y = gy + Math.sin(a) * 4; B.px(x, y, i % 3 ? R[3] : cyan); }
+  const glow = [cyan, cyan, '#b0fcff', '#e0ffff', '#fff', '#fff'];
+  // arcane backdrop: vertical rune ring behind the torso plus ground circle
+  halo(B, cx, gy - 30, 34, '#5a2ab0', 0.4, 5);
+  for (let i = 0; i < 56; i++) { const a = i / 56 * TAU + ph * 0.6, x = cx + Math.cos(a) * 28 * W, y = gy - 30 + Math.sin(a) * 28; if (i % 2 === 0) B.px(x, y, i % 8 === 0 ? '#ffffff' : i % 4 === 0 ? cyan : '#8a50e0'); }
+  for (let i = 0; i < 30; i++) { const a = i / 30 * TAU + ph * 0.5, x = cx + Math.cos(a) * 27, y = gy + Math.sin(a) * 4; B.px(x, y, i % 3 ? R[3] : cyan); }
   const tome = (i) => {
-    const a = ph * TAU + i * TAU / 3, x = cx + Math.cos(a) * 25, y = gy - 30 + Math.sin(a) * 7 - hv * 0.3;
+    const a = ph * TAU + i * TAU / 3, x = cx + Math.cos(a) * 26 * (q ? 0.9 : 1), y = gy - 32 + Math.sin(a) * 8 - hv * 0.3;
     return { x, y, front: Math.sin(a) > 0, a };
   };
   const drawTome = (t) => {
     const x = R_(t.x), y = R_(t.y);
+    halo(B, x, y, 8, cyan, 0.35, 3);
     B.rect(x - 5, y - 4, 11, 9, '#1a0a2a'); B.rect(x - 4, y - 3, 9, 7, '#6a2ab0'); B.rect(x - 4, y - 3, 4, 7, '#fff8e0'); B.rect(x + 1, y - 3, 4, 7, '#e8e0c8'); B.rect(x, y - 3, 1, 7, '#2a1408');
     B.px(x - 3, y - 2, cyan); B.px(x - 2, y - 1, cyan); B.px(x + 2, y - 1, cyan); B.px(x + 3, y + 1, cyan); B.px(x - 2, y + 1, cyan);
     B.px(x, y - 6 - (k.f % 2), cyan); B.px(x - 1, y - 7 - (k.f % 2), '#ffffff');
@@ -380,60 +386,64 @@ function archmage(k) {
   const T = [0, 1, 2].map(tome);
   for (const t of T) if (!t.front) drawTome(t);
   // flowing robe (wide, ragged hem)
-  poly(B, [[cx - 12 * W, by - 28], [cx + 12 * W, by - 28], [cx + 18 * W, by - 12], [cx + 21 * W, by - 1 + R_(br)], [cx + 11 * W, by - 4], [cx + 4, by + 1], [cx - 4, by - 4], [cx - 12 * W, by + 1], [cx - 21 * W, by - 2 - R_(br)], [cx - 18 * W, by - 13]], R, { base: 2, fn: (x, y, i) => (((x - cx + 40) >> 1) % 3 === 0 ? i - 1 : i) });
-  stroke(B, [[cx - 18 * W, by - 12], [cx - 21 * W, by - 2]], goldR[3]); stroke(B, [[cx + 18 * W, by - 12], [cx + 21 * W, by - 1]], goldR[3]);
+  poly(B, [[cx - 13 * W, by - 28], [cx + 13 * W, by - 28], [cx + 20 * W, by - 12], [cx + 24 * W, by - 1 + R_(br)], [cx + 12 * W, by - 4], [cx + 4, by + 1], [cx - 4, by - 4], [cx - 12 * W, by + 1], [cx - 24 * W, by - 2 - R_(br)], [cx - 20 * W, by - 13]], R, { base: 2, fn: (x, y, i) => (((x - cx + 40) >> 1) % 3 === 0 ? i - 1 : i) });
+  stroke(B, [[cx - 20 * W, by - 12], [cx - 24 * W, by - 2]], goldR[3]); stroke(B, [[cx + 20 * W, by - 12], [cx + 24 * W, by - 1]], goldR[3]);
   if (!up) {
-    B.rect(cx - 1, by - 27, 3, 26, goldR[2]);
-    box(B, cx - 12 * W, by - 16, 24 * W, 3, goldR, { base: 2 });
+    B.rect(cx - 1 + (q ? 2 : 0), by - 27, 3, 26, goldR[2]);
+    box(B, cx - 13 * W, by - 16, 26 * W, 3, goldR, { base: 2 });
+    ball(B, cx + (q ? 2 : 0), by - 14, 2.2, 2.2, glow);
     for (const dy of [-23, -20, -9, -6]) B.px(cx - 4 * (dy % 2 ? 1 : -1), by + dy, cyan);
     B.px(cx, by - 20, cyan); B.px(cx, by - 8, cyan);
   } else {
     stroke(B, [[cx - 5, by - 21], [cx, by - 29], [cx + 5, by - 21], [cx - 5, by - 21]], cyan);
     for (let i = 0; i < 5; i++) B.px(cx - 4 + i * 2, by - 15 + (i % 2) * 3, cyan);
   }
-  // shoulders / mantle
-  ball(B, cx, by - 28, 14 * W, 4.5, R, { bias: 0.1 });
-  stroke(B, [[cx - 13 * W, by - 28], [cx + 13 * W, by - 28]], goldR[3]);
+  // shoulders / mantle with gold trim
+  ball(B, cx, by - 28, 15 * W, 5, R, { bias: 0.1 });
+  stroke(B, [[cx - 14 * W, by - 28], [cx + 14 * W, by - 28]], goldR[3]);
+  for (const s of side ? [1] : [-1, 1]) ball(B, cx + s * 13 * W, by - 29, 3.2, 3.2, goldR);
   // arms: wide trumpet sleeves, hands with orbs / staff
   const r = P.raise;
   for (const s of side ? [1] : [-1, 1]) {
-    const sx = cx + s * 11 * W, sy = by - 28;
-    const hx = cx + s * 20 * W + (side ? 4 : 0), hy = by - 22 - r * 12 + (s > 0 ? R_(br) : -R_(br)) + P.lunge * 3;
-    cap(B, sx, sy, hx, hy, 5, 5.2, R, { fn: (x, y, i) => (((x + y) % 5 === 0) ? i - 1 : i) });
-    cap(B, (sx + hx) / 2 + s, (sy + hy) / 2 + 1, hx, hy, 5.2, 4.2, R);
-    ball(B, hx, hy + 1, 3.4, 3, goldR); B.rect(hx - 3, hy - 1, 7, 1, goldR[3]);
-    ball(B, hx, hy + 3.5, 2.8, 2.8, skin);
+    const sx = cx + s * 12 * W, sy = by - 28;
+    const hx = cx + s * 22 * W + (side ? 4 : q ? 2 : 0), hy = by - 22 - r * 12 + (s > 0 ? R_(br) : -R_(br)) + P.lunge * 3;
+    cap(B, sx, sy, hx, hy, 5.4, 5.6, R, { fn: (x, y, i) => (((x + y) % 5 === 0) ? i - 1 : i) });
+    cap(B, (sx + hx) / 2 + s, (sy + hy) / 2 + 1, hx, hy, 5.6, 4.6, R);
+    ball(B, hx, hy + 1, 3.6, 3.2, goldR); B.rect(hx - 3, hy - 1, 7, 1, goldR[3]);
+    ball(B, hx, hy + 3.5, 2.9, 2.9, skin);
     if (s > 0) {
-      // staff held in the right hand
+      // staff held in the right hand, crescent crown with a big glowing gem
       const stx = hx + (side ? 2 : 1);
-      B.line(stx, by + 1, stx, by - 56, wood[2], 2); B.line(stx, by + 1, stx, by - 56, wood[3], 1);
-      ball(B, stx + 0.5, by - 56, 4, 4, [cyan, cyan, '#b0fcff', '#e0ffff', '#fff', '#fff']);
-      halo(B, stx + 0.5, by - 56, 9, cyan, 0.35, 5);
-      B.px(stx - 3, by - 54, goldR[3]); B.px(stx + 4, by - 54, goldR[3]);
+      B.line(stx, by + 1, stx, by - 54, wood[2], 2); B.line(stx, by + 1, stx, by - 54, wood[3], 1);
+      stroke(B, [[stx - 4, by - 60], [stx - 5, by - 55], [stx - 3, by - 52], [stx + 1, by - 51]], goldR[3], 2); stroke(B, [[stx + 5, by - 60], [stx + 6, by - 55], [stx + 4, by - 52]], goldR[3], 2);
+      halo(B, stx + 0.5, by - 57, 11, cyan, 0.45, 5);
+      ball(B, stx + 0.5, by - 57, 4.2, 4.2, glow);
     } else if (!up) {
       const o = 3 + P.orbs * 2;
       halo(B, hx, hy - 8, 8 + P.orbs * 3, cyan, 0.4, 2);
-      ball(B, hx, hy - 8, o, o, [cyan, cyan, '#b0fcff', '#e0ffff', '#fff', '#fff']);
+      ball(B, hx, hy - 8, o, o, glow);
     }
   }
   // head
-  const hy = by - 35, fo = side ? 3 : 0;
-  ball(B, cx + fo, hy, 7.5 * W + 0.8, 8, up ? white : skin);
+  const hy = by - 36, fo = side ? 3 : q ? 2 : 0;
+  ball(B, cx + fo, hy, 7.8 * W + 0.8, 8, up ? white : skin);
   if (!up) {
     // wild beard + hair tufts
-    for (let i = 0; i < 7; i++) cap(B, cx + fo + (i - 3) * 2.8 * W, hy + 5, cx + fo + (i - 3) * 4 * W + R_(br), hy + 14 + (i % 2) * 4 - (Math.abs(i - 3) > 1 ? 3 : 0), 2.3, 0.8, white);
-    for (const s of side ? [-1] : [-1, 1]) cap(B, cx + fo + s * 7 * W, hy - 2, cx + fo + s * 11 * W, hy + 3 + R_(br), 2.2, 0.9, white);
-    eye(B, cx - 5 * W + fo, hy - 1, cyan, 3, 2); if (!side) eye(B, cx + 2, hy - 1, cyan, 3, 3);
+    for (let i = 0; i < 7; i++) cap(B, cx + fo + (i - 3) * 2.8 * W, hy + 5, cx + fo + (i - 3) * 4 * W + R_(br), hy + 14 + (i % 2) * 4 - (Math.abs(i - 3) > 1 ? 3 : 0), 2.4, 0.8, white);
+    for (const s of side ? [-1] : [-1, 1]) cap(B, cx + fo + s * 7 * W, hy - 2, cx + fo + s * 11 * W, hy + 3 + R_(br), 2.3, 0.9, white);
+    eye(B, cx - 5 * W + fo, hy - 1, cyan, 3, 2); if (!side) eye(B, cx + 2 + (q ? 1 : 0), hy - 1, cyan, 3, q ? 2 : 3);
     B.rect(cx - 1 + fo, hy + 3, 4, 1 + R_(P.open * 2), '#3a1010');
-    stroke(B, [[cx - 6 * W + fo, hy - 4], [cx - 2 * W + fo, hy - 3]], white[1]); if (!side) stroke(B, [[cx + 2, hy - 3], [cx + 6, hy - 5]], white[1]);
+    stroke(B, [[cx - 6 * W + fo, hy - 4], [cx - 2 * W + fo, hy - 3]], white[1]); if (!side) stroke(B, [[cx + 2 + fo, hy - 3], [cx + 6 + fo, hy - 5]], white[1]);
   } else { ball(B, cx, hy + 2, 8, 7, white); for (let i = 0; i < 5; i++) cap(B, cx + (i - 2) * 3.6, hy + 4, cx + (i - 2) * 4.2, hy + 14 + (i % 2) * 3, 2.4, 0.8, white); }
-  // hat
-  const tx = cx + 8 + R_(br);
-  poly(B, [[cx - 11 * W, hy - 4], [cx + 11 * W, hy - 4], [cx + 5 * W, hy - 12], [tx + 3, hy - 20], [tx - 4, hy - 19], [cx - 4, hy - 13]], R, { base: 2 });
-  ball(B, cx, hy - 4, 15 * W, 3.6, R, { bias: 0.1 });
-  B.rect(cx - 9 * W, hy - 7, 18 * W, 2, goldR[2]);
-  B.px(tx + 1, hy - 21, '#fff'); B.px(tx, hy - 22, cyan);
-  B.px(cx - 2, hy - 10, goldR[4]); B.px(cx - 1, hy - 11, goldR[4]); B.px(cx - 3, hy - 11, goldR[4]);
+  // hat: tall bent cone, wide brim, gold band, star
+  const tx = cx + 9 + R_(br);
+  poly(B, [[cx - 12 * W, hy - 4], [cx + 12 * W, hy - 4], [cx + 6 * W, hy - 13], [tx + 3, hy - 22], [tx - 4, hy - 21], [cx - 4, hy - 14]], R, { base: 2 });
+  poly(B, [[tx - 4, hy - 21], [tx + 3, hy - 22], [tx + 9, hy - 19], [tx + 5, hy - 17]], R, { base: 1 });
+  ball(B, cx, hy - 4, 17 * W, 4, R, { bias: 0.1 });
+  stroke(B, [[cx - 16 * W, hy - 4], [cx + 16 * W, hy - 4]], goldR[1]);
+  B.rect(cx - 10 * W, hy - 8, 20 * W, 2, goldR[2]);
+  B.px(tx + 7, hy - 20, '#fff'); B.px(tx + 6, hy - 21, cyan);
+  for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) B.px(cx - 2 + dx, hy - 11 + dy, goldR[4]);
   for (const t of T) if (t.front) drawTome(t);
 }
 
@@ -526,7 +536,7 @@ function hiddenOverlay(k, B, base) {
 export function hasBossSprite(def) { return !!(def && BOSS_DRAW[def.hiddenBase || def.id]); }
 
 /** boss ids that carry a hand-drawn three-quarter view (k.q set; dq = front-right, uq = back-right). */
-export const BOSS_QUARTER = new Set(['pharaoh', 'ignarok', 'demiurge', 'fallen_seraph']);
+export const BOSS_QUARTER = new Set(['pharaoh', 'ignarok', 'demiurge', 'fallen_seraph', 'mad_archmage', 'pride_echo', 'matriarch', 'hydra']);
 /** Buf that carries its native three-quarter twin (.nq); every later in-place or transforming pass (pose scale, death, flash, outline, aura) is mirrored onto the twin so quarterView() can return it. */
 class QBuf extends Buf {
   px(x, y, c) { if (this.nq) this.nq.px(x, y, c); super.px(x, y, c); }

@@ -47,6 +47,18 @@ export class GuildWorld {
   }
   join(gid, mid) { const g = this.guilds[gid]; if (!g || g.memberCount >= MAX_MEMBERS) return false; if (!g.members[mid]) { g.members[mid] = 'recruit'; g.memberCount++; } return true; }
   leave(gid, mid) { const g = this.guilds[gid]; if (!g || !g.members[mid]) return false; if (g.leader === mid) return false; delete g.members[mid]; g.memberCount--; return true; }
+  /** leader only: dissolves a player guild. Territory is freed, relations/wars/alliances are cleaned up, funds go back to the wallet. */
+  disband(gid, actor, wallet) {
+    const g = this.guilds[gid]; if (!g || g.ai || !this.can(gid, actor, 'disband')) return { ok: false };
+    const funds = Math.floor(g.funds || 0); if (wallet) wallet.gold += funds;
+    delete this.guilds[gid];
+    for (const k of Object.keys(this.rel)) if (k.split('|').includes(gid)) delete this.rel[k];
+    for (const k of Object.keys(this.alliances)) if (k.split('|').includes(gid)) delete this.alliances[k];
+    for (const t of Object.keys(this.territory)) if (this.territory[t] === gid) this.territory[t] = null;
+    this.wars = this.wars.filter(w => w.a !== gid && w.b !== gid);
+    if (this.playerGuildId === gid) this.playerGuildId = null;
+    this._log({ e: 'disband', g: gid }); return { ok: true, refund: funds };
+  }
   can(gid, actor, perm) { const g = this.guilds[gid]; const r = g && g.members[actor]; return !!r && PERMS[r].includes(perm); }
   setRank(gid, actor, target, rank) { const g = this.guilds[gid]; if (!this.can(gid, actor, 'promote') || !g.members[target] || !RANKS.includes(rank) || rank === 'leader') return false; g.members[target] = rank; return true; }
   deposit(gid, actor, amt, wallet) { const g = this.guilds[gid]; if (!this.can(gid, actor, 'deposit') || amt <= 0 || (wallet && wallet.gold < amt)) return false; if (wallet) wallet.gold -= amt; g.funds += amt; this._lvl(g); this.progress('fund', amt, gid); return true; }

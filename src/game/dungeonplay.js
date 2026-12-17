@@ -165,7 +165,7 @@ export function installDungeon(Game) {
   P.setupHazards = function (def) {
     this.hz = []; this.hzWarn = {}; this.hzDef = null; this.hzStay = 0;
     const hd = HAZARDS[def.hazard]; if (!hd || def.kind === 'city' || def.id === 'colosseum_of_sins') return;
-    this.hzDef = hd; this.hz = placeHazards(this.map, def, hd, { mul: this.run?.fx?.hazardMul || 1, max: 30 });
+    this.hzDef = hd; this.hz = placeHazards(this.map, def, hd, { mul: this.run?.fx?.hazardMul || 1, max: Math.round(30 * (def.kind === 'dungeon' ? 2 : (def.sizeK || 1))) });
   };
   P.hazardHit = function (hd, z) {
     const p = this.player; if (p.iframes > 0 || p.dead) { this.floatText(p.x, p.y - 22, this.t('hz.dodged'), '#9cf'); return; }

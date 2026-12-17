@@ -11,6 +11,7 @@ export function installExtra(ui) {
   ui.register('ascension', { title: 'win.ascension', w: 560, build(body) {
     const render = () => {
       body.innerHTML = ''; const c = g.char; if (!c) return; ui.c2?.ascSummary?.(body);
+      if (c.flags?.ending) body.append(h('button', { class: 'ds-btn sm', id: 'asc-ending', text: '★ ' + (g.lang === 'th' ? 'ดูตอนจบอีกครั้ง' : 'Replay ending'), onclick: () => ui.show('ending', { sin: c.sin, hidden: !!c.flags.endings?.[c.sin]?.hidden }) }));
       body.append(h('div', { class: 'ds-tabs' }, ...['paragon', 'awaken', 'prestige'].map(k => h('button', { class: 'ds-tab' + (tab === k ? ' on' : ''), text: ui.t('asc.' + k), onclick: () => { tab = k; render(); } }))));
       if (tab === 'paragon') {
         const pg = c.paragon || { lvl: 0, points: 0, alloc: {} };
@@ -65,6 +66,6 @@ export function installExtra(ui) {
     body.append(...[h('h3', { text: ui.t(a.win ? 'arena.victory' : 'arena.defeat') }), h('p', { text: `${ui.t('arena.' + a.mode)} — ${ui.t('arena.cleared')}: ${a.mode === 'survival' ? Math.max(0, a.wave - 1) : a.won}` }),
       a.ratingDelta != null ? h('p', { text: `${ui.t('arena.rating')}: ${g.arenaRating()} (${a.ratingDelta >= 0 ? '+' : ''}${a.ratingDelta})` }) : null, h('p', { text: '◈ +' + a.reward }), (a.tokens != null && a.mode !== 'boss') || a.tokens ? h('p', { class: 'arena-tokens', text: `${ui.t('bc.tokens')}: +${a.tokens || 0}${' (' + (g.wpMeta?.()?.wallet?.arena ?? 0) + ')'}` }) : null, a.summary ? h('p', { class: 'dim', text: a.summary }) : null,
       h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn', text: ui.t('arena.again'), onclick: () => { ui.close('arenaResult'); g.startArena(a.mode); } }), h('button', { class: 'ds-btn', text: ui.t('arena.leave'), onclick: () => { ui.close('arenaResult'); g.loadMap('town', ARENA_ID); } }))].filter(Boolean));
-    return () => { }; } });
+    return () => { }; }, onClose() { if (g.player?.dead && g.state === 'play') g.respawn('town'); } });
 }
 const ARENA_ID = 'colosseum_of_sins';

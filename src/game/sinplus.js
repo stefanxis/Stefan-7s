@@ -35,7 +35,7 @@ export function installSinPlus(Game) {
     this.fx('explosions/big-explosion', p.x, p.y); this.shake(0.8, 8); this.announce(this.t('res.awakened') || 'Sin Awakened', '#ff5aa0'); this.emit('autosave'); return true;
   };
   P.allocParagon = function (k, n = 1) {
-    const c = this.char, pg = c.paragon; if (!pg || pg.points <= 0) return false; n = Math.min(n, pg.points); pg.alloc[k] = (pg.alloc[k] || 0) + n; pg.points -= n; this.recalc(); return true;
+    const c = this.char, pg = c.paragon; if (!pg || pg.points <= 0 || !['hp', 'atk', 'matk', 'def', 'mdef', 'crit', 'critDmg', 'cdr'].includes(k)) return false; n = Math.max(1, Math.min(n | 0, pg.points)); pg.alloc[k] = (pg.alloc[k] || 0) + n; pg.points -= n; this.recalc(); return true;
   };
   P.resetParagon = function () {
     const c = this.char, pg = c.paragon; if (!pg) return; const cost = 500 * Math.max(1, pg.lvl); if (c.gold < cost) return false;

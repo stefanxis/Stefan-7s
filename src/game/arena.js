@@ -92,7 +92,7 @@ export function installArena(Game) {
     if (win) { this.fx('ui/confetti', p.x, p.y - 10); this.announce(this.t('arena.victory') || 'Victory!', '#ffd84a'); }
     if (!win && a.ratingDelta != null) this.ui.toast(`${this.t('arena.rating')}: ${f.arenaRating} (${a.ratingDelta})`, 'bad');
     this.emit('arenaEnd', { mode: a.mode, win, wave: a.wave });
-    this.later(1.6, () => { if (!this.player.dead) this.ui.show('arenaResult', { ...a, win }); });
+    this.later(1.6, () => { if (this.arena === a) { this.ui.close('death'); this.ui.show('arenaResult', { ...a, win }); } });
   };
   // Team battle glue. Foes and allies share the monster AI (melee cone, tank, charger dash, ranged projectile, caster zone); the AI
   // is aimed at m.teamTarget and every hit goes through real damage rules: hitPlayer for the player, hitMonster for foes,
@@ -154,7 +154,7 @@ export function installArena(Game) {
     const a = this.arena; if (!a || a.over) return; a.over = true; if (this.sim && this.sim.raid && !win) this.sim.finishRaid(false); this.arenaPayTokens(a, win); a.won = win ? 1 : 0;
     a.summary = win && this.raidResult ? `${this.t('ui.raidGrade')} ${this.raidResult.grade} · ${Math.round(this.raidResult.playerShare * 100)}%${this.raidResult.top[0] ? ' · MVP ' + this.raidResult.top[0].name : ''}` : this.t('ui.raidLost');
     if (win) { this.fx('ui/confetti', this.player.x, this.player.y - 10); this.announce(this.t('arena.victory'), '#ffd84a'); } this.emit('arenaEnd', { mode: 'raid', win });
-    this.later(1.6, () => this.ui.show('arenaResult', { ...a, win }));
+    this.later(1.6, () => { if (this.arena === a) { this.ui.close('death'); this.ui.show('arenaResult', { ...a, win }); } });
   };
   P.updateArena = function (dt) {
     const a = this.arena; if (!a || a.over || this.mapDef.id !== ARENA_MAP) { if (a && this.mapDef.id !== ARENA_MAP) this.arena = null; return; }
@@ -224,7 +224,7 @@ export function installArena(Game) {
     const a = this.arena; if (a.over) return; a.over = true; const p = this.player, f = this.char.flags; const gold = Math.round((win ? 1 : 0.25) * p.lvl * 160 * a.ratio); this.char.gold += gold; a.reward = gold; this.arenaPayTokens(a, win); this.emit('arenaEnd', { mode: 'guildwar', win });
     const G = this.guilds?.guilds, gp = G?.[this.guilds.playerGuildId]; if (gp) { if (win) gp.wins = (gp.wins || 0) + 1; else gp.losses = (gp.losses || 0) + 1; } f.warWins = (f.warWins || 0) + (win ? 1 : 0); this.guilds?.progress?.('war', 1);
     a.summary = `${this.t('gw.score')} ${Math.round(a.score[0])} - ${Math.round(a.score[1])}`; this.announce(this.t(win ? 'gw.win' : 'gw.lose'), win ? '#ffd84a' : '#f88', a.summary); a.won = win ? 1 : 0;
-    this.later(1.6, () => { if (!this.player.dead || true) this.ui.show('arenaResult', { ...a, win }); });
+    this.later(1.6, () => { if (this.arena === a) { this.ui.close('death'); this.ui.show('arenaResult', { ...a, win }); } });
   };
 
   // ---- Boss arena: replay (reduced rewards, anti-farm) and challenge modes -------------------------------------------------
@@ -275,7 +275,7 @@ export function installArena(Game) {
     a.reward = rw.gold; a.summary = `${win ? this.t('bc.complete') : this.t('bc.failed.' + ch.failed)} · ${ch.kills.length} ${this.t('bc.kills')} · ◈ ${rw.gold} · ${got} ${this.t('bc.tokens')}${imp.newTime || imp.newKills ? ' · ' + this.t('res.newBest') : ''}`; a.won = ch.kills.length;
     this.arenaFinish(win && !ch.failed);
   };
-  P.arenaFinish = function (win) { const a = this.arena; if (a.over) return; a.over = true; if (win) { this.fx('ui/confetti', this.player.x, this.player.y - 10); this.announce(this.t('arena.victory'), '#ffd84a'); } this.emit('arenaEnd', { mode: 'boss', win }); this.later(2.0, () => { this.ui.show('arenaResult', { ...a, win }); if (a.res) this.ui.show('bossResult', a.res); }); };
+  P.arenaFinish = function (win) { const a = this.arena; if (a.over) return; a.over = true; if (win) { this.fx('ui/confetti', this.player.x, this.player.y - 10); this.announce(this.t('arena.victory'), '#ffd84a'); } this.emit('arenaEnd', { mode: 'boss', win }); this.later(2.0, () => { if (this.arena !== a) return; this.ui.close('death'); this.ui.show('arenaResult', { ...a, win }); if (a.res) this.ui.show('bossResult', a.res); }); };
 
   // HUD for arena fights (DPS meter, challenge timers, guild war score)
   P.drawFightHud = function (ctx) {

@@ -70,7 +70,7 @@ export const moveMul = e => (e.status?.slow ? 1 - 0.45 * Math.min(1, e.status.sl
 /** raw damage (dots, hazards) with no formula */
 export function dealRaw(g, e, amount, color, o = {}) {
   if (e.dead || e.invuln) return 0; e.hp -= amount; g.floatText(e.x, e.y - (e.h || 16), String(amount), color || '#fff', o.dot ? 0.7 : 1);
-  if (e.hp <= 0) g.kill(e, o.src); return amount;
+  if (e.hp <= 0) { if (e === g.player) { if (!e.dead) g.playerDie(); } else g.kill(e, o.src); } return amount; // a DoT (burn/poison/bleed) that kills the player must go through playerDie, not the monster kill path (crashed on m.def.look)
 }
 
 // --- elemental reactions (GDD 9): an element hitting a target that carries a matching status triggers a bonus effect -------------------

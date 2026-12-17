@@ -91,7 +91,7 @@ export class SaveManager {
   _err(m) { this.errorLog.push({ t: this.now(), m: String(m).slice(0, 200) }); if (this.errorLog.length > 50) this.errorLog.shift(); }
   _k(slot, s = '') { return 'ds:slot' + slot + s; }
   _chk(slot) { if (!(slot >= 0 && slot < SLOTS && Number.isInteger(slot))) throw new RangeError('bad slot'); }
-  _env(slot, data) { const clean = stripSecrets(data); const meta = { name: clean.char && clean.char.name, cls: clean.char && clean.char.cls, lvl: clean.char && clean.char.lvl, savedAt: this.now(), slot }; return { v: SAVE_VERSION, meta, sum: checksum(clean), data: clean }; }
+  _env(slot, data) { const clean = stripSecrets(data); const meta = { name: clean.char && clean.char.name, cls: clean.char && clean.char.cls, lvl: clean.char && clean.char.lvl, sin: clean.char && clean.char.sin, map: clean.meta && clean.meta.map, savedAt: this.now(), slot }; return { v: SAVE_VERSION, meta, sum: checksum(clean), data: clean }; }
   _parse(txt) {
     if (txt == null) return { ok: false, error: 'missing' };
     let env; try { env = JSON.parse(txt); } catch (e) { return { ok: false, error: 'parse' }; }
