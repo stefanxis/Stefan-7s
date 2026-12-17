@@ -159,7 +159,13 @@ export class Game {
   elPalette(el) { const c = EL_COLOR[el] || '#fff'; return ['#201020', this.mixHex(c, '#000', 0.5), this.mixHex(c, '#000', 0.2), c, this.mixHex(c, '#fff', 0.4), this.mixHex(c, '#fff', 0.7), '#ffffff']; }
   mixHex(a, b, t) { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
   floatText(x, y, text, color = '#fff', size = 1) { if (!this.settings.showDamage && !/^[+A-Za-z]/.test(text)) return; this.floats.push({ x, y, text, color, size, t: 0, vx: (this.rnd() - 0.5) * 10 }); if (this.floats.length > 60) this.floats.shift(); }
-  announce(text, color = '#fff', sub = '') { this.announceQ.push({ text, color, sub, t: 0 }); }
+  announce(text, color = '#fff', sub = '') {
+    const q = this.announceQ;
+    // coalesce repeats and keep the queue short so rapid events (multi level-ups) do not pile up
+    const dup = q.find((x, i) => i > 0 && x.text === text); if (dup) { dup.sub = sub || dup.sub; return; }
+    if (q.length >= 4) q.splice(1, q.length - 3);
+    q.push({ text, color, sub, t: 0 });
+  }
   addZone(z) { this.zones.push(z); }
   spawnProjectile(o) { if (this.projectiles.length > 160) return; this.projectiles.push({ life: 1.5, size: 3, pierce: 0, hit: new Set(), t: 0, ...o }); }
   spawnMinion(id, x, y, dur, mul) {

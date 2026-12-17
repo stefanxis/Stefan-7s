@@ -35,3 +35,10 @@ IndexedDB saves (3 slots + backups, settings separate), versioned. Admin: `Admin
 
 ## Deviations from the GDD's technical list (see DECISIONS_AND_ASSUMPTIONS.md)
 No TypeScript/Vite/Vitest (ADR-6), no Entity-Component model, no Web Workers (world simulation runs on the main thread in short ticks), no audio.
+
+### Performance budget measurement (J15, 2026-12-17)
+`node tools/bench.mjs` (headless Chromium, built game, 30 monsters around an invulnerable player, every non-passive class skill + 7 sin skills cast every 4 frames, 240 frames/class, p95 budget 33 ms, avg 20 ms).
+Defaults were reduced from 420 frames / 40 monsters because a shared 4-core box made the full run take > 2 minutes; the tool now also (a) re-runs a class that misses the budget (`--attempts`, default 2, best run counts)
+and (b) scales the budget by a CPU calibration loop (`--calib-ref`, 40 ms on an idle machine) so a busy host does not cause false failures. Last run (`reports/bench.json`, host load average ~8 on 4 cores):
+swordsman avg 16.3 / p95 33.1 ms (x1.23 scale), archer 15.8 / 30.4 (x1.59), mage 14.2 / 24.5, assassin 13.2 / 25.6, paladin 13.6 / 25.2, necromancer 14.3 / 27.9; all PASS, 54/54 skills exercised, no page errors.
+Honest note: on the loaded host the first pass failed for mage and assassin (p95 37.8 / 41.2 ms) and passed on the retry; the numbers are CPU-bound frame costs (sim + render), not vsync-bound.

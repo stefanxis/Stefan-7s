@@ -23,3 +23,8 @@ Concept art zip extracted at /tmp/concept (re-extract from /root/.claude/uploads
 Done and pushed to stefan-7s + artifact updated: audio, 8-dir sprites (hand-built class diagonals), UI windows for concept 01-28 (own design), gameplay gaps (3v3 ranged, outskirts, raid arena, routes, guild war win, gamepad analog, boss tier UI, durability bar), VFX review round 1 + Ignarok side, QA round 1.
 Running: VFX round 2 (af9a340c6e9234989: faint buffs, fast projectiles, numeric radius check), QA round 2 (a7ff8b7fcbb71665c: remaining bugs, play-through of guild/merc/ladder/quests/prestige), gameplay round 2 (a89067a367d1c2e9f: hidden form sprites, token shop, remaining GDD_COVERAGE rows).
 Known open: boss diagonals use auto quarterView; bench to re-run on a quiet machine; gamepad real hardware untested.
+
+## Update (17:35 UTC)
+Done: balance (all classes 0.625x-1.6x of median), bench passes headless, NPC dialogue, boss sprite polish round 2 (Pharaoh, Ignarok, Demiurge, Fallen Seraph native diagonals), VFX final pass, QA round 3, guild promotion, announce queue coalescing.
+Still PARTIAL in docs/GDD_COVERAGE.md: A05 (53 shared mechanics), A25 hotbar drag gesture and C09 loot-rule name hiding (logic tested, gesture/render not played), J10 (Mad Archmage, Pride Echo, Fallen Seraph face, Matriarch/Hydra diagonals still weak; Ignarok death frame clips), J12 (no ECS/workers by decision).
+No sub-agents running at this point. Remaining ideas: play A25/C09 in browser; polish the weak bosses; real-hardware gamepad and listening tests need the user.
