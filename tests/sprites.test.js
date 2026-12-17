@@ -1,0 +1,162 @@
+// Sprite generator tests. Needs a canvas implementation: uses @napi-rs/canvas if installed (tooling only), otherwise skips.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+let ok = false;
+try {
+  const { Canvas } = await import('@napi-rs/canvas');
+  globalThis.OffscreenCanvas = Canvas;
+  ok = true;
+} catch { /* no node canvas -> skip */ }
+const opts = { skip: ok ? false : '@napi-rs/canvas not installed (npm i --no-save @napi-rs/canvas)' };
+
+const spr = ok ? await import('../src/art/sprites.js') : null;
+const pal = await import('../src/art/palette.js');
+
+const frameData = (sheet, dir, anim, f) => {
+  const r = spr.frameRect(sheet.meta, dir, anim, f);
+  return sheet.canvas.getContext('2d').getImageData(r.sx, r.sy, r.sw, r.sh).data;
+};
+const nonEmpty = (d) => { let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; };
+const same = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+const hashSheet = (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619); return h >>> 0; };
+
+test('palette helpers', () => {
+  assert.equal(pal.mix('#000000', '#ffffff', 0.5), '#808080');
+  assert.equal(pal.ramp('#44aa44', 4).length, 4);
+  assert.match(pal.hsl(120, 0.5, 0.5), /^#[0-9a-f]{6}$/);
+  assert.ok(pal.shade('#808080', 0.5) > '#808080' && pal.shade('#808080', -0.5) < '#808080');
+  assert.equal(pal.RARITY_COLORS.length, 7);
+  for (const s of ['pride', 'greed', 'lust', 'envy', 'gluttony', 'wrath', 'sloth']) assert.ok(pal.SIN_COLORS[s]);
+  for (const c of ['swordsman', 'archer', 'mage', 'assassin', 'paladin', 'necromancer']) assert.ok(pal.CLASS_COLORS[c]);
+});
+
+test('character sheets: meta, dims, non-empty, frames differ', opts, () => {
+  for (const cls of ['swordsman', 'archer', 'mage', 'assassin', 'paladin', 'necromancer']) {
+    const sh = spr.makeCharacterSheet(cls, { sin: 'wrath', seed: 5 });
+    const m = sh.meta;
+    assert.equal(m.fw, 32); assert.equal(m.fh, 32); assert.deepEqual(m.pivot, { x: 16, y: 29 });
+    assert.deepEqual(m.dirs, ['down', 'up', 'side']); assert.equal(m.cols, 6);
+    assert.equal(sh.canvas.width, 6 * 32); assert.equal(sh.canvas.height, 3 * 7 * 32);
+    const want = { idle: [4, 6, true], walk: [6, 10, true], attack: [5, 14, false], cast: [5, 12, false], hit: [2, 10, false], death: [6, 8, false], dodge: [4, 14, false] };
+    for (const [a, [fr, fps, loop]] of Object.entries(want)) {
+      assert.equal(m.anims[a].frames, fr); assert.equal(m.anims[a].fps, fps); assert.equal(m.anims[a].loop, loop);
+    }
+    assert.equal(spr.ANIMS.length, 7);
+    for (const dir of m.dirs) for (const a of Object.keys(m.anims)) {
+      const frames = [];
+      for (let f = 0; f < m.anims[a].frames; f++) { const d = frameData(sh, dir, a, f); assert.ok(nonEmpty(d) > 20, `${cls} ${dir} ${a} ${f} empty`); frames.push(d); }
+      for (let i = 0; i < frames.length; i++) for (let j = i + 1; j < frames.length; j++) assert.ok(!same(frames[i], frames[j]), `${cls} ${dir} ${a}: frames ${i} and ${j} identical`);
+    }
+    // directions differ
+    assert.ok(!same(frameData(sh, 'down', 'idle', 0), frameData(sh, 'up', 'idle', 0)));
+    assert.ok(!same(frameData(sh, 'down', 'idle', 0), frameData(sh, 'side', 'idle', 0)));
+  }
+});
+
+test('classes have distinct silhouettes', opts, () => {
+  const sil = (cls) => { const d = frameData(spr.makeCharacterSheet(cls, { seed: 1 }), 'down', 'idle', 0); const s = []; for (let i = 3; i < d.length; i += 4) s.push(d[i] ? 1 : 0); return s; };
+  const all = ['swordsman', 'archer', 'mage', 'assassin', 'paladin', 'necromancer'].map(sil);
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    let diff = 0; for (let k = 0; k < all[i].length; k++) if (all[i][k] !== all[j][k]) diff++;
+    assert.ok(diff > 40, `silhouettes ${i} and ${j} too similar (${diff})`);
+  }
+});
+
+test('character determinism + seed/sin/tint variation', opts, () => {
+  const a = hashSheet(spr.makeCharacterSheet('mage', { sin: 'greed', seed: 9 }).canvas);
+  const b = hashSheet(spr.makeCharacterSheet('mage', { sin: 'greed', seed: 9 }).canvas);
+  assert.equal(a, b);
+  assert.notEqual(a, hashSheet(spr.makeCharacterSheet('mage', { sin: 'wrath', seed: 9 }).canvas));
+  assert.notEqual(a, hashSheet(spr.makeCharacterSheet('mage', { sin: 'greed', seed: 9, armorTint: '#ff0000' }).canvas));
+  assert.notEqual(a, hashSheet(spr.makeCharacterSheet('mage', { sin: 'greed', seed: 9, weaponType: 'wand' }).canvas));
+});
+
+test('every weaponType renders', opts, () => {
+  for (const w of ['sword', 'greatsword', 'dagger', 'bow', 'crossbow', 'staff', 'wand', 'mace', 'hammer', 'spear', 'scythe', 'tome', 'shield-sword', 'claws']) {
+    const sh = spr.makeCharacterSheet('swordsman', { weaponType: w });
+    assert.ok(nonEmpty(frameData(sh, 'side', 'attack', 3)) > 20, w);
+  }
+});
+
+test('frameRect', () => {
+  const meta = { fw: 32, fh: 32, dirs: ['down', 'up', 'side'], animList: ['idle', 'walk'], anims: { idle: { index: 0, frames: 4 }, walk: { index: 1, frames: 6 } }, cols: 6 };
+  assert.deepEqual(spr.frameRect(meta, 'side', 'walk', 3), { sx: 96, sy: (2 * 2 + 1) * 32, sw: 32, sh: 32 });
+  assert.deepEqual(spr.frameRect(meta, 'down', 'idle', 5), { sx: 32, sy: 0, sw: 32, sh: 32 });
+});
+
+const BODIES = ['blob', 'beast', 'humanoid', 'undead', 'bat', 'insect', 'elemental', 'demon', 'dragon', 'golem', 'plant', 'fish', 'wisp', 'skull'];
+test('monster sheets: 14 bodies, meta, non-empty, frames differ, determinism', opts, () => {
+  for (const [i, body] of BODIES.entries()) {
+    const def = { id: 'fx-' + body, size: 20 + i, look: { body, seed: i + 3, palette: ['#102030', '#305070', '#5080a0', '#80b0d0', '#c0e0f0'] } };
+    const sh = spr.makeMonsterSheet(def);
+    const m = sh.meta, fw = Math.ceil((def.size + 8) / 8) * 8;
+    assert.equal(m.fw, fw); assert.equal(m.fh, fw); assert.equal(m.cols, 5);
+    assert.deepEqual(Object.keys(m.anims), ['idle', 'walk', 'attack', 'hit', 'death']);
+    assert.equal(m.anims.idle.frames, 4); assert.equal(m.anims.walk.frames, 4); assert.equal(m.anims.attack.frames, 4); assert.equal(m.anims.hit.frames, 2); assert.equal(m.anims.death.frames, 5);
+    assert.equal(sh.canvas.height, 3 * 5 * fw);
+    for (const dir of m.dirs) for (const a of Object.keys(m.anims)) {
+      const frames = [];
+      for (let f = 0; f < m.anims[a].frames; f++) { const d = frameData(sh, dir, a, f); assert.ok(nonEmpty(d) > 5, `${body} ${dir} ${a} ${f} empty`); frames.push(d); }
+      for (let x = 0; x < frames.length; x++) for (let y = x + 1; y < frames.length; y++) assert.ok(!same(frames[x], frames[y]), `${body} ${dir} ${a}: frames ${x}/${y} identical`);
+    }
+    assert.equal(hashSheet(sh.canvas), hashSheet(spr.makeMonsterSheet(def).canvas), body + ' determinism');
+  }
+});
+
+test('monster sheet robust to missing fields', opts, () => {
+  for (const def of [{}, { look: {} }, { size: 99, look: { body: 'nope' } }, { id: 'x', size: 3 }]) {
+    const sh = spr.makeMonsterSheet(def);
+    assert.ok(sh.meta.fw >= 24 && sh.meta.fw % 8 === 0);
+    assert.ok(nonEmpty(frameData(sh, 'down', 'idle', 0)) > 5);
+  }
+});
+
+test('boss sheets', opts, () => {
+  for (const body of ['dragon', 'golem', 'demon', 'undead', 'beast']) {
+    const sh = spr.makeBossSheet({ id: 'b-' + body, size: 56, look: { body, seed: 4 } });
+    const m = sh.meta;
+    assert.ok(m.fw >= 64 && m.fw <= 96);
+    assert.deepEqual(Object.keys(m.anims), ['idle', 'walk', 'attack', 'slam', 'cast', 'hit', 'death']);
+    assert.ok(sh.enrageCanvas && sh.enrageCanvas.width === sh.canvas.width);
+    assert.notEqual(hashSheet(sh.canvas), hashSheet(sh.enrageCanvas));
+    for (const dir of m.dirs) for (const a of Object.keys(m.anims)) {
+      const frames = [];
+      for (let f = 0; f < m.anims[a].frames; f++) { const d = frameData(sh, dir, a, f); assert.ok(nonEmpty(d) > 30, `${body} ${dir} ${a} ${f}`); frames.push(d); }
+      for (let x = 0; x < frames.length; x++) for (let y = x + 1; y < frames.length; y++) assert.ok(!same(frames[x], frames[y]), `${body} ${dir} ${a}: ${x}/${y} identical`);
+    }
+  }
+  assert.equal(spr.makeBossSheet({ size: 64 }).meta.fw, 96);
+  assert.equal(spr.makeBossSheet({ size: 40 }).meta.fw, 64);
+  assert.equal(spr.makeBossSheet({ size: 200 }).meta.fw <= 96, true);
+});
+
+test('every data boss draws non-empty frames for down/up/side (bespoke sprites)', opts, async () => {
+  const { BOSSES } = await import('../src/data/monsters.js');
+  assert.ok(BOSSES.length >= 15);
+  for (const def of BOSSES) {
+    const sh = spr.makeBossSheet(def);
+    const m = sh.meta;
+    assert.deepEqual(m.dirs, ['down', 'up', 'side']);
+    for (const dir of ['down', 'up', 'side']) for (const a of Object.keys(m.anims)) for (let f = 0; f < m.anims[a].frames; f++) {
+      assert.ok(nonEmpty(frameData(sh, dir, a, f)) > 150, `${def.id} ${dir} ${a} ${f} empty/too sparse`);
+    }
+    // directions must differ visibly
+    const d = frameData(sh, 'down', 'idle', 0), u = frameData(sh, 'up', 'idle', 0), sd = frameData(sh, 'side', 'idle', 0);
+    assert.ok(!same(d, u) && !same(d, sd), `${def.id} directions identical`);
+  }
+});
+
+test('npc sheet', opts, () => {
+  for (const id of ['blacksmith', 'potion-seller', 'guild-master', 'someone']) {
+    const sh = spr.makeNpcSheet({ id });
+    assert.equal(sh.meta.anims.idle.frames, 4); assert.deepEqual(sh.meta.dirs, ['down']);
+    assert.equal(sh.canvas.width, 4 * 32); assert.equal(sh.canvas.height, 32);
+    for (let f = 0; f < 4; f++) assert.ok(nonEmpty(frameData(sh, 'down', 'idle', f)) > 20);
+  }
+});
+
+test('exportSheetPNG', opts, () => {
+  const url = spr.exportSheetPNG(spr.makeNpcSheet({ id: 'x' }).canvas);
+  assert.ok(url.startsWith('data:image/png;base64,'));
+});

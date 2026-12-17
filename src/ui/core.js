@@ -1,0 +1,56 @@
+// Tiny DOM helpers + UI manager (windows, tooltips, toasts, dialogs). No framework; windows re-render on demand only.
+export function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  if (attrs) for (const k in attrs) { const v = attrs[k]; if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v); else if (k.startsWith('on')) e.addEventListener(k.slice(2).toLowerCase(), v); else if (k === 'html') e.innerHTML = v; else if (k === 'text') e.textContent = v; else e.setAttribute(k, v === true ? '' : v); }
+  for (const c of kids.flat(3)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return e;
+}
+export const RCOL = ['#9d9d9d', '#5fd35f', '#4a90ff', '#b45cff', '#ff9a2e', '#ff4d6a', '#fff3a8'];
+export const RNAME = [{ en: 'Common', th: 'ธรรมดา' }, { en: 'Uncommon', th: 'ไม่ธรรมดา' }, { en: 'Rare', th: 'หายาก' }, { en: 'Epic', th: 'เอพิค' }, { en: 'Legendary', th: 'ตำนาน' }, { en: 'Mythic', th: 'มิธิค' }, { en: 'Divine', th: 'เทพ' }];
+
+export class UI {
+  constructor(root, game) {
+    this.g = game; this.root = root; this.windows = {}; this.open = []; this.toastQ = [];
+    this.layer = h('div', { id: 'ui-layer', class: 'ds-root' }); root.append(this.layer);
+    this.tip = h('div', { class: 'ds-tooltip', id: 'ds-tip', role: 'tooltip' }); this.tip.style.display = 'none'; this.layer.append(this.tip);
+    this.toasts = h('div', { id: 'ds-toasts', 'aria-live': 'polite' }); this.layer.append(this.toasts);
+    this.modalHost = h('div', { id: 'ds-modals' }); this.layer.append(this.modalHost);
+    addEventListener('mousemove', e => this.moveTip(e));
+  }
+  t(k, v) { return this.g.t(k, v); }
+  name(o) { return o ? (o[this.g.lang] || o.en || '') : ''; }
+  get blocking() { return this.open.length > 0 || this.modalHost.children.length > 0; }
+  showTip(html, e) { this.tip.innerHTML = ''; if (html.nodeType) this.tip.append(html); else this.tip.innerHTML = html; this.tip.style.display = 'block'; this.moveTip(e); }
+  hideTip() { this.tip.style.display = 'none'; }
+  moveTip(e) { if (this.tip.style.display === 'none' || !e) return; const w = this.tip.offsetWidth, hh = this.tip.offsetHeight; let x = e.clientX + 16, y = e.clientY + 12; if (x + w > innerWidth - 4) x = e.clientX - w - 12; if (y + hh > innerHeight - 4) y = innerHeight - hh - 4; this.tip.style.left = Math.max(4, x) + 'px'; this.tip.style.top = Math.max(4, y) + 'px'; }
+  tipOn(el, fn) { el.addEventListener('mouseenter', e => { const c = fn(); if (c) this.showTip(c, e); }); el.addEventListener('mouseleave', () => this.hideTip()); el.addEventListener('focus', () => { const c = fn(); if (c) { const r = el.getBoundingClientRect(); this.showTip(c, { clientX: r.right, clientY: r.top }); } }); el.addEventListener('blur', () => this.hideTip()); }
+  toast(msg, kind = '') { const e = h('div', { class: 'ds-toast ' + kind, text: msg }); this.toasts.append(e); setTimeout(() => e.classList.add('out'), 2600); setTimeout(() => e.remove(), 3100); while (this.toasts.children.length > 5) this.toasts.firstChild.remove(); }
+  /** register a window: { id, title(key), build(body, ui) -> optional refresh fn, w, h } */
+  register(id, def) { this.windows[id] = def; }
+  toggle(id) { if (this.isOpen(id)) this.close(id); else this.show(id); }
+  isOpen(id) { return this.open.includes(id); }
+  show(id, arg) {
+    const def = this.windows[id]; if (!def) return; if (this.isOpen(id)) { this.refresh(id); return; }
+    if (def.exclusive) for (const o of [...this.open]) if (this.windows[o].exclusive) this.close(o);
+    const win = h('section', { class: 'ds-panel ds-window', id: 'win-' + id, role: 'dialog', 'aria-label': this.t(def.title), style: { width: (def.w || 640) + 'px' } });
+    const bar = h('header', { class: 'ds-title' }, h('span', { text: this.t(def.title) }), h('button', { class: 'ds-btn ds-close', 'aria-label': 'Close', onclick: () => this.close(id), text: '✕' }));
+    const body = h('div', { class: 'ds-body' }); win.append(bar, body); this.layer.append(win);
+    def._win = win; def._body = body; def._arg = arg; this.open.push(id); win.style.zIndex = 20 + this.open.length;
+    def._refresh = def.build(body, this, arg) || (() => { }); this.g.paused = !!def.pause || this.open.some(o => this.windows[o].pause); win.querySelector('button, input')?.focus?.({ preventScroll: true });
+    this.g.input.enabled = false; this.layoutWindows();
+  }
+  refresh(id) { const d = this.windows[id]; if (d && d._body && this.isOpen(id)) { d._refresh(); } }
+  refreshAll() { for (const id of this.open) this.refresh(id); }
+  close(id) { const d = this.windows[id]; if (!d || !this.isOpen(id)) return; d._win.remove(); this.open = this.open.filter(o => o !== id); d.onClose?.(); this.hideTip(); this.g.paused = this.open.some(o => this.windows[o].pause); if (!this.open.length) this.g.input.enabled = true; this.layoutWindows(); }
+  closeAll() { for (const id of [...this.open]) this.close(id); }
+  layoutWindows() { // cascade multiple windows side by side
+    const ex = this.open.map(o => this.windows[o]._win); let x = 0; const total = ex.reduce((s, w) => s + w.offsetWidth + 10, -10);
+    if (total < innerWidth - 20) { let left = Math.max(10, (innerWidth - total) / 2); ex.forEach(w => { w.style.left = left + 'px'; w.style.top = Math.max(10, Math.min(60, (innerHeight - w.offsetHeight) / 2)) + 'px'; left += w.offsetWidth + 10; }); }
+    else ex.forEach((w, i) => { w.style.left = (10 + i * 24) + 'px'; w.style.top = (20 + i * 24) + 'px'; });
+  }
+  confirm(msg, onYes, { danger = false, yes, no } = {}) {
+    const m = h('div', { class: 'ds-modal' }, h('div', { class: 'ds-panel ds-dialog', role: 'alertdialog' }, h('p', { text: msg }), h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn' + (danger ? ' danger' : ''), id: 'dlg-yes', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; onYes(); }, text: yes || this.t('ui.yes') }), h('button', { class: 'ds-btn', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; }, text: no || this.t('ui.no') }))));
+    this.modalHost.append(m); this.g.input.enabled = false; m.querySelector('#dlg-yes').focus();
+  }
+  prompt(msg, def, onOk) { const inp = h('input', { class: 'ds-input', value: def || '', maxlength: 24 }); const m = h('div', { class: 'ds-modal' }, h('div', { class: 'ds-panel ds-dialog' }, h('p', { text: msg }), inp, h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; onOk(inp.value.trim()); }, text: 'OK' }), h('button', { class: 'ds-btn', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; }, text: this.t('ui.cancel') })))); this.modalHost.append(m); this.g.input.enabled = false; inp.focus(); inp.addEventListener('keydown', e => { if (e.key === 'Enter') m.querySelector('.ds-btn').click(); }); }
+}

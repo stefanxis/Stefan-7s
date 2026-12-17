@@ -1,0 +1,492 @@
+// Bespoke boss sprites: every boss in data/monsters.js gets its own silhouette & identity features.
+// drawBossSprite(def,S,dir,P,anim,f,nf,enrage) -> Buf | null (null => caller falls back to generic archetype).
+import { Buf, hash2 } from './sprite-buf.js';
+import { mix } from './palette.js';
+import { mkRamp, rampOf, leafR, goldR, boneR, ball, cap, chain, box, poly, stroke, eye, halo, cracks, eachPx } from './sprite-boss-kit.js';
+import { BOSS_DRAW_B } from './sprite-boss2.js';
+
+const R_ = Math.round;
+const TAU = Math.PI * 2;
+
+// ------------------------------------------------------------------ 1. Verdant Warden: ancient treant
+function warden(k) {
+  const { B, cx, gy, R, side, up, br, P } = k;
+  const W = side ? 0.7 : 1, sway = br * 1.5;
+  const bark = R, tr = (x, y, i) => (x % 4 === 0 && hash2(x, y, 3) < 0.55 ? i - 1 : (hash2(x, y, 9) < 0.07 ? i + 1 : i));
+  const ar = 0 | (P.raise * 26);
+  // roots
+  for (const s of [-1, 1]) {
+    chain(B, [[cx + s * 10 * W, gy - 14, 7], [cx + s * 26 * W, gy - 8, 5], [cx + s * 38 * W, gy - 1, 2.5]], bark, { fn: tr });
+    chain(B, [[cx + s * 4 * W, gy - 12, 6], [cx + s * 14 * W, gy - 4, 4], [cx + s * 22 * W, gy, 2]], bark, { fn: tr });
+  }
+  // back arm (side view hides one)
+  const arm = (s, front) => {
+    const sx = cx + s * 20 * W, sy = gy - 50;
+    const ex = cx + s * 36 * W + sway * s, ey = gy - 38 - ar * 0.4, hx = cx + s * 38 * W, hy = gy - 16 - ar + (up ? 0 : P.lunge * 6);
+    chain(B, [[sx, sy, 6], [ex, ey, 5], [hx, hy, 4]], bark, { fn: tr });
+    for (let i = -2; i <= 2; i++) { cap(B, hx + i * 2.2, hy + 1, hx + i * 3.2 + s * 0, hy + 9 + (i === 0 ? 2 : 0), 1.8, 0.6, bark, { fn: tr }); }
+    for (let i = 0; i < 3; i++) B.px(ex + s * 1, ey - 5 - i, leafR[3]);
+    void front;
+  };
+  if (!side) arm(-1); else arm(-1);
+  // trunk
+  ball(B, cx, gy - 32, 22 * W, 29, bark, { fn: tr, dither: 0.1 });
+  box(B, cx - 9 * W, gy - 18, 18 * W, 14, bark, { fn: tr });
+  // bark plates / knots
+  for (let i = 0; i < 6; i++) { const y = gy - 12 - i * 8; stroke(B, [[cx - 16 * W + (i % 2) * 6, y], [cx - 6 * W, y + 2], [cx + 8 * W, y + 1]], bark[0]); }
+  // thorns
+  for (const [tx, ty, d] of [[-20, -52, -1], [-22, -40, -1], [20, -48, 1], [22, -34, 1], [-18, -26, -1], [17, -24, 1]]) {
+    const x = cx + tx * W, y = gy + ty;
+    poly(B, [[x, y - 2], [x + d * 7, y - 1], [x, y + 3]], R, { base: 3 });
+  }
+  arm(1);
+  // canopy
+  const cy0 = gy - 66, sw = br * 1.2;
+  for (const [dx, dy, r, c] of [[-24, 6, 10, 1], [24, 7, 10, 1], [-14, -4, 12, 2], [15, -3, 12, 2], [0, -8, 14, 3], [-30, 12, 7, 1], [30, 13, 7, 1]]) {
+    const o = side ? dx * 0.7 : dx;
+    ball(B, cx + o + sw * (dy < 0 ? 1 : 0.5), cy0 + dy, r * (side ? 0.9 : 1), r * 0.78, leafR, { bias: (c - 2) * 0.12, dither: 0.25 });
+  }
+  for (let i = 0; i < 10; i++) { const x = cx - 30 * W + hash2(i, 1, 4) * 60 * W, y = cy0 - 10 + hash2(i, 2, 4) * 26; if (B.get(R_(x), R_(y))) B.rect(x, y, 2, 1, leafR[5]); }
+  // hanging vines
+  for (const dx of [-22, -9, 11, 24]) chain(B, [[cx + dx * W, cy0 + 12, 1.6], [cx + dx * W + sway, cy0 + 22, 1.4], [cx + dx * W - sway, cy0 + 30 + (dx % 3), 1]], leafR);
+  if (!up) {
+    const fo = side ? 6 : 0;
+    ball(B, cx + fo, gy - 42, 12 * W, 10, [bark[0], bark[0], bark[0], bark[1], bark[1], bark[1]]);
+    const glow = br > 0 ? '#ffd040' : '#ffb020';
+    eye(B, cx - 7 * W + fo, gy - 46, glow, 3, 2); if (!side) eye(B, cx + 5, gy - 46, glow, 3, 2);
+    B.rect(cx - 6 * W + fo, gy - 38, 12 * W, 3 + R_(P.open * 4), '#1a0c06');
+    for (let i = -2; i <= 2; i += 2) B.px(cx + i * 2 * W + fo, gy - 38, '#e8d8a8');
+  } else {
+    ball(B, cx + 4, gy - 36, 7, 10, [bark[0], bark[0], bark[1], bark[1], bark[2], bark[2]]);
+    B.line(cx + 3, gy - 46, cx + 4, gy - 26, '#ffb020'); B.line(cx + 4, gy - 44, cx + 5, gy - 30, '#ffe080');
+  }
+  halo(B, cx, gy - 40, 40, '#2a1a0c', 0.15, 7);
+}
+
+// ------------------------------------------------------------------ 2. Kraken
+function kraken(k) {
+  const { B, cx, gy, R, side, up, ph, P } = k;
+  const hy = gy - 54 + (P.raise > 0 ? -R_(P.raise * 3) : 0), W = side ? 0.7 : 1;
+  const tent = (i, front) => {
+    const n = 8, u = (i - 3.5) / 3.5;
+    const sx = cx + u * 17 * W, sy = hy + 16;
+    const ex = cx + u * (40 + (i % 2) * 4) * W, ey = gy - 2 - (i % 2) * 3;
+    const pts = [];
+    for (let s = 0; s <= 10; s++) {
+      const t = s / 10;
+      const bx = sx + (ex - sx) * Math.pow(t, 0.8) + Math.sin(t * 5 + ph * TAU + i * 1.1) * 4.5 * t * W;
+      const by = sy + (ey - sy) * Math.pow(t, 0.7) - Math.sin(t * Math.PI) * (6 + (P.raise * 12)) + P.lunge * 5 * t;
+      pts.push([bx, by, 6.2 - t * 5]);
+    }
+    chain(B, pts, R, { fn: (x, y, ii) => ii });
+    for (let s = 2; s < 10; s += 2) { const q = pts[s]; B.px(q[0] + 1, q[1] + q[2] * 0.4, R[5]); B.px(q[0] - 1, q[1] + q[2] * 0.4 + 1, R[4]); }
+    void n; void front;
+  };
+  for (const i of [0, 7, 1, 6, 2, 5, 3, 4]) tent(i);
+  // fins
+  for (const s of [-1, 1]) poly(B, [[cx + s * 20 * W, hy - 8], [cx + s * 40 * W, hy - 20 + R_(Math.sin(ph * TAU) * 2)], [cx + s * 34 * W, hy + 6]], R, { base: 3 });
+  const spots = (x, y, i) => (hash2(x >> 1, y >> 1, 11) < 0.1 ? 5 : (hash2(x, y, 4) < 0.1 ? i - 1 : i));
+  ball(B, cx, hy, 27 * W, 25, R, { fn: spots, dither: 0.15 });
+  // luminous mantle ridges
+  for (let i = -2; i <= 2; i++) stroke(B, [[cx + i * 7 * W, hy - 22], [cx + i * 9 * W, hy - 8], [cx + i * 6 * W, hy + 4]], R[4]);
+  if (!up) {
+    const fo = side ? 8 : 0;
+    for (const s of side ? [1] : [-1, 1]) {
+      const x = cx + s * 13 * W + fo, y = hy + 3;
+      ball(B, x, y, 7, 7, [R[5], R[5], R[5], '#fff8c0', '#fff8c0', '#fff8c0'], {});
+      ball(B, x + (side ? 2 : 0), y, 3.5, 5.5, ['#1a0a10', '#1a0a10', '#40101a', '#60202a', '#60202a', '#60202a']);
+      B.px(x - 2, y - 3, '#ffffff');
+    }
+    if (side) { ball(B, cx - 4, hy + 4, 5, 5, R); }
+    poly(B, [[cx - 5 * W + fo, hy + 14], [cx + 5 * W + fo, hy + 14], [cx + fo, hy + 22 + R_(P.open * 4)]], [R[0], R[0], '#3a1a20', '#3a1a20', '#3a1a20', '#3a1a20'], { base: 2 });
+  } else {
+    for (let i = 0; i < 6; i++) B.px(cx - 14 + i * 5 + (i % 2) * 2, hy - 12 + (i % 3) * 7, R[5]);
+  }
+}
+
+// ------------------------------------------------------------------ 3. Matriarch (spider queen)
+function matriarch(k) {
+  const { B, cx, gy, R, side, up, br, ph, P } = k;
+  const W = side ? 0.65 : 1;
+  const gl = '#ff5ad8', glD = '#a02090';
+  const legR = [R[0], R[1], R[2], R[3], R[4], R[5]];
+  const thy = up ? gy - 24 : gy - 32, aby = up ? gy - 42 : gy - 60 + R_(br);
+  const legs = (back) => {
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      if ((i < 2) !== back) continue;
+      const m = (i - 1.5) / 1.5, wig = Math.sin(ph * TAU + i * 1.7 + (s > 0 ? 1.5 : 0)) * (k.walk ? 3 : 1);
+      const kx = cx + s * (31 + i * 3) * W, ky = gy - 78 + i * 10 + (up ? 12 : 0);
+      const fx = cx + s * (35 + i * 4 + (i === 0 ? 2 : 0)) * W, fy = gy - 1 - (i % 2) * 2 + wig * 0.4;
+      chain(B, [[cx + s * 8 * W, thy - 3 + m * 3, 4], [kx, ky + wig, 2.8], [fx, fy, 1.2]], legR, { dither: 0.1 });
+      B.px(kx, ky + wig - 1, R[5]);
+      B.rect(fx - 1, fy, 3, 1, R[0]);
+    }
+  };
+  legs(true);
+  // abdomen
+  ball(B, cx - (side ? 10 : 0), aby, 25 * W + 2, 26, R, { dither: 0.18, fn: (x, y, i) => ((x + y) % 7 === 0 && hash2(x, y, 6) < 0.5 ? i - 1 : i) });
+  const axx = cx - (side ? 10 : 0);
+  // hourglass mark + egg sacs
+  const pul = 0.5 + 0.5 * Math.sin(ph * TAU);
+  poly(B, [[axx - 7 * W, aby - 14], [axx + 7 * W, aby - 14], [axx + 2, aby - 2], [axx + 8 * W, aby + 12], [axx - 8 * W, aby + 12], [axx - 2, aby - 2]], [glD, glD, gl, '#ff9af0', '#ffd0fa', '#fff'], { base: pul > 0.5 ? 3 : 2 });
+  for (let i = 0; i < 6; i++) { const a = i * 1.1 + 0.3, ex = axx + Math.cos(a) * 17 * W, ey = aby + 8 + Math.sin(a) * 12; if (!up || ey > aby) ball(B, ex, ey, 3, 3, [glD, glD, gl, '#ff9af0', '#ffd0fa', '#fff']); }
+  // cephalothorax
+  ball(B, cx + (side ? 8 : 0), thy, 16 * W + 1, 13, R, { dither: 0.12 });
+  if (!up) {
+    const fo = side ? 9 : 0, hx = cx + fo, hy = thy + 6;
+    ball(B, hx, hy, 11 * W + 1, 8, R);
+    for (const s of side ? [1] : [-1, 1]) cap(B, hx + s * 4 * W, hy + 4, hx + s * 3 * W, hy + 13 + R_(P.open * 4), 2.6, 0.6, [R[5], R[5], R[4], '#f0e6ff', '#fff', '#fff']);
+    const eyes = [[-6, -3, 3], [6, -3, 3], [-3, -5, 2], [3, -5, 2], [-9, 0, 2], [9, 0, 2]];
+    for (const [ex, ey, sz] of eyes) { if (side && ex < 0) continue; eye(B, hx + ex * W, hy + ey, gl, sz, sz > 2 ? 2 : 1); }
+    // crown spikes
+    for (let i = -2; i <= 2; i++) poly(B, [[hx + i * 4 * W - 2, thy - 9], [hx + i * 4 * W, thy - 16 + Math.abs(i) * 2], [hx + i * 4 * W + 2, thy - 9]], goldR, { base: 3 });
+  } else {
+    for (let i = -2; i <= 2; i++) poly(B, [[cx + i * 4 - 2, thy - 8], [cx + i * 4, thy - 13 + Math.abs(i)], [cx + i * 4 + 2, thy - 8]], R, { base: 3 });
+  }
+  legs(false);
+  halo(B, cx, gy - 40, 44, glD, 0.12, 5);
+}
+
+// ------------------------------------------------------------------ 4. Pharaoh (undead mummy king, nemes headdress)
+function pharaoh(k) {
+  const { B, cx, gy, R, side, up, br, ph, P } = k;
+  const W = side ? 0.62 : 1, fo = side ? 3 : 0, hover = R_(br * 0.8);
+  const wrap = mkRamp(['#3a2e44', '#6a5a74', '#a090a0', '#d0c4b4', '#ece0cc']);
+  const blue = rampOf('#2a58c8');
+  const face = rampOf('#c8a468');
+  const y0 = gy - 1 - hover;
+  const bandage = (x, y, i) => { const m = (y + ((x * 3) >> 3)) % 4; return m === 0 ? i - 2 : (m === 1 ? i - 1 : (hash2(x, y, 3) < 0.05 ? i + 1 : i)); };
+  // sand swirl
+  for (let i = 0; i < 16; i++) { const a = i * 0.9 + ph * TAU, x = cx + Math.cos(a) * (16 + (i % 3) * 4) * W, y = gy + Math.sin(a) * 2; B.px(x, y, i % 2 ? '#e8c880' : '#a88848'); }
+  // loose trailing wrappings
+  for (const s of [-1, 1]) chain(B, [[cx + s * 9 * W, y0 - 30, 1.6], [cx + s * (13 + br) * W, y0 - 20, 1.4], [cx + s * (11 - br) * W, y0 - 10, 1]], wrap);
+  // wrapped legs + feet
+  for (const s of side ? [1] : [-1, 1]) {
+    cap(B, cx + s * 4.5 * W, y0 - 26, cx + s * 5 * W, y0 - 3, 4.6, 3.6, wrap, { fn: bandage });
+    ball(B, cx + s * 5 * W + (side ? 2 : 0), y0 - 1.5, 4.6, 2.2, wrap);
+  }
+  if (side) cap(B, cx - 3, y0 - 26, cx - 4, y0 - 3, 4.4, 3.4, wrap, { fn: bandage });
+  // torso (bandaged) + kilt
+  poly(B, [[cx - 10 * W, y0 - 47], [cx + 10 * W, y0 - 47], [cx + 8 * W, y0 - 30], [cx - 8 * W, y0 - 30]], wrap, { base: 2, fn: bandage });
+  const kilt = [[cx - 9 * W, y0 - 31], [cx + 9 * W, y0 - 31], [cx + 12 * W, y0 - 15], [cx - 12 * W, y0 - 15]];
+  poly(B, kilt, wrap, { base: 3, fn: (x, y, i) => ((x >> 1) % 3 === 0 ? i - 1 : i) });
+  B.rect(cx - 12 * W, y0 - 16, 24 * W, 2, goldR[2]);
+  if (!up) {
+    poly(B, [[cx - 3, y0 - 31], [cx + 3, y0 - 31], [cx + 2, y0 - 18], [cx - 2, y0 - 18]], goldR, { base: 3 });
+    B.rect(cx - 1, y0 - 24, 2, 2, blue[4]);
+  }
+  box(B, cx - 10 * W, y0 - 33, 20 * W, 3, goldR, { base: 2 });
+  if (!up) B.rect(cx - 1, y0 - 33, 3, 3, blue[3]);
+  // usekh collar
+  ball(B, cx, y0 - 46, 13 * W, 5, goldR, { fn: (x, y, i) => (((x >> 1) + (y >> 1)) % 2 ? i : i - 1) });
+  if (!up) { for (let i = -3; i <= 3; i++) B.rect(cx + i * 3.4 * W - 1, y0 - 44 + (3 - Math.abs(i)) * -0.5 + Math.abs(i) * 0.8, 2, 2, i % 2 ? blue[3] : blue[4]); }
+  // arms crossed with crook + flail
+  const lift = R_(P.raise * 10);
+  if (!up) {
+    const gx = cx - 5 * W, hx2 = cx + 5 * W, hyh = y0 - 40 - lift;
+    // crook (held by right hand, screen-left) and flail
+    stroke(B, [[hx2, hyh + 2], [cx - 17 * W, y0 - 58 - lift]], goldR[3], 2);
+    for (let t = 0; t < 4; t++) B.px(hx2 + (cx - 17 * W - hx2) * (t / 4), hyh + 2 + (y0 - 58 - lift - hyh - 2) * (t / 4), blue[4]);
+    cap(B, cx - 17 * W, y0 - 58 - lift, cx - 20 * W, y0 - 62 - lift, 1.4, 1.2, goldR); B.px(cx - 21 * W, y0 - 61 - lift, goldR[4]);
+    stroke(B, [[gx, hyh + 2], [cx + 17 * W, y0 - 58 - lift]], blue[3], 2);
+    const fx = cx + 17 * W, fy = y0 - 58 - lift;
+    for (let i = 0; i < 3; i++) { B.line(fx, fy, fx + 3 + i * 2, fy - 3 + i, goldR[1]); ball(B, fx + 3 + i * 2, fy - 3 + i, 1.8, 1.8, goldR); }
+    // forearms crossing the chest
+    const ac = (s) => chain(B, [[cx + s * 10 * W, y0 - 45, 4], [cx + s * 11 * W, y0 - 40 - lift * 0.5, 3.6], [cx - s * 5 * W, hyh, 3.2]], wrap, { fn: bandage });
+    ac(1); ac(-1);
+    ball(B, hx2, hyh, 3, 3, wrap); ball(B, gx, hyh, 3, 3, wrap);
+    for (const s of [-1, 1]) B.rect(cx + s * 11 * W - 2, y0 - 41 - lift * 0.5, 4, 1, goldR[3]);
+  } else {
+    for (let i = 0; i < 5; i++) B.rect(cx - 8 * W + (i % 2) * 2, y0 - 44 + i * 3, 14 * W, 1, wrap[1]);
+    for (const s of [-1, 1]) chain(B, [[cx + s * 10 * W, y0 - 45, 4], [cx + s * 11 * W, y0 - 36, 3.6], [cx + s * 10 * W, y0 - 28, 3]], wrap, { fn: bandage });
+  }
+  // nemes headdress (tall, striped blue/gold), drawn in its own buffer so stripes stay inside it
+  const hy = y0 - 54;
+  const N = new Buf(B.w, B.h);
+  const back = side ? 8 : 0;
+  poly(N, [[cx - 6 * W - back, hy - 14], [cx + 6 * W, hy - 14], [cx + 10 * W, hy - 8], [cx + 11.5 * W, hy + 8], [cx - 11.5 * W - back, hy + 8], [cx - 10 * W - back, hy - 8]], blue, { base: 2 });
+  for (const s of side ? [-1] : [-1, 1]) poly(N, [[cx + s * 12.5 * W - (side ? back : 0), hy + 3], [cx + s * 7 * W - (side ? back : 0), hy + 3], [cx + s * 7.5 * W - (side ? back : 0), y0 - 43], [cx + s * 13.5 * W - (side ? back : 0), y0 - 44]], blue, { base: 2 });
+  if (up) poly(N, [[cx - 4, hy + 6], [cx + 4, hy + 6], [cx + 3, y0 - 28], [cx - 3, y0 - 28]], blue, { base: 2 });
+  for (let y = 0; y < N.h; y++) for (let x = 0; x < N.w; x++) { if (N.get(x, y) && y % 3 === 0) N.px(x, y, goldR[(x + y) % 2 ? 3 : 2]); }
+  B.blit(N);
+  // face / back of head
+  if (!up) {
+    ball(B, cx + fo, hy, 6.2 * W + 0.4, 8.2, face);
+    const eg = br > 0 ? '#80ffe0' : '#40e0c0';
+    for (const s of side ? [1] : [-1, 1]) { const ex = cx + s * 2.8 * W + fo - 1; B.rect(ex - 1, hy - 2, 4, 2, '#0a0810'); B.px(ex, hy - 2, eg); B.px(ex + 1, hy - 2, eg); B.px(ex + (s > 0 ? 3 : -2), hy - 2, '#0a0810'); }
+    B.rect(cx - 1 + fo, hy + 1, 2, 2, face[1]); if (side) B.px(cx + 3, hy + 2, face[2]);
+    B.rect(cx - 2 + fo, hy + 4, 4, 1, face[0]);
+    // forehead band + uraeus cobra
+    B.rect(cx - 6 * W + fo, hy - 8, 12 * W, 2, goldR[3]);
+    const sw = R_(Math.sin(ph * TAU) * 1);
+    cap(B, cx + fo, hy - 8, cx + fo + sw, hy - 13, 2.2, 1.6, goldR);
+    ball(B, cx + fo + sw, hy - 15, 2.4, 2.4, goldR); B.px(cx + fo + sw, hy - 15, '#ff4040');
+    // false beard
+    poly(B, [[cx - 2 + fo, hy + 7], [cx + 2 + fo, hy + 7], [cx + 2 + fo, hy + 12], [cx + 3 + fo, hy + 15], [cx - 3 + fo, hy + 15], [cx - 2 + fo, hy + 12]], blue, { base: 2 });
+    B.rect(cx - 2 + fo, hy + 10, 5, 1, goldR[3]); B.rect(cx - 2 + fo, hy + 13, 5, 1, goldR[3]);
+  } else {
+    B.line(cx, hy - 13, cx, hy + 6, goldR[3]);
+  }
+  void P;
+  cracks(B, cx, y0 - 30, 3, 8, 31, '#3a2e44', null, [18, 28]);
+}
+
+
+// ------------------------------------------------------------------ 5. Hydra (many necks)
+function hydra(k) {
+  const { B, cx, gy, R, side, up, ph, P } = k;
+  const W = side ? 0.65 : 1, belly = mkRamp(['#3a4a10', '#7a8a28', '#b8c050', '#e0e090', '#f6f6c0']);
+  const acid = '#c8ff40';
+  // tail
+  chain(B, [[cx - 24 * W, gy - 14, 8], [cx - 36 * W, gy - 8 + R_(Math.sin(ph * TAU) * 2), 5], [cx - 42 * W, gy - 18, 2]], R);
+  // legs
+  for (const s of [-1, 1]) { ball(B, cx + s * 22 * W, gy - 8, 9, 8, R); for (let i = -1; i <= 1; i++) B.rect(cx + s * 22 * W + i * 3, gy - 2, 2, 3, belly[4]); }
+  ball(B, cx, gy - 21, 33 * W, 17, R, { dither: 0.12, fn: (x, y, i) => ((x + y * 2) % 9 === 0 ? i + 1 : i) });
+  if (!up) ball(B, cx, gy - 14, 22 * W, 8, belly);
+  else for (let i = -3; i <= 3; i++) poly(B, [[cx + i * 6 * W - 2, gy - 34], [cx + i * 6 * W, gy - 42], [cx + i * 6 * W + 2, gy - 34]], R, { base: 3 });
+  const heads = [[-38, 48, 8.5], [-20, 64, 9.5], [0, 74, 12], [20, 63, 9.5], [38, 47, 8.5]];
+  const order = [0, 4, 1, 3, 2];
+  for (const i of order) {
+    const [dx, hh, hr] = heads[i];
+    const sw = Math.sin(ph * TAU + i * 1.3) * 3.2;
+    const bx = cx + dx * 0.55 * W, by = gy - 28;
+    let hx = cx + dx * 0.9 * W * (side ? 0.9 : 1) + sw + (side ? 12 + i * 2 : 0), hy = gy - hh + R_(Math.cos(ph * TAU + i) * 1.5) + R_(P.lunge * 10 * (i === 2 ? 1 : 0.6));
+    const mx = (bx + hx) / 2 + (i - 2) * 7 * W, my = (by + hy) / 2 + 8;
+    chain(B, [[bx, by, hr * 0.55 + 3], [mx, my, hr * 0.4 + 1.5], [hx, hy + 4, hr * 0.42 + 1]], R, { dither: 0.1 });
+    for (let s = 1; s < 4; s++) B.px(R_(bx + (hx - bx) * s / 4 - 1), R_(by + (hy - by) * s / 4), R[5]);
+    // head
+    if (!up) {
+      const op = R_(P.open * hr * 0.5) + 1;
+      ball(B, hx, hy, hr, hr * 0.78, R);
+      ball(B, hx + (side ? hr * 0.7 : 0), hy + hr * 0.55, hr * 0.62, hr * 0.42, R, { bias: -0.05 });
+      cap(B, hx - hr * 0.4, hy + hr * 0.7, hx + hr * 0.4, hy + hr * 0.7 + op * 0.4, 1.6, 1.6, [belly[1], belly[1], belly[2], belly[3], belly[3], belly[3]]);
+      B.rect(hx - hr * 0.35, hy + hr * 0.62, hr * 0.7, op, '#2a0a0a');
+      for (const s of [-1, 1]) { B.px(hx + s * hr * 0.3, hy + hr * 0.62, '#fff'); B.px(hx + s * hr * 0.3, hy + hr * 0.62 + op, '#fff'); }
+      for (const s of side ? [1] : [-1, 1]) { eye(B, hx + s * hr * 0.42 + (side ? hr * 0.3 : 0) - 1, hy - hr * 0.2, '#ffe030', 2, 1); }
+      for (const s of [-1, 1]) poly(B, [[hx + s * hr * 0.6, hy - hr * 0.5], [hx + s * hr * 1.3, hy - hr * 1.3], [hx + s * hr * 0.9, hy - hr * 0.2]], [belly[1], belly[2], belly[3], belly[3], belly[4], belly[4]], { base: 3 });
+      if (hash2(i, 5, 2) > 0.35) B.px(hx + 1, hy + hr * 0.62 + op + 2 + ((k.f * 2 + i) % 3), acid);
+    } else {
+      ball(B, hx, hy, hr, hr * 0.8, R);
+      for (let j = -1; j <= 1; j++) poly(B, [[hx + j * 3 - 1, hy - hr * 0.5], [hx + j * 3, hy - hr * 1.15], [hx + j * 3 + 1, hy - hr * 0.5]], R, { base: 3 });
+      for (const s of [-1, 1]) poly(B, [[hx + s * hr * 0.8, hy - 2], [hx + s * hr * 1.5, hy + 3], [hx + s * hr * 0.8, hy + 5]], R, { base: 1 });
+    }
+  }
+}
+
+// ------------------------------------------------------------------ 6. Frost Colossus
+function frost(k) {
+  const { B, cx, gy, R, side, up, br, ph, P } = k;
+  const W = side ? 0.68 : 1, ice = mkRamp(['#1a4a66', '#3a86b0', '#7ac8e8', '#c0f0ff', '#f0ffff']);
+  const rim = (x, y, i) => (hash2(x >> 1, y >> 1, 5) < 0.08 ? i + 1 : (((x * 3 + y * 5) % 17) === 0 ? i - 1 : i));
+  // legs
+  for (const s of [-1, 1]) { box(B, cx + s * 13 * W - 8, gy - 28, 16, 28, R, { fn: rim }); box(B, cx + s * 13 * W - 10, gy - 6, 20, 6, R, { base: 1 }); }
+  const lift = R_(P.raise * 10);
+  // arms behind torso
+  const arm = (s) => {
+    const sx = cx + s * 26 * W, sy = gy - 66;
+    const fx = cx + s * 36 * W, fy = gy - 18 - lift * 1.8 + R_(P.lunge * 6) + (s > 0 ? R_(br) : -R_(br));
+    chain(B, [[sx, sy, 10], [cx + s * 34 * W, gy - 42 - lift, 8], [fx, fy - 6, 7]], R, { fn: rim });
+    ball(B, fx, fy, 10, 9, R, { fn: rim });
+    for (let i = -1; i <= 1; i++) poly(B, [[fx + i * 5 - 2, fy + 5], [fx + i * 5, fy + 13], [fx + i * 5 + 2, fy + 5]], ice, { base: 3 });
+  };
+  arm(-1);
+  // torso
+  poly(B, [[cx - 26 * W, gy - 72], [cx + 26 * W, gy - 72], [cx + 22 * W, gy - 30], [cx - 22 * W, gy - 30]], R, { base: 2, fn: rim });
+  ball(B, cx, gy - 52, 24 * W, 22, R, { fn: rim });
+  box(B, cx - 20 * W, gy - 36, 40 * W, 10, R, { base: 1, fn: rim });
+  arm(1);
+  // shoulder crystals
+  for (const [dx, h, w] of [[-25, 16, 6], [-18, 24, 5], [25, 18, 6], [18, 13, 5]]) {
+    const x = cx + dx * W, y = gy - 70;
+    poly(B, [[x - w, y + 3], [x - 1, y - h], [x + w * 0.4, y - h * 0.6], [x + w, y + 3]], ice, { base: 3 });
+  }
+  if (!up) {
+    // core
+    const pul = 0.5 + 0.5 * Math.sin(ph * TAU);
+    halo(B, cx, gy - 50, 14, '#40a0e0', 0.2, 3);
+    ball(B, cx, gy - 50, 8, 8, [ice[2], ice[3], ice[4], '#e0ffff', '#ffffff', '#ffffff'], { bias: pul * 0.3 });
+    stroke(B, [[cx - 12, gy - 60], [cx - 6, gy - 54]], '#e0ffff'); stroke(B, [[cx + 12, gy - 44], [cx + 6, gy - 48]], '#e0ffff');
+    // head
+    const fo = side ? 5 : 0;
+    ball(B, cx + fo, gy - 74, 10 * W, 9, R, { fn: rim });
+    for (let i = -2; i <= 2; i++) poly(B, [[cx + fo + i * 4 - 2, gy - 82], [cx + fo + i * 4, gy - 86 + Math.abs(i) * 2.5], [cx + fo + i * 4 + 2, gy - 82]], ice, { base: 3 });
+    eye(B, cx - 6 * W + fo, gy - 78, '#80f0ff', 3, 2); if (!side) eye(B, cx + 3, gy - 78, '#80f0ff', 3, 2);
+    for (let i = -2; i <= 2; i++) poly(B, [[cx + i * 3 + fo - 1, gy - 69], [cx + i * 3 + fo, gy - 62 - (i % 2 ? 0 : 3)], [cx + i * 3 + fo + 1, gy - 69]], ice, { base: 4 });
+    // breath mist
+    for (let i = 0; i < 4; i++) B.px(cx + fo + 6 + i * 2 + (k.f % 2), gy - 66 - ((k.f + i) % 3) - i, '#d8f8ff');
+  } else {
+    for (const [dx, h] of [[-12, 20], [0, 28], [12, 22], [-6, 14], [7, 12]]) poly(B, [[cx + dx - 5, gy - 48], [cx + dx, gy - 48 - h - 24], [cx + dx + 5, gy - 48]], ice, { base: 3 });
+    ball(B, cx, gy - 76, 9, 8, R);
+    cracks(B, cx, gy - 50, 5, 14, 77, '#a0f0ff', '#ffffff', [30, 30]);
+  }
+  cracks(B, cx, gy - 40, 4, 10, 31, ice[0], null, [38, 34]);
+}
+
+// ------------------------------------------------------------------ 7. Mad Archmage (floating, orbiting tomes; fills the 64px frame)
+function archmage(k) {
+  const { B, cx, gy, R, side, up, br, ph, P } = k;
+  const W = side ? 0.7 : 1, hv = 2 + R_(br * 1.2), by = gy - hv;
+  const skin = rampOf('#e0b890'), white = rampOf('#e8e4f0'), cyan = '#60f0ff';
+  const wood = rampOf('#7a4a20');
+  // rune circle
+  for (let i = 0; i < 26; i++) { const a = i / 26 * TAU + ph * 0.5, x = cx + Math.cos(a) * 26, y = gy + Math.sin(a) * 4; B.px(x, y, i % 3 ? R[3] : cyan); }
+  const tome = (i) => {
+    const a = ph * TAU + i * TAU / 3, x = cx + Math.cos(a) * 25, y = gy - 30 + Math.sin(a) * 7 - hv * 0.3;
+    return { x, y, front: Math.sin(a) > 0, a };
+  };
+  const drawTome = (t) => {
+    const x = R_(t.x), y = R_(t.y);
+    B.rect(x - 5, y - 4, 11, 9, '#1a0a2a'); B.rect(x - 4, y - 3, 9, 7, '#6a2ab0'); B.rect(x - 4, y - 3, 4, 7, '#fff8e0'); B.rect(x + 1, y - 3, 4, 7, '#e8e0c8'); B.rect(x, y - 3, 1, 7, '#2a1408');
+    B.px(x - 3, y - 2, cyan); B.px(x - 2, y - 1, cyan); B.px(x + 2, y - 1, cyan); B.px(x + 3, y + 1, cyan); B.px(x - 2, y + 1, cyan);
+    B.px(x, y - 6 - (k.f % 2), cyan); B.px(x - 1, y - 7 - (k.f % 2), '#ffffff');
+  };
+  const T = [0, 1, 2].map(tome);
+  for (const t of T) if (!t.front) drawTome(t);
+  // flowing robe (wide, ragged hem)
+  poly(B, [[cx - 12 * W, by - 28], [cx + 12 * W, by - 28], [cx + 18 * W, by - 12], [cx + 21 * W, by - 1 + R_(br)], [cx + 11 * W, by - 4], [cx + 4, by + 1], [cx - 4, by - 4], [cx - 12 * W, by + 1], [cx - 21 * W, by - 2 - R_(br)], [cx - 18 * W, by - 13]], R, { base: 2, fn: (x, y, i) => (((x - cx + 40) >> 1) % 3 === 0 ? i - 1 : i) });
+  stroke(B, [[cx - 18 * W, by - 12], [cx - 21 * W, by - 2]], goldR[3]); stroke(B, [[cx + 18 * W, by - 12], [cx + 21 * W, by - 1]], goldR[3]);
+  if (!up) {
+    B.rect(cx - 1, by - 27, 3, 26, goldR[2]);
+    box(B, cx - 12 * W, by - 16, 24 * W, 3, goldR, { base: 2 });
+    for (const dy of [-23, -20, -9, -6]) B.px(cx - 4 * (dy % 2 ? 1 : -1), by + dy, cyan);
+    B.px(cx, by - 20, cyan); B.px(cx, by - 8, cyan);
+  } else {
+    stroke(B, [[cx - 5, by - 21], [cx, by - 29], [cx + 5, by - 21], [cx - 5, by - 21]], cyan);
+    for (let i = 0; i < 5; i++) B.px(cx - 4 + i * 2, by - 15 + (i % 2) * 3, cyan);
+  }
+  // shoulders / mantle
+  ball(B, cx, by - 28, 14 * W, 4.5, R, { bias: 0.1 });
+  stroke(B, [[cx - 13 * W, by - 28], [cx + 13 * W, by - 28]], goldR[3]);
+  // arms: wide trumpet sleeves, hands with orbs / staff
+  const r = P.raise;
+  for (const s of side ? [1] : [-1, 1]) {
+    const sx = cx + s * 11 * W, sy = by - 28;
+    const hx = cx + s * 20 * W + (side ? 4 : 0), hy = by - 22 - r * 12 + (s > 0 ? R_(br) : -R_(br)) + P.lunge * 3;
+    cap(B, sx, sy, hx, hy, 5, 5.2, R, { fn: (x, y, i) => (((x + y) % 5 === 0) ? i - 1 : i) });
+    cap(B, (sx + hx) / 2 + s, (sy + hy) / 2 + 1, hx, hy, 5.2, 4.2, R);
+    ball(B, hx, hy + 1, 3.4, 3, goldR); B.rect(hx - 3, hy - 1, 7, 1, goldR[3]);
+    ball(B, hx, hy + 3.5, 2.8, 2.8, skin);
+    if (s > 0) {
+      // staff held in the right hand
+      const stx = hx + (side ? 2 : 1);
+      B.line(stx, by + 1, stx, by - 56, wood[2], 2); B.line(stx, by + 1, stx, by - 56, wood[3], 1);
+      ball(B, stx + 0.5, by - 56, 4, 4, [cyan, cyan, '#b0fcff', '#e0ffff', '#fff', '#fff']);
+      halo(B, stx + 0.5, by - 56, 9, cyan, 0.35, 5);
+      B.px(stx - 3, by - 54, goldR[3]); B.px(stx + 4, by - 54, goldR[3]);
+    } else if (!up) {
+      const o = 3 + P.orbs * 2;
+      halo(B, hx, hy - 8, 8 + P.orbs * 3, cyan, 0.4, 2);
+      ball(B, hx, hy - 8, o, o, [cyan, cyan, '#b0fcff', '#e0ffff', '#fff', '#fff']);
+    }
+  }
+  // head
+  const hy = by - 35, fo = side ? 3 : 0;
+  ball(B, cx + fo, hy, 7.5 * W + 0.8, 8, up ? white : skin);
+  if (!up) {
+    // wild beard + hair tufts
+    for (let i = 0; i < 7; i++) cap(B, cx + fo + (i - 3) * 2.8 * W, hy + 5, cx + fo + (i - 3) * 4 * W + R_(br), hy + 14 + (i % 2) * 4 - (Math.abs(i - 3) > 1 ? 3 : 0), 2.3, 0.8, white);
+    for (const s of side ? [-1] : [-1, 1]) cap(B, cx + fo + s * 7 * W, hy - 2, cx + fo + s * 11 * W, hy + 3 + R_(br), 2.2, 0.9, white);
+    eye(B, cx - 5 * W + fo, hy - 1, cyan, 3, 2); if (!side) eye(B, cx + 2, hy - 1, cyan, 3, 3);
+    B.rect(cx - 1 + fo, hy + 3, 4, 1 + R_(P.open * 2), '#3a1010');
+    stroke(B, [[cx - 6 * W + fo, hy - 4], [cx - 2 * W + fo, hy - 3]], white[1]); if (!side) stroke(B, [[cx + 2, hy - 3], [cx + 6, hy - 5]], white[1]);
+  } else { ball(B, cx, hy + 2, 8, 7, white); for (let i = 0; i < 5; i++) cap(B, cx + (i - 2) * 3.6, hy + 4, cx + (i - 2) * 4.2, hy + 14 + (i % 2) * 3, 2.4, 0.8, white); }
+  // hat
+  const tx = cx + 8 + R_(br);
+  poly(B, [[cx - 11 * W, hy - 4], [cx + 11 * W, hy - 4], [cx + 5 * W, hy - 12], [tx + 3, hy - 20], [tx - 4, hy - 19], [cx - 4, hy - 13]], R, { base: 2 });
+  ball(B, cx, hy - 4, 15 * W, 3.6, R, { bias: 0.1 });
+  B.rect(cx - 9 * W, hy - 7, 18 * W, 2, goldR[2]);
+  B.px(tx + 1, hy - 21, '#fff'); B.px(tx, hy - 22, cyan);
+  B.px(cx - 2, hy - 10, goldR[4]); B.px(cx - 1, hy - 11, goldR[4]); B.px(cx - 3, hy - 11, goldR[4]);
+  for (const t of T) if (t.front) drawTome(t);
+}
+
+// ------------------------------------------------------------------ 8. Bone King (throne remnants)
+function boneKing(k) {
+  const { B, cx, gy, R, side, up, br, ph, P } = k;
+  const W = side ? 0.7 : 1, bone = boneR(R), soul = ['#2a0a4a', '#7a30c0', '#b060ff', '#d8a0ff', '#f0d8ff', '#ffffff'];
+  const iron = mkRamp(['#12081e', '#2a1840', '#46306a', '#6a4a96', '#8a68b8']);
+  const thronePoly = (front) => {
+    poly(B, [[cx - 24 * W, gy - 6], [cx - 20 * W, gy - 60], [cx - 12 * W, gy - 84], [cx - 5 * W, gy - 72], [cx, gy - 90], [cx + 5 * W, gy - 72], [cx + 12 * W, gy - 84], [cx + 20 * W, gy - 60], [cx + 24 * W, gy - 6]], iron, { base: 2, fn: (x, y, i) => (hash2(x >> 1, y >> 1, 3) < 0.1 ? i - 1 : i) });
+    for (const dx of [-20, 0, 20]) { ball(B, cx + dx * W, gy - 52 - (dx === 0 ? 30 : 12), 3.6, 4, bone); B.rect(cx + dx * W - 2, gy - 53 - (dx === 0 ? 30 : 12), 2, 2, '#10061a'); B.rect(cx + dx * W + 1, gy - 53 - (dx === 0 ? 30 : 12), 1, 2, '#10061a'); }
+    cracks(B, cx, gy - 40, 4, 12, 55, iron[0], soul[2], [30, 40]);
+    if (front) { box(B, cx - 26 * W, gy - 14, 52 * W, 14, iron, { base: 2 }); for (let i = 0; i < 5; i++) B.rect(cx - 22 * W + i * 10 * W, gy - 11, 3, 5, iron[1]); }
+  };
+  thronePoly(false);
+  if (up) {
+    // from behind: throne back hides the king, only crown + pauldrons peek out
+    box(B, cx - 26 * W, gy - 14, 52 * W, 14, iron, { base: 2 });
+    for (const s of [-1, 1]) { ball(B, cx + s * 27 * W, gy - 58, 7, 6, bone); poly(B, [[cx + s * 27 * W - 3, gy - 62], [cx + s * 27 * W, gy - 72], [cx + s * 27 * W + 3, gy - 62]], bone, { base: 3 }); }
+    ball(B, cx, gy - 80, 8, 8, bone);
+    for (let i = -2; i <= 2; i++) poly(B, [[cx + i * 3 - 2, gy - 86], [cx + i * 3, gy - 94 + Math.abs(i) * 2], [cx + i * 3 + 2, gy - 86]], goldR, { base: 3 });
+    return;
+  }
+  const ty = gy - 40;
+  // cape
+  poly(B, [[cx - 22 * W, ty - 22], [cx + 22 * W, ty - 22], [cx + 28 * W, gy - 8], [cx + 14 * W, gy - 14 + R_(br)], [cx, gy - 6], [cx - 14 * W, gy - 14 - R_(br)], [cx - 28 * W, gy - 8]], R, { base: 1, fn: (x, y, i) => ((x >> 2) % 2 ? i : i - 1) });
+  // spine + ribs
+  cap(B, cx, ty - 24, cx, ty + 10, 2.2, 2.2, bone);
+  for (let i = 0; i < 5; i++) {
+    const y = ty - 22 + i * 5, w = (13 - Math.abs(i - 1.5) * 2.2) * W;
+    for (const s of [-1, 1]) chain(B, [[cx + s * 2, y, 1.6], [cx + s * w * 0.8, y + 1 + (i > 2 ? 1 : 0), 1.6], [cx + s * w, y + 4, 1.2]], bone);
+    if (i < 4) B.rect(cx - w * 0.6, y + 2, w * 1.2, 2, soul[1 + (i + k.f) % 2]);
+  }
+  B.rect(cx - 2, ty - 18, 4, 5, soul[3]);
+  ball(B, cx, ty + 12, 9 * W, 5, bone);
+  // shoulders (skull pauldrons)
+  for (const s of side ? [-1] : [-1, 1]) {
+    const x = cx + s * 20 * W, y = ty - 24;
+    ball(B, x, y, 8, 6.5, bone);
+    for (let i = -1; i <= 1; i++) poly(B, [[x + i * 4 - 2, y - 4], [x + i * 4, y - 12 + Math.abs(i) * 2], [x + i * 4 + 2, y - 4]], bone, { base: 3 });
+    B.rect(x - 3, y - 1, 2, 2, '#10061a'); B.rect(x + 1, y - 1, 2, 2, '#10061a');
+  }
+  // arms
+  const rz = P.raise;
+  cap(B, cx - 20 * W, ty - 22, cx - 28 * W, ty - 6, 2.4, 2, bone); cap(B, cx - 28 * W, ty - 6, cx - 25 * W, ty + 6, 2, 2, bone);
+  const hx = cx + 28 * W, hy = ty - 8 - rz * 18 + R_(P.lunge * 8);
+  chain(B, [[cx + 20 * W, ty - 22, 2.4], [cx + 30 * W, ty - 14, 2.2], [hx, hy, 2]], bone);
+  // sceptre-blade
+  const sw = R_(Math.sin(ph * TAU) * 1);
+  poly(B, [[hx - 2, hy - 2], [hx + 2, hy - 2], [hx + 1 + sw, hy - 40], [hx - 1 + sw, hy - 40]], [iron[2], iron[3], '#b8a8e0', '#d8d0f8', '#f0f0ff', '#fff'], { base: 3 });
+  ball(B, hx + sw, hy - 44, 4, 4, soul);
+  // skull
+  const fo = side ? 5 : 0, hy2 = ty - 40;
+  ball(B, cx + fo, hy2, 10 * W + 1, 9, bone);
+  box(B, cx - 6 * W + fo, hy2 + 6, 12 * W, 6 + R_(P.open * 3), bone, { base: 2 });
+  for (let i = 0; i < 5; i++) B.px(cx - 5 * W + i * 2.4 * W + fo, hy2 + 8, '#2a1a30');
+  for (const s of side ? [1] : [-1, 1]) { B.rect(cx + s * 4.5 * W + fo - 2, hy2 - 2, 4, 4, '#10061a'); B.rect(cx + s * 4.5 * W + fo - 1, hy2 - 1, 2, 2, soul[3 + (k.f % 2)]); B.px(cx + s * 4.5 * W + fo - 1, hy2 - 4 - (k.f % 3), soul[2]); }
+  B.rect(cx - 1 + fo, hy2 + 2, 2, 3, '#10061a');
+  // crown
+  box(B, cx - 9 * W + fo, hy2 - 10, 18 * W, 3, goldR, { base: 2 });
+  for (let i = -2; i <= 2; i++) poly(B, [[cx + i * 4 * W + fo - 2, hy2 - 10], [cx + i * 4 * W + fo, hy2 - 17 - (i === 0 ? 3 : 0) + Math.abs(i)], [cx + i * 4 * W + fo + 2, hy2 - 10]], goldR, { base: 3 });
+  B.px(cx + fo, hy2 - 9, '#ff3050'); B.px(cx - 5 * W + fo, hy2 - 9, '#a060ff'); B.px(cx + 5 * W + fo, hy2 - 9, '#a060ff');
+  halo(B, cx, ty - 10, 30, soul[0], 0.12, 5);
+}
+
+const BOSS_DRAW = { verdant_warden: warden, kraken, matriarch, pharaoh, hydra, frost_colossus: frost, mad_archmage: archmage, bone_king: boneKing, ...BOSS_DRAW_B };
+
+const PALS = {
+  verdant_warden: null, // palette from def
+};
+void PALS;
+
+export function hasBossSprite(def) { return !!(def && BOSS_DRAW[def.id]); }
+
+export function drawBossSprite(def, S, dir, P, anim, f, nf) {
+  const fn = def && BOSS_DRAW[def.id];
+  if (!fn) return null;
+  const p = (def.look && Array.isArray(def.look.palette) && def.look.palette.length >= 5) ? def.look.palette : ['#222', '#444', '#666', '#888', '#aaa'];
+  const B = new Buf(S.fw, S.fh);
+  const k = {
+    B, fw: S.fw, fh: S.fh, cx: S.fw >> 1, gy: S.fh - 5, dir, side: dir === 'side', up: dir === 'up', down: dir === 'down',
+    ph: (f % nf) / nf, br: Math.sin((f / nf) * TAU), f, nf, anim, P, p, R: mkRamp(p), walk: anim === 'walk', def,
+  };
+  fn(k);
+  // safety net: keep every frame inside the sheet cell (transient attack poses may overshoot)
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9;
+  for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) if (B.d[y * B.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
+  const hw = (S.fw >> 1) - 2, over = Math.max(k.cx - x0, x1 - k.cx);
+  const sc = Math.min(1, over > hw ? hw / over : 1, y0 < 2 ? (k.gy - 2) / (k.gy - y0) : 1);
+  if (sc < 1) return B.scaled(sc, sc, k.cx, k.gy);
+  return B;
+}
+export { eachPx };

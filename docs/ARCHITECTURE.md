@@ -1,0 +1,2 @@
+# Architecture
+Plain ES modules bundled by esbuild into one `dist/index.html`. Layers: `src/data` (catalogs) -> `src/systems` (pure logic, node-testable) -> `src/game` (engine: worldgen, combat, monsters, render, glue, admin) -> `src/ui` (DOM over canvas) -> `src/main.js`. `src/art` generates every sprite/tile/prop/icon/UI texture from code; `src/vfx (in-house VFX engine) (MIT) supplies VFX. Seeded RNG everywhere (`src/core/rng.js`). See `docs/CONTRACT.md` for interfaces.

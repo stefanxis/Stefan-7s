@@ -1,0 +1,112 @@
+// DIVINE SINS — procedural sprite sheets (characters, monsters, bosses, NPCs). All pixels drawn by code.
+import { mkCanvas, ctx2d } from '../core/canvas.js';
+import { Buf } from './sprite-buf.js';
+import { buildLook, drawCharFrame, CLASS_LIST } from './sprite-char.js';
+import { drawMonsterFrame, drawBossFrame, drawNpcFrame, MONSTER_BODIES, monsterFrameSize, bossFrameSize } from './sprite-mon.js';
+
+export { MONSTER_BODIES, CLASS_LIST };
+
+export const DIRS = ['down', 'up', 'side'];
+/** Player character animations (contract order). */
+export const ANIMS = [
+  { name: 'idle', frames: 4, fps: 6, loop: true },
+  { name: 'walk', frames: 6, fps: 10, loop: true },
+  { name: 'attack', frames: 5, fps: 14, loop: false },
+  { name: 'cast', frames: 5, fps: 12, loop: false },
+  { name: 'hit', frames: 2, fps: 10, loop: false },
+  { name: 'death', frames: 6, fps: 8, loop: false },
+  { name: 'dodge', frames: 4, fps: 14, loop: false },
+];
+export const MONSTER_ANIMS = [
+  { name: 'idle', frames: 4, fps: 6, loop: true },
+  { name: 'walk', frames: 4, fps: 8, loop: true },
+  { name: 'attack', frames: 4, fps: 10, loop: false },
+  { name: 'hit', frames: 2, fps: 10, loop: false },
+  { name: 'death', frames: 5, fps: 8, loop: false },
+];
+export const BOSS_ANIMS = [
+  { name: 'idle', frames: 4, fps: 6, loop: true },
+  { name: 'walk', frames: 4, fps: 8, loop: true },
+  { name: 'attack', frames: 5, fps: 10, loop: false },
+  { name: 'slam', frames: 6, fps: 10, loop: false },
+  { name: 'cast', frames: 5, fps: 10, loop: false },
+  { name: 'hit', frames: 2, fps: 10, loop: false },
+  { name: 'death', frames: 6, fps: 8, loop: false },
+];
+export const NPC_ANIMS = [{ name: 'idle', frames: 4, fps: 4, loop: true }];
+
+function makeMeta(fw, fh, anims, dirs, pivot) {
+  const m = { fw, fh, pivot, dirs: dirs.slice(), anims: {}, animList: anims.map((a) => a.name), cols: Math.max(...anims.map((a) => a.frames)) };
+  anims.forEach((a, index) => { m.anims[a.name] = { index, frames: a.frames, fps: a.fps, loop: a.loop }; });
+  return m;
+}
+
+/** Source rect of one frame inside a sheet. dir may be a name or index; anim a name or index. */
+export function frameRect(meta, dir, anim, frame = 0) {
+  const di = typeof dir === 'number' ? dir : Math.max(0, meta.dirs.indexOf(dir));
+  const ai = typeof anim === 'number' ? anim : (meta.anims[anim] ? meta.anims[anim].index : 0);
+  const name = meta.animList[ai];
+  const n = meta.anims[name].frames;
+  const fr = ((frame % n) + n) % n;
+  return { sx: fr * meta.fw, sy: (di * meta.animList.length + ai) * meta.fh, sw: meta.fw, sh: meta.fh };
+}
+
+function buildSheet(meta, anims, drawFrame, post) {
+  const rows = meta.dirs.length * anims.length;
+  const canvas = mkCanvas(meta.cols * meta.fw, rows * meta.fh);
+  const ctx = ctx2d(canvas);
+  const bufs = [];
+  meta.dirs.forEach((dir, di) => anims.forEach((a, ai) => {
+    for (let f = 0; f < a.frames; f++) {
+      let B = drawFrame(dir, a.name, f, a.frames);
+      if (post) B = post(B);
+      B.toCtx(ctx, f * meta.fw, (di * anims.length + ai) * meta.fh);
+      bufs.push(B);
+    }
+  }));
+  return { canvas, ctx, bufs };
+}
+
+/** Player character sheet. opts: {sin, weaponType, armorTint, seed}. */
+export function makeCharacterSheet(cls, opts = {}) {
+  const L = buildLook(cls, opts);
+  const meta = makeMeta(32, 32, ANIMS, DIRS, { x: 16, y: 29 });
+  meta.cls = L.cls; meta.weaponType = L.weapon;
+  const { canvas } = buildSheet(meta, ANIMS, (dir, anim, f, n) => drawCharFrame(L, dir, anim, f, n));
+  return { canvas, meta };
+}
+
+/** Monster sheet from a monster def ({look:{body,palette,seed,feature}, size, ...}); robust to missing fields. */
+export function makeMonsterSheet(def = {}) {
+  const S = monsterFrameSize(def);
+  const meta = makeMeta(S.fw, S.fh, MONSTER_ANIMS, DIRS, { x: S.fw >> 1, y: S.fh - 3 });
+  meta.body = S.body; meta.size = S.size;
+  const { canvas } = buildSheet(meta, MONSTER_ANIMS, (dir, anim, f, n) => drawMonsterFrame(def, S, dir, anim, f, n));
+  return { canvas, meta };
+}
+
+/** Boss sheet (frame 64..96). Also returns enrageCanvas (red-shifted copy). */
+export function makeBossSheet(def = {}) {
+  const S = bossFrameSize(def);
+  const meta = makeMeta(S.fw, S.fh, BOSS_ANIMS, DIRS, { x: S.fw >> 1, y: S.fh - 4 });
+  meta.body = S.body; meta.size = S.size; meta.boss = true;
+  const { canvas } = buildSheet(meta, BOSS_ANIMS, (dir, anim, f, n) => drawBossFrame(def, S, dir, anim, f, n, false));
+  const enr = buildSheet(meta, BOSS_ANIMS, (dir, anim, f, n) => drawBossFrame(def, S, dir, anim, f, n, true));
+  return { canvas, enrageCanvas: enr.canvas, meta };
+}
+
+/** NPC sheet: idle 4 frames, dir down. npcDef: {id, role, seed, palette?, look?}. */
+export function makeNpcSheet(npcDef = {}) {
+  const meta = makeMeta(32, 32, NPC_ANIMS, ['down'], { x: 16, y: 29 });
+  const { canvas } = buildSheet(meta, NPC_ANIMS, (dir, anim, f, n) => drawNpcFrame(npcDef, f, n));
+  return { canvas, meta };
+}
+
+/** Canvas -> PNG dataURL (browser/OffscreenCanvas-safe where possible). */
+export function exportSheetPNG(canvas) {
+  if (typeof canvas.toDataURL === 'function') return canvas.toDataURL('image/png');
+  if (typeof canvas.toBuffer === 'function') return 'data:image/png;base64,' + canvas.toBuffer('image/png').toString('base64');
+  throw new Error('exportSheetPNG: canvas has no toDataURL (use convertToBlob on OffscreenCanvas)');
+}
+
+export { Buf };
