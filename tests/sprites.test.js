@@ -32,33 +32,36 @@ test('palette helpers', () => {
   for (const c of ['swordsman', 'archer', 'mage', 'assassin', 'paladin', 'necromancer']) assert.ok(pal.CLASS_COLORS[c]);
 });
 
-test('character sheets: meta, dims, non-empty, frames differ', opts, () => {
-  for (const cls of ['swordsman', 'archer', 'mage', 'assassin', 'paladin', 'necromancer']) {
-    const sh = spr.makeCharacterSheet(cls, { sin: 'wrath', seed: 5 });
-    const m = sh.meta;
-    assert.equal(m.fw, 32); assert.equal(m.fh, 32); assert.deepEqual(m.pivot, { x: 16, y: 29 });
-    assert.deepEqual(m.dirs, D8); assert.equal(m.cols, 6);
-    assert.equal(sh.canvas.width, 6 * 32); assert.equal(sh.canvas.height, 8 * 7 * 32);
-    const want = { idle: [4, 6, true], walk: [6, 10, true], attack: [5, 14, false], cast: [5, 12, false], hit: [2, 10, false], death: [6, 8, false], dodge: [4, 14, false] };
-    for (const [a, [fr, fps, loop]] of Object.entries(want)) {
-      assert.equal(m.anims[a].frames, fr); assert.equal(m.anims[a].fps, fps); assert.equal(m.anims[a].loop, loop);
+test('hand-made class sheets (6 classes x 2 genders): contract is data-driven by meta.dirs / meta.anims', opts, () => {
+  assert.deepEqual(spr.CLASS_LIST, ['swordsman', 'archer', 'mage', 'assassin', 'paladin', 'necromancer']);
+  for (const cls of spr.CLASS_LIST) {
+  assert.ok(spr.isCustomClass(cls));
+  const sheets = {};
+  for (const gender of ['male', 'female']) {
+    const sh = sheets[gender] = spr.makeCharacterSheet(cls, { sin: 'wrath', seed: 5, gender }), m = sh.meta;
+    assert.deepEqual(m.dirs, ['down', 'left', 'right', 'up']); assert.deepEqual(m.animList, ['idle', 'walk', 'attack', 'cast']);
+    assert.equal(m.anims.idle.frames, 1); assert.equal(m.anims.walk.frames, 4); assert.equal(m.anims.attack.frames, 3); assert.equal(m.anims.cast.frames, 3);
+    assert.equal(sh.canvas.width, m.cols * m.fw); assert.equal(sh.canvas.height, m.dirs.length * m.animList.length * m.fh);
+    assert.ok(!m.anims.death && !m.dirs.includes('down_right')); // no fake diagonal / death rows
+    for (const dir of m.dirs) for (const a of m.animList) for (let f = 0; f < m.anims[a].frames; f++) {
+      const d = frameData(sh, dir, a, f); assert.ok(nonEmpty(d) > 150, `${cls} ${gender} ${dir} ${a} ${f}`);
+      // feet stay on the pivot row and nothing touches the cell border (bow/arrow fit)
+      let bottom = 0; for (let y = 0; y < m.fh; y++) for (let x = 0; x < m.fw; x++) { if (d[(y * m.fw + x) * 4 + 3]) { bottom = Math.max(bottom, y); assert.ok(x > 0 && y > 0 && x < m.fw - 1, `${cls} ${gender} ${dir} ${a} ${f} touches border`); } }
+      assert.ok(Math.abs(bottom - m.pivot.y) <= 2, `${cls} ${gender} ${dir} ${a} ${f} feet at ${bottom}`);
     }
-    assert.equal(spr.ANIMS.length, 7);
-    for (const dir of m.dirs) for (const a of Object.keys(m.anims)) {
-      const frames = [];
-      for (let f = 0; f < m.anims[a].frames; f++) { const d = frameData(sh, dir, a, f); assert.ok(nonEmpty(d) > 20, `${cls} ${dir} ${a} ${f} empty`); frames.push(d); }
-      for (let i = 0; i < frames.length; i++) for (let j = i + 1; j < frames.length; j++) assert.ok(!same(frames[i], frames[j]), `${cls} ${dir} ${a}: frames ${i} and ${j} identical`);
-    }
-    // directions differ
-    assert.ok(!same(frameData(sh, 'down', 'idle', 0), frameData(sh, 'up', 'idle', 0)));
-    assert.ok(!same(frameData(sh, 'down', 'idle', 0), frameData(sh, 'side', 'idle', 0)));
-    // diagonals are drawn three-quarter views: distinct from front/back/profile and from each other; left rows mirror right rows
-    for (const q of ['down_right', 'up_right']) for (const o of ['down', 'up', 'right']) assert.ok(!same(frameData(sh, q, 'idle', 0), frameData(sh, o, 'idle', 0)), `${cls} ${q} == ${o}`);
-    assert.ok(!same(frameData(sh, 'down_right', 'idle', 0), frameData(sh, 'up_right', 'idle', 0)));
-    assert.ok(!same(frameData(sh, 'down_left', 'idle', 0), frameData(sh, 'down_right', 'idle', 0)));
-    const mir = (a, b) => { const A = frameData(sh, a, 'walk', 2), B = frameData(sh, b, 'walk', 2); for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) for (let k = 0; k < 4; k++) if (A[(y * 32 + x) * 4 + k] !== B[(y * 32 + 31 - x) * 4 + k]) return false; return true; };
-    assert.ok(mir('right', 'left') && mir('down_right', 'down_left') && mir('up_right', 'up_left'));
+    // any 8-way facing resolves to a native row: diagonals reuse the profile, unknown names fall back to down
+    for (const [q, want] of [['down_right', 'right'], ['up_right', 'right'], ['down_left', 'left'], ['up_left', 'left'], ['side', 'right'], ['nonsense', 'down']]) assert.equal(spr.resolveDir(m.dirs, q), want);
+    assert.ok(same(frameData(sh, 'down_left', 'walk', 1), frameData(sh, 'left', 'walk', 1)));
+    // death / hit / dodge are not drawn: the renderer falls back to idle
+    assert.ok(same(frameData(sh, 'down', 'death', 3), frameData(sh, 'down', 'idle', 0)));
+    assert.ok(!same(frameData(sh, 'down', 'attack', 1), frameData(sh, 'down', 'idle', 0)));
+    assert.ok(!same(frameData(sh, 'left', 'idle', 0), frameData(sh, 'right', 'idle', 0)));
   }
+  assert.ok(!same(frameData(sheets.male, 'down', 'idle', 0), frameData(sheets.female, 'down', 'idle', 0)), cls + ' male == female');
+  assert.equal(sheets.male.meta.gender, 'male'); assert.equal(sheets.female.meta.gender, 'female');
+  }
+  // unknown gender -> male, unknown class -> swordsman sheet
+  assert.ok(same(frameData(spr.makeCharacterSheet('mage', { gender: 'x' }), 'down', 'idle', 0), frameData(spr.makeCharacterSheet('mage', { gender: 'male' }), 'down', 'idle', 0)));
 });
 
 test('classes have distinct silhouettes', opts, () => {
@@ -67,22 +70,6 @@ test('classes have distinct silhouettes', opts, () => {
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
     let diff = 0; for (let k = 0; k < all[i].length; k++) if (all[i][k] !== all[j][k]) diff++;
     assert.ok(diff > 40, `silhouettes ${i} and ${j} too similar (${diff})`);
-  }
-});
-
-test('character determinism + seed/sin/tint variation', opts, () => {
-  const a = hashSheet(spr.makeCharacterSheet('mage', { sin: 'greed', seed: 9 }).canvas);
-  const b = hashSheet(spr.makeCharacterSheet('mage', { sin: 'greed', seed: 9 }).canvas);
-  assert.equal(a, b);
-  assert.notEqual(a, hashSheet(spr.makeCharacterSheet('mage', { sin: 'wrath', seed: 9 }).canvas));
-  assert.notEqual(a, hashSheet(spr.makeCharacterSheet('mage', { sin: 'greed', seed: 9, armorTint: '#ff0000' }).canvas));
-  assert.notEqual(a, hashSheet(spr.makeCharacterSheet('mage', { sin: 'greed', seed: 9, weaponType: 'wand' }).canvas));
-});
-
-test('every weaponType renders', opts, () => {
-  for (const w of ['sword', 'greatsword', 'dagger', 'bow', 'crossbow', 'staff', 'wand', 'mace', 'hammer', 'spear', 'scythe', 'tome', 'shield-sword', 'claws']) {
-    const sh = spr.makeCharacterSheet('swordsman', { weaponType: w });
-    assert.ok(nonEmpty(frameData(sh, 'side', 'attack', 3)) > 20, w);
   }
 });
 

@@ -76,9 +76,9 @@ ${sel(V4, ' .ds-title')}{background:repeating-linear-gradient(135deg,#e8b83a 0 3
 .cc-bar{background:#050506;border-color:#6a5a2a}.cc-sin.on{background:rgba(255,208,74,.2)}
 .vendor-cv,.prev,.cc-anims canvas,.pre-bar .em,.ds-portrait{background:#0a0a0b!important;border-color:#e8b83a!important;border-radius:2px!important}
 .cc-bar i{background:linear-gradient(180deg,#fff1b0,#e8b83a)!important}
-.cc-classes .ds-btn,.cc-sins .ds-btn{color:#fff}
-.cc-classes .ds-btn.on,.cc-sins .ds-btn.on{background:linear-gradient(180deg,#2c2610,#0c0a04)!important;color:#fff!important;box-shadow:0 0 0 2px #ffd04a,0 0 14px rgba(255,208,74,.45)}
-.cc-classes .ds-btn:hover,.cc-sins .ds-btn:hover{color:#000!important}
+.cc-classes .ds-btn,.cc-sins .ds-btn,.cc-gender .ds-btn{color:#fff}
+.cc-classes .ds-btn.on,.cc-sins .ds-btn.on,.cc-gender .ds-btn.on{background:linear-gradient(180deg,#2c2610,#0c0a04)!important;color:#fff!important;box-shadow:0 0 0 2px #ffd04a,0 0 14px rgba(255,208,74,.45)}
+.cc-classes .ds-btn:hover,.cc-sins .ds-btn:hover,.cc-gender .ds-btn:hover{color:#000!important}
 .scr{background:radial-gradient(ellipse at 50% 25%,#2a2410,#000 70%)}
 .ds-dialog{border-radius:2px}
 .gi{color:inherit}

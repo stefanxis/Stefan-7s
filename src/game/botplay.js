@@ -437,7 +437,7 @@ export function installBotPlay(G) {
     if (!n.adv) return dn.call(this, ctx, n, cx, cy);
     const x = n.x - cx, y = n.y - cy; if (x < -70 || x > this.W + 70 || y < -40 || y > this.H + 90) return;
     const lk = n.look, sit = n.sit ? 3 : 0; this.shadow(ctx, x, y, n.sit ? 7 : 6);
-    const s = this.sheet('char', lk.cls + '|' + lk.sin + '|' + lk.weaponType, { sin: lk.sin, weaponType: lk.weaponType, seed: lk.seed });
+    const s = this.sheet('char', lk.cls + '|' + lk.sin + '|' + lk.weaponType + '|' + lk.gender, { sin: lk.sin, weaponType: lk.weaponType, seed: lk.seed, gender: lk.gender });
     const anim = n.mode === 'dead' ? 'death' : n.anim === 'walk' && !n.moving ? 'idle' : n.anim;
     if (s) { if (n.hitT > 0) ctx.globalAlpha = 0.65; drawSprite(ctx, s, n.dir || 'down', anim, n.animT, x, y + sit, false); ctx.globalAlpha = 1; } else { ctx.fillStyle = '#9cf'; ctx.fillRect(x - 4, y - 14, 8, 14); }
     if (n.mode === 'dead') return;

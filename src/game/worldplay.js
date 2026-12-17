@@ -157,7 +157,7 @@ export function installWorldPlay(G) {
   P.adventurerInteract = function (n) { this.ui.show('adventurer', n.adv.id); };
   const dn = P.drawNpc; P.drawNpc = function (ctx, n, cx, cy) {
     if (!n.adv) return dn.call(this, ctx, n, cx, cy);
-    const x = n.x - cx, y = n.y - cy; this.shadow(ctx, x, y, 6); const lk = n.look; const s = this.sheet('char', lk.cls + '|' + lk.sin + '|' + lk.weaponType, { sin: lk.sin, weaponType: lk.weaponType, seed: lk.seed });
+    const x = n.x - cx, y = n.y - cy; this.shadow(ctx, x, y, 6); const lk = n.look; const s = this.sheet('char', lk.cls + '|' + lk.sin + '|' + lk.weaponType + '|' + lk.gender, { sin: lk.sin, weaponType: lk.weaponType, seed: lk.seed, gender: lk.gender });
     if (s) drawSprite(ctx, s, n.dir || 'down', n.moving ? 'walk' : 'idle', n.animT, x, y, false); else { ctx.fillStyle = '#9cf'; ctx.fillRect(x - 4, y - 14, 8, 14); }
     const nm = n.adv.name; ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 1, Math.round(y - 30) + 1); ctx.fillStyle = n.adv.legendary ? '#ffd84a' : '#9fd8ff'; ctx.fillText(nm + ' Lv' + n.adv.lvl, Math.round(x), Math.round(y - 30)); ctx.textAlign = 'left';
     if (this.nearInteract?.npc === n) this.drawPrompt(ctx, x, y - 36);

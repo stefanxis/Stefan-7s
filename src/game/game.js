@@ -43,10 +43,10 @@ export class Game {
   emit(ev, data) { for (const f of this.evListeners[ev] || []) f(data); }
   later(sec, fn) { this.timers.push({ t: sec, fn }); }
   // ---- character ------------------------------------------------------------------------------------------------
-  newChar({ name, cls, sin }) {
+  newChar({ name, cls, sin, gender }) {
     const D = getGameData(), cd = D.CLASS_DEFS[cls];
     const inv = new Inventory({ slots: 60, maxWeight: 300, stashSlots: 120 }); const eq = new Equipment();
-    const char = { v: 1, name, cls, sin, lvl: 1, exp: 0, points: 0, alloc: { str: 0, dex: 0, int: 0, vit: 0 }, inv, equip: eq, gold: 150, skills: {}, skillPoints: 1, hotbar: new Array(10).fill(null), loadouts: [[], [], []], activeLoadout: 0,
+    const char = { v: 1, name, cls, sin, gender: gender === 'female' ? 'female' : 'male', lvl: 1, exp: 0, points: 0, alloc: { str: 0, dex: 0, int: 0, vit: 0 }, inv, equip: eq, gold: 150, skills: {}, skillPoints: 1, hotbar: new Array(10).fill(null), loadouts: [[], [], []], activeLoadout: 0,
       sinLvl: 1, sinExp: 0, sinSkills: {}, quests: {}, codex: {}, visited: { town: true }, waypoints: ['town'], mapId: 'town', pity: newPityState(), kills: {}, buffs: [], playtime: 0, mercenary: null, guild: null, achievements: {}, created: 0, paragon: { lvl: 0, points: 0, alloc: {} }, materials: {}, bounties: [], flags: {}, rewardMercs: [], presets: null, anomalies: [] };
     for (const sid of cd.startSkills || []) char.skills[sid] = 1;
     const w = cd.startWeapon && D.ITEM_BY_ID[cd.startWeapon] ? cd.startWeapon : null;

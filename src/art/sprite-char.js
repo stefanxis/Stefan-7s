@@ -1,4 +1,4 @@
-// Player character sprite drawing (6 classes). Frame 32x32, ground row = 28, centre x = 16.
+// Procedural humanoid body drawing, now used ONLY for NPC sprites (sprite-mon.js drawNpcFrame). Player classes use the hand-made sheets (custom-sheets.js). Frame 32x32, ground row = 28, centre x = 16.
 import { ramp, mix, shade, SIN_COLORS, CLASS_COLORS } from './palette.js';
 import { Buf, dirVec, hash2 } from './sprite-buf.js';
 import { rng } from '../core/rng.js';
@@ -16,6 +16,7 @@ const LOOKS = {
   paladin:     { cloth: '#e8d8a0', cloth2: '#c0a040', metal: '#c8d0dc', hair: '#c8a050', boots: '#7a6a40', pants: '#8a8aa0', tw: 12, weapon: 'mace' },
   necromancer: { cloth: '#2c4a3c', cloth2: '#142820', metal: '#d8d4b8', hair: '#c8c8b0', boots: '#1c1c24', pants: '#142820', tw: 9,  weapon: 'scythe', robe: true },
 };
+const FEM_TW = { swordsman: 8, mage: 7, assassin: 6, paladin: 10, necromancer: 8 };
 const SKINS = ['#f6d2ae', '#ecb98c', '#d49a68', '#b07848'];
 export const CLASS_LIST = Object.keys(LOOKS);
 export const WEAPON_TYPES = ['sword', 'greatsword', 'dagger', 'bow', 'crossbow', 'staff', 'wand', 'mace', 'hammer', 'spear', 'scythe', 'tome', 'shield-sword', 'claws'];
@@ -28,6 +29,9 @@ export function buildLook(cls, opts = {}) {
     L.cloth = mix(base.cloth, opts.armorTint, 0.55);
     L.cloth2 = mix(base.cloth2, opts.armorTint, 0.45);
   }
+  L.female = opts.gender === 'female';
+  L.gender = L.female ? 'female' : 'male';
+  if (L.female) L.tw = FEM_TW[L.cls] || L.tw - 1; // slimmer shoulders / torso
   L.weapon = opts.weaponType && WEAPON_TYPES.includes(opts.weaponType) ? opts.weaponType : base.weapon;
   L.sinC = (opts.sin && SIN_COLORS[opts.sin]) || '#ffe9a8';
   L.skin = r.pick(SKINS);
@@ -203,9 +207,9 @@ function legs(B, L, dir, P, by) {
   const R = L.R;
   const hip = GY - 6 + by;
   if (L.robe) { // robe skirt + boot tips
-    const flare = L.cls === 'mage' ? 3 : 2;
+    const flare = (L.cls === 'mage' ? 3 : 2) + (L.female ? 1 : 0);
     for (let y = hip - 1; y <= GY - 1; y++) {
-      const k = (y - hip + 1) / (GY - hip), hw = Math.round(L.tw / 2 + 0.5 + k * flare);
+      const k = (y - hip + 1) / (GY - hip), hw = Math.round(L.tw / 2 + 0.5 + (L.female ? k * k * 0.6 : 0) + k * flare);
       const ragged = L.cls === 'necromancer' && y >= GY - 2 && hash2(y + 3, Math.round(P.st * 4), 5) > 0.55;
       for (let x = -hw; x < hw; x++) {
         if (ragged && (x + hw) % 3 === 0) continue;
@@ -264,9 +268,10 @@ function torso(B, L, dir, P, by) {
     B.rect(x0 + 1, y0 + 1, tw - 2, 1, body[2]);
     if (L.cls === 'paladin') { B.rect(mid - 1, y0 + 2, 2, 5, R.gold[1]); }
   }
+  if (L.female) femTorso(B, L, dir, x0, y0, tw, h, mid, body);
   // shoulders
   if (L.cls === 'swordsman' || L.cls === 'paladin') {
-    const big = L.cls === 'paladin' ? 4 : 3;
+    const big = L.cls === 'paladin' ? (L.female ? 3 : 4) : (L.female ? 2 : 3);
     if (!side) { B.srect(x0 - 2, y0, big, 3, R.metal); B.srect(x0 + tw - big + 2, y0, big, 3, R.metal); if (L.cls === 'paladin') { B.px(x0 - 2, y0 - 1, R.metal[2]); B.px(x0 + tw + 1, y0 - 1, R.metal[1]); B.px(x0 - 1, y0 + 1, R.gold[2]); B.px(x0 + tw, y0 + 1, R.gold[2]); } }
     else B.srect(mid - 1, y0, big, 3, R.metal);
   }
@@ -399,11 +404,11 @@ function drawLayers(B, L, dir, P, by, m) {
   if (m.body && L.cls === 'archer' && !up) quiver(B, L, dir, T);
   if (m.limbs && (side || !up)) arms(B, L, dir, P, T, true);
   if (m.body && L.cls === 'paladin' && !up) shield(B, L, dir, P, T);
-  if (m.body) { legs(B, L, dir, P, by); torso(B, L, dir, P, by); }
+  if (m.body) { legs(B, L, dir, P, by); torso(B, L, dir, P, by); if (L.female) skirt(B, L, dir, P, T); }
   if (m.body && L.cls === 'archer' && up) quiver(B, L, dir, T);
   if (m.body) cape(B, L, dir, P, by, true);
   if (up) { if (m.body && L.cls === 'paladin') shield(B, L, dir, P, T); if (m.limbs) { arms(B, L, dir, P, T, true); arms(B, L, dir, P, T, false); } }
-  if (m.head) head(B, L, dir, P, T);
+  if (m.head) { if (L.female) femHair(B, L, dir, P, T); head(B, L, dir, P, T); }
   if (m.limbs && !up) { arms(B, L, dir, P, T, false); drawWeapon(B, L, wx0, wy0, wAng, P, dir); }
   if (m.limbs && L.weapon === 'dagger' && L.cls === 'assassin') { // offhand dagger
     const bx = side ? T.mid - 1 + P.hB[0] : T.x0 - 1 + P.hB[0] - 1, by2 = T.y0 + P.hB[1];

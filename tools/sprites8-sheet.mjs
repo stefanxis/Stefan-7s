@@ -9,9 +9,9 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const tag = process.argv[2] || 'r1', out = path.resolve(process.argv[3] || path.join(root, 'reports'));
 const spr = await import(pathToFileURL(path.join(root, 'src/art/sprites.js')).href);
 const mons = await import(pathToFileURL(path.join(root, 'src/data/monsters.js')).href).catch(() => ({}));
-const ANIMS = ['idle', 'walk', 'attack', 'death'];
+const ALL_ANIMS = ['idle', 'walk', 'attack', 'death'];
 function contact(name, sheet, scale) {
-  const m = sheet.meta, pad = 4, lab = 56, head = 18;
+  const m = sheet.meta, ANIMS = ALL_ANIMS.filter((a) => m.anims[a]),  pad = 4, lab = 56, head = 18;
   const cw = (m.fw * 2 + pad) * scale, ch = m.fh * scale + pad;
   const W = lab + m.dirs.length * cw, H = head + ANIMS.length * ch + 16;
   const c = new Canvas(W, H), x = c.getContext('2d'); x.imageSmoothingEnabled = false;

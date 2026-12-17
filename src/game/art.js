@@ -14,7 +14,7 @@ export function createArt() {
   const cacheStats = () => { const by = {}; let nulls = 0, px = 0; for (const [k, v] of cache) { const pre = k.split(':')[0]; by[pre] = (by[pre] || 0) + 1; if (v == null) nulls++; else { const c = v.canvas || v; if (c && c.width) px += c.width * c.height; } } return { entries: cache.size, byKind: by, failed: nulls, approxPixels: px, approxMB: +(px * 4 / 1048576).toFixed(2) }; };
   return {
     stats: cacheStats,
-    char: (cls, o) => memo('c:' + cls + (o.sin || '') + (o.weaponType || '') + (o.seed || ''), () => makeCharacterSheet(cls, o)),
+    char: (cls, o) => memo('c:' + cls + (o.sin || '') + (o.weaponType || '') + (o.seed || '') + '|' + (o.gender || 'male'), () => makeCharacterSheet(cls, o)),
     monster: def => memo('m:' + def.id, () => makeMonsterSheet(def)), boss: def => memo('b:' + def.id, () => makeBossSheet(def)), npc: def => memo('n:' + def.id, () => makeNpcSheet(def)),
     tileset: (biome, seed) => memo('t:' + biome + seed, () => makeTileset(biome, seed)),
     prop: (kind, seed) => memo('p:' + kind + seed, () => makeProp(kind, seed)),

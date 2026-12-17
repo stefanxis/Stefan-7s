@@ -2,10 +2,13 @@
 import { mkCanvas, ctx2d } from '../core/canvas.js';
 import { Buf } from './sprite-buf.js';
 import { DIRS8, LEGACY_DIR, quarterView } from './sprite-dirs.js';
-import { buildLook, drawCharFrame, CLASS_LIST } from './sprite-char.js';
+import { CUSTOM_CLASSES, isCustomClass, makeCustomSheet, resolveDir } from './custom-sheets.js';
 import { drawMonsterFrame, drawBossFrame, drawNpcFrame, MONSTER_BODIES, monsterFrameSize, bossFrameSize } from './sprite-mon.js';
 
-export { MONSTER_BODIES, CLASS_LIST };
+export { MONSTER_BODIES };
+/** All playable classes (game order); every one uses the hand-made male/female sheets of src/art/custom-sheets.js. */
+export const CLASS_LIST = CUSTOM_CLASSES.slice();
+export { CUSTOM_CLASSES, isCustomClass, resolveDir };
 
 export const DIRS = DIRS8;
 export { DIRS8, dirFromAngle, dirFromVec, vecFromDir } from './sprite-dirs.js';
@@ -45,13 +48,16 @@ function makeMeta(fw, fh, anims, dirs, pivot) {
 
 /** Source rect of one frame inside a sheet. dir may be a name or index; anim a name or index. */
 export function frameRect(meta, dir, anim, frame = 0) {
-  const di = typeof dir === 'number' ? dir : Math.max(0, meta.dirs.indexOf(meta.dirs.length > 3 ? (LEGACY_DIR[dir] || dir) : dir));
+  const di = typeof dir === 'number' ? dir : Math.max(0, meta.dirs.indexOf(meta.dirs.length >= 8 ? (LEGACY_DIR[dir] || dir) : resolveDir(meta.dirs, dir)));
   const ai = typeof anim === 'number' ? anim : (meta.anims[anim] ? meta.anims[anim].index : 0);
   const name = meta.animList[ai];
   const n = meta.anims[name].frames;
   const fr = ((frame % n) + n) % n;
   return { sx: fr * meta.fw, sy: (di * meta.animList.length + ai) * meta.fh, sw: meta.fw, sh: meta.fh };
 }
+
+/** Source rect for a small portrait (HUD, windows, class cards): the full cell, or the sheet's portrait crop. */
+export function portraitRect(meta) { const p = meta.portrait; return p ? { sx: p.x, sy: p.y, sw: p.w, sh: p.h } : { sx: 0, sy: 0, sw: meta.fw, sh: meta.fh }; }
 
 /** Build the 8 facings of one frame from the three natively drawn ones (down, up, side=right). */
 function eightWay(draw, post, anim, f, n, native) {
@@ -90,13 +96,9 @@ function buildSheet(meta, anims, drawFrame, post, native) {
   return { canvas, ctx, bufs };
 }
 
-/** Player character sheet. opts: {sin, weaponType, armorTint, seed}. */
+/** Player character sheet (hand-made art): makeCharacterSheet(cls, {gender:'male'|'female'}); sin/weapon/seed options no longer change the sprite (sin colours come from the overlay effects). */
 export function makeCharacterSheet(cls, opts = {}) {
-  const L = buildLook(cls, opts);
-  const meta = makeMeta(32, 32, ANIMS, DIRS, { x: 16, y: 29 });
-  meta.cls = L.cls; meta.weaponType = L.weapon;
-  const { canvas } = buildSheet(meta, ANIMS, (dir, anim, f, n) => drawCharFrame(L, dir, anim, f, n), null, true);
-  return { canvas, meta };
+  return makeCustomSheet(isCustomClass(cls) ? cls : 'swordsman', opts.gender);
 }
 
 /** Monster sheet from a monster def ({look:{body,palette,seed,feature}, size, ...}); robust to missing fields. */

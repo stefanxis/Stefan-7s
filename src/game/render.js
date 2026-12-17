@@ -6,6 +6,7 @@ import { rng, hashStr } from '../core/rng.js';
 import { TS, C, blocked } from './worldgen.js';
 import { findPath } from './nav.js';
 import { frameRect } from '../art/sprites.js';
+import { genderOf } from '../art/gender.js';
 import { EL_COLOR, STATUS_COLORS } from './combat.js';
 import { getGameData } from '../systems/data.js';
 import * as PF from '../art/pixfont.js';
@@ -42,7 +43,7 @@ export function installRender(G) {
     if (s) { s.tinted = col => { s._t = s._t || {}; if (!s._t[col]) { const c = mkCanvas(s.canvas.width, s.canvas.height), x = c.getContext('2d'); x.drawImage(s.canvas, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); s._t[col] = c; } return s._t[col]; }; }
     return (this.sheets[k] = s);
   };
-  P.charSheet = function () { const c = this.char; const key = c.cls + '|' + c.sin + '|' + (this.weaponType || ''); if (this._csKey !== key) { this._csKey = key; this._cs = this.sheet('char', key, { sin: c.sin, weaponType: this.weaponType, seed: hashStr(c.name || 'x') }); } return this._cs; };
+  P.charSheet = function () { const c = this.char; const gd = genderOf(c), key = c.cls + '|' + c.sin + '|' + (this.weaponType || '') + '|' + gd; if (this._csKey !== key) { this._csKey = key; this._cs = this.sheet('char', key, { sin: c.sin, weaponType: this.weaponType, gender: gd, seed: hashStr(c.name || 'x') }); } return this._cs; };
   P.buildMapArt = function () {
     const m = this.map, def = this.mapDef; const ts = this.tileset = this.art.tileset(def.biome, def.seed || hashStr(def.id)); this.tsInfo = ts;
     // ground is painted lazily in 32x32-tile chunks (512px canvases, LRU-capped) so a 400x300-tile field never allocates a 6400x4800 canvas
@@ -228,7 +229,7 @@ export function installRender(G) {
     const nm = n.def.name?.[this.lang] || n.def.name?.en || n.id; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; const nw = ctx.measureText(nm).width + 4; let ny = y - 30; const NL = this._dropLbl || (this._dropLbl = []); for (let k = 0, o; k < 6 && (o = NL.find(q => Math.abs(q.x - x) < (q.w + nw) / 2 && Math.abs(q.y - (ny - 7)) < 9)); k++) ny = o.y + 7 - 9; NL.push({ x, y: ny - 7, w: nw }); ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 0.5, Math.round(ny) + 0.5); ctx.fillStyle = '#fff'; ctx.fillText(nm, Math.round(x), Math.round(ny)); ctx.textAlign = 'left';
     if (this.nearInteract?.npc === n) this.drawPrompt(ctx, x, y - 36);
   };
-  P.drawMerc = function (ctx, e, cx, cy) { const s = this.sheet('char', e.cls + '|' + e.sin + '|', { sin: e.sin, weaponType: e.weaponType, seed: 5 }); const x = e.x - cx, y = e.y - cy; this.shadow(ctx, x, y, 6); if (s) drawSprite(ctx, s, e.dir || 'down', e.anim || 'idle', e.animT || this.time, x, y, e.flip); ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(e.name || 'Merc', Math.round(x), Math.round(y - 28)); ctx.textAlign = 'left'; };
+  P.drawMerc = function (ctx, e, cx, cy) { const gd = genderOf(e), s = this.sheet('char', e.cls + '|' + e.sin + '||' + gd, { sin: e.sin, weaponType: e.weaponType, seed: 5, gender: gd }); const x = e.x - cx, y = e.y - cy; this.shadow(ctx, x, y, 6); if (s) drawSprite(ctx, s, e.dir || 'down', e.anim || 'idle', e.animT || this.time, x, y, e.flip); ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(e.name || 'Merc', Math.round(x), Math.round(y - 28)); ctx.textAlign = 'left'; };
   P.drawDrop = function (ctx, d, cx, cy) {
     const x = d.x - cx, y = d.y - cy + (d.z || 0); const r = d.inst.rarity || 0; const col = ['#9d9d9d', '#5fd35f', '#4a90ff', '#b45cff', '#ff9a2e', '#ff4d6a', '#fff3a8'][r];
     if (r >= 4 || d.base?.set) { const bc = d.base?.set ? '#ffd84a' : col, bh = 60 + (r - 3) * 10; ctx.save(); const gr = ctx.createLinearGradient(0, y - bh, 0, y); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, bc); ctx.globalAlpha = 0.35 + Math.sin(this.time * 3 + d.x) * 0.12; ctx.fillStyle = gr; ctx.fillRect(Math.round(x - 3), Math.round(y - bh), 6, bh); ctx.restore(); if (d.base?.set) { ctx.font = 'bold 7px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd84a'; ctx.fillText('SET PIECE!', Math.round(x), Math.round(y - 30)); ctx.textAlign = 'left'; } }

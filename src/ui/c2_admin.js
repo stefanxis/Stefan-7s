@@ -85,10 +85,11 @@ export function installAdminUI(c2) {
     const tabs = {};
     // ============ ITEMS ============
     tabs.items = () => {
-      const p = picker(itemList(), { filters: [{ key: 'type', label: 'Type', values: types.map(t => [t, t]) }, { key: 'rarity', label: 'Rarity', values: RN.map((n, i) => [String(i), n]) }, { key: 'tier', label: 'Tier', values: tiers.map(t => [String(t), 'T' + t]) }] });
+      let spawnHook = null; const p = picker(itemList(), { onPick: it => spawnHook?.(it), filters: [{ key: 'type', label: 'Type', values: types.map(t => [t, t]) }, { key: 'rarity', label: 'Rarity', values: RN.map((n, i) => [String(i), n]) }, { key: 'tier', label: 'Tier', values: tiers.map(t => [String(t), 'T' + t]) }] });
       const qty = numIn(1, 1, 9999, 'quantity'), enh = numIn(0, 0, 20, 'enchant'), soc = numIn(0, 0, 6, 'sockets'); const rar = seg([['base', 'Base'], ...RN.map((n, i) => [String(i), n])], 'base'); const dest = seg([['bag', tx('To bag', 'ใส่กระเป๋า')], ['equip', tx('Equip', 'สวมใส่')], ['ground', tx('Drop', 'ทิ้งพื้น')]], 'bag');
-      const go = () => { const it = need1(p, tx('an item', 'ไอเทม')); if (it) run('item.spawn', { id: it.id, qty: qty.get(), rarity: rar.get() === 'base' ? null : +rar.get(), enh: enh.get(), sockets: soc.get(), dest: dest.get() }, 'Spawn ' + it.name); };
-      return [sec(tx('Item spawner', 'เสกไอเทม'), p.el, row(lab(tx('Quantity', 'จำนวน')), qty.el, lab(tx('Enchant +', 'เอ็นชานต์ +')), enh.el, lab(tx('Sockets', 'ซ็อกเก็ต')), soc.el), row(lab(tx('Rarity (gear)', 'ระดับ (อุปกรณ์)')), rar.el), row(dest.el, btn(tx('SPAWN ITEM', 'เสกไอเทม'), go, { id: 'spawn-item', cmd: 'item.spawn' }), btn(tx('Fill consumables', 'เติมของใช้'), () => run('item.fillBag', {}, 'Fill consumables'), { cmd: 'item.fillBag' })))];
+      const spawn1 = it => run('item.spawn', { id: it.id, qty: qty.get(), rarity: rar.get() === 'base' ? null : +rar.get(), enh: enh.get(), sockets: soc.get(), dest: dest.get() }, 'Spawn ' + it.name); spawnHook = spawn1; // one click on a card spawns it straight into the bag
+      const go = () => { const it = need1(p, tx('an item', 'ไอเทม')); if (it) spawn1(it); };
+      return [sec(tx('Item spawner - click an item to spawn it into your bag', 'เสกไอเทม - คลิกไอเทมเพื่อเข้าตัวทันที'), p.el, row(lab(tx('Quantity', 'จำนวน')), qty.el, lab(tx('Enchant +', 'เอ็นชานต์ +')), enh.el, lab(tx('Sockets', 'ซ็อกเก็ต')), soc.el), row(lab(tx('Rarity (gear)', 'ระดับ (อุปกรณ์)')), rar.el), row(dest.el, btn(tx('SPAWN ITEM', 'เสกไอเทม'), go, { id: 'spawn-item', cmd: 'item.spawn' }), btn(tx('Fill consumables', 'เติมของใช้'), () => run('item.fillBag', {}, 'Fill consumables'), { cmd: 'item.fillBag' })))];
     };
     // ============ CHARACTER ============
     tabs.char = () => {

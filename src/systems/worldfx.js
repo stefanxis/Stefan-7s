@@ -3,6 +3,7 @@
  * Everything here is deterministic and free of DOM / Game references; game/worldplay.js applies it to the running game.
  */
 import { hashStr } from '../core/rng.js';
+import { genderOf } from '../art/gender.js';
 
 export const VERSION = '0.2.0';
 export const BUILD_CHANNEL = 'dev';
@@ -85,5 +86,5 @@ export function suggestPreset(mapKind, bossPresent) { return bossPresent ? 'boss
 // ---- ambient adventurers (presentation seed) ---------------------------------------------------------------------
 const SINS = ['pride', 'greed', 'lust', 'envy', 'gluttony', 'wrath', 'sloth'];
 const WEAPON = { swordsman: 'sword', archer: 'bow', mage: 'staff', assassin: 'dagger', paladin: 'mace', necromancer: 'tome' };
-export function adventurerLook(a) { const h = hashStr(a.id); return { cls: a.cls, sin: SINS[h % SINS.length], weaponType: WEAPON[a.cls] || 'sword', seed: h % 9973 }; }
+export function adventurerLook(a) { const h = hashStr(a.id); return { cls: a.cls, sin: SINS[h % SINS.length], weaponType: WEAPON[a.cls] || 'sword', seed: h % 9973, gender: genderOf(a) }; }
 export const ADV_TITLES = { legend: { en: 'Legend', th: 'ตำนาน' }, bossbane: { en: 'Bossbane', th: 'ผู้ล้มบอส' }, renowned: { en: 'Renowned', th: 'ชื่อเสียงโด่งดัง' }, notorious: { en: 'Notorious', th: 'ฉาวโฉ่' } };

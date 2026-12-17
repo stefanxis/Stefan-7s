@@ -1,3 +1,4 @@
+import { portraitRect, frameRect } from '../art/sprites.js';
 import * as MS from '../systems/mastery.js';
 // Core gameplay windows: inventory/equipment, character stats, skills + loadouts, sin menu.
 import { h, RCOL, RNAME } from './core.js';
@@ -97,7 +98,8 @@ export function installWindows(ui) {
   ui.register('character', { title: 'win.character', w: 640, build(body) {
     const render = () => {
       body.innerHTML = ''; const c = g.char, st = c.stats; if (!st) return; const cd = D().CLASS_DEFS[c.cls], sd = D().SIN_DEFS[c.sin];
-      body.append(h('div', { class: 'ch-head' }, h('b', { text: c.name }), h('span', { text: ` Lv ${c.lvl} ${ui.name(cd.name)} · ${ui.name(sd.name)}` })), h('div', { class: 'ds-meter', text: `${ui.t('ui.points')}: ${c.points || 0}` }));
+      const pcv = h('canvas', { class: 'ch-port', width: 48, height: 48 }); try { const sh = g.charSheet(); if (sh) { const x = pcv.getContext('2d'); x.imageSmoothingEnabled = false; const r = portraitRect(sh.meta); x.drawImage(sh.canvas, r.sx, r.sy, r.sw, r.sh, 0, 0, 48, 48); } } catch (e) { }
+      body.append(h('div', { class: 'ch-head' }, pcv, h('b', { text: c.name }), h('span', { text: ` Lv ${c.lvl} ${ui.name(cd.name)} · ${ui.name(sd.name)}` })), h('div', { class: 'ds-meter', text: `${ui.t('ui.points')}: ${c.points || 0}` }));
       { const pi = g.prestigeInfo?.(), pg = c.paragon || { lvl: 0 };
         const resetCost = 100 * c.lvl, spent = Object.values(c.alloc || {}).reduce((a, b) => a + b, 0);
         body.append(h('div', { class: 'ds-row wrap ch-prog' }, h('span', { class: 'ds-meter', text: `${T('Level', 'เลเวล')} ${c.lvl}${c.lvl >= 100 ? ' (CAP)' : ''}` }), h('span', { class: 'ds-meter', text: `${T('Paragon', 'พาราก้อน')} ${pg.lvl}` }), h('span', { class: 'ds-meter', text: `${T('Ascension', 'ขั้นจุติ')} ${pi ? pi.n : 0}` }), h('span', { class: 'ds-meter', text: `${T('Stamina', 'สตามินา')} ${Math.round(g.player?.sta ?? 0)}/${Math.round(g.player?.maxSta ?? 0)}` })),
