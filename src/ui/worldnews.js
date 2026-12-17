@@ -8,6 +8,7 @@ import { GOAL_KINDS, TERRITORY_INFO } from '../systems/guild.js';
 import { MERC_ORDERS, MERC_ORDER_INFO, MERC_SKILLS, MERC_SLOTS, REWARD_MERCS, MERC_CATALOG, mercSlotFor } from '../systems/mercenary.js';
 import { rollItem, makeInstance } from '../systems/loot.js';
 import { rng, hashStr } from '../core/rng.js';
+import { repairQuote } from '../systems/economy.js';
 
 export function installWorldNews(ui) {
   const g = ui.g, D = () => getGameData(); const th = () => g.lang === 'th'; const tx = (en, t) => (th() ? t : en); const nm = o => ui.name(o);
@@ -50,11 +51,12 @@ export function installWorldNews(ui) {
 
   // ---------------- world window ----------------
   ui.register('world', { title: 'win.world', w: 760, build(body, _, arg) {
-    let tab = arg?.tab || 'news';
-    const tabs = [['news', 'News', 'ข่าวโลก'], ['adv', 'Adventurers', 'นักผจญภัย'], ['guild', 'Guild', 'กิลด์'], ['raid', 'Raid', 'เรดบอส'], ['market', 'Market', 'ตลาด'], ['patch', 'Patch notes', 'บันทึกอัปเดต']];
+    let tab = arg?.tab || 'monitor';
+    const tabs = [['monitor', 'Monitor', 'จำลองโลก'], ['news', 'News', 'ข่าวโลก'], ['adv', 'Adventurers', 'นักผจญภัย'], ['guild', 'Guild', 'กิลด์'], ['raid', 'Raid', 'เรดบอส'], ['market', 'Market', 'ตลาด'], ['patch', 'Patch notes', 'บันทึกอัปเดต']];
     const render = () => {
       body.innerHTML = ''; body.append(h('div', { class: 'ds-tabs' }, ...tabs.map(([k, en, t]) => h('button', { class: 'ds-tab' + (tab === k ? ' on' : ''), id: 'wt-' + k, text: tx(en, t), onclick: () => { tab = k; render(); } })))); const box = h('div', { style: { maxHeight: '60vh', overflowY: 'auto', paddingRight: '6px' } }); body.append(box); const sim = g.sim, gw = g.guilds;
-      if (tab === 'news') {
+      if (tab === 'monitor') ui.c2?.monitorPanel?.(box);
+      else if (tab === 'news') {
         box.append(sec(tx('Active world events', 'เหตุการณ์โลกที่กำลังเกิด'))); if (!sim.events.length) box.append(line(tx('The world is quiet.', 'โลกสงบอยู่'))); for (const e of sim.events) { const gp = EVENT_GAMEPLAY[e.type]; box.append(h('div', { class: 'ds-panel', style: { padding: '6px', margin: '3px 0' } }, h('b', { text: nm(gp.name) + (e.map ? ' @ ' + mapName(e.map) : tx(' (worldwide)', ' (ทั้งโลก)')) }), line(nm(gp.desc)), line(tx('Ends in ', 'จบใน ') + Math.max(0, Math.round((e.until - sim.time) / 60)) + tx(' game-min', ' นาทีในเกม')))); }
         box.append(sec(tx('World history', 'ประวัติศาสตร์โลก'))); const rows = sim.history(60).map(c => ({ t: c.t, s: fmtSim(c) })).concat((gw.log || []).slice(-40).map(e => ({ t: e.t, s: fmtGuild(e) })).filter(r => r.s)); rows.sort((a, b) => b.t - a.t); for (const r of rows.slice(0, 60)) box.append(line(when(r.t) + '  ' + r.s)); if (!rows.length) box.append(line(tx('Nothing has happened yet. Time passes while you play.', 'ยังไม่มีเหตุการณ์ เวลาผ่านไปขณะที่คุณเล่น')));
       } else if (tab === 'adv') {
@@ -74,6 +76,7 @@ export function installWorldNews(ui) {
         const r = sim.raid; box.append(sec(tx('World boss raid', 'เรดบอสโลก')));
         if (!r) box.append(line(tx('No raid is active. A "Boss Awakening" world event starts one.', 'ยังไม่มีเรด เหตุการณ์ "บอสตื่น" จะเริ่มเรด')));
         else { const hp = sim.raidHp(); box.append(h('b', { text: bossName(r.boss) + ' @ ' + mapName(r.map) }), bar(hp, r.maxHp, '#ff5a4a'), line('HP ' + Math.round(hp / r.maxHp * 100) + '% · ' + tx('your damage share ', 'ส่วนแบ่งดาเมจคุณ ') + Math.round(r.playerDmg / r.maxHp * 100) + '% · ' + tx('time left ', 'เหลือเวลา ') + Math.max(0, Math.round((r.until - sim.time) / 60)) + tx(' game-min', ' นาทีในเกม')), sec(tx('Top AI adventurers', 'นักผจญภัย AI ที่ทำดาเมจสูงสุด'))); for (const t of sim.raidTop(5)) box.append(line(t.name + ' — ' + Math.round(t.share * 100) + '%')); if (D().MAP_BY_ID[r.map] && g.char.visited[r.map]) box.append(btn(tx('Travel there', 'เดินทางไปที่นั่น'), () => { ui.close('world'); g.warpTo(r.map); })); }
+        if (r) box.append(btn(tx('Enter raid arena', 'เข้าสนามเรด'), () => { ui.closeAll(); g.startArena('raid'); }));
         box.append(sec(tx('Past raids', 'เรดที่ผ่านมา'))); for (const x of sim.raidHistory.slice().reverse()) box.append(line((x.win ? '🏆 ' : '✖ ') + bossName(x.boss) + ' · ' + tx('grade ', 'เกรด ') + x.grade + ' · ' + Math.round(x.playerShare * 100) + '%')); if (!sim.raidHistory.length) box.append(line('—'));
       } else if (tab === 'market') {
         box.append(sec(tx('Traveling merchants in town', 'พ่อค้าเร่ในเมือง'))); for (const m of sim.travelingMerchants(4)) box.append(h('div', { class: 'shop-row' }, h('div', { class: 'grow' }, h('b', { text: m.name }), line(nm(m.info.name) + ' · markup x' + m.info.markup + ' · scarce x' + m.info.scarceBonus)), btn(tx('Trade', 'ค้าขาย'), () => ui.show('travelmerchant', { merchantId: m.id }))));
@@ -121,9 +124,9 @@ export function installWorldNews(ui) {
 
   // ---------------- death window ----------------
   ui.register('death', { title: 'win.death', w: 420, pause: true, build(body) {
-    const d = g.deathInfo || { exp: 0, gold: g.deathLoss || 0, durability: 0 }; body.append(h('p', { text: ui.t('death.msg') }), line(tx('EXP lost: ', 'EXP ที่เสีย: ') + d.exp + tx(' (you never lose a level)', ' (ไม่เสียเลเวล)')), line(tx('Gold lost: ', 'ทองที่เสีย: ') + d.gold), line(tx('Equipment durability: -', 'ความทนทานอุปกรณ์: -') + Math.round((d.durability || 0) * 100) + '%  ' + tx('(repair at the smith)', '(ซ่อมที่ช่างตีเหล็ก)')), line(tx('No items are lost.', 'ไม่สูญเสียไอเทม')));
-    const cp = g.checkpointValid?.(); if (cp) body.append(h('button', { class: 'ds-btn big', id: 'respawn-cp', text: tx('Respawn at checkpoint', 'เกิดใหม่ที่เช็คพอยต์'), onclick: () => { ui.close('death'); g.respawn('checkpoint'); } }));
-    body.append(h('button', { class: 'ds-btn big', id: 'respawn', text: cp ? tx('Return to town', 'กลับเมือง') : ui.t('death.respawn'), onclick: () => { ui.close('death'); g.respawn('town'); } })); return () => { }; }, onClose() { } });
+    const d = g.deathInfo || { exp: 0, gold: g.deathLoss || 0, durability: 0 }; body.append(h('p', { text: ui.t('death.msg') }), line(tx('EXP lost: ', 'EXP ที่เสีย: ') + d.exp + tx(' (you never lose a level)', ' (ไม่เสียเลเวล)')), line(tx('Gold lost: ', 'ทองที่เสีย: ') + d.gold), line(tx('Equipment durability: -', 'ความทนทานอุปกรณ์: -') + Math.round((d.durability || 0) * 100) + '%  ' + tx('(repair at the smith)', '(ซ่อมที่ช่างตีเหล็ก)')), line(tx('No items are lost.', 'ไม่สูญเสียไอเทม')), (() => { let cost = 0; for (const sl of ['weapon', 'helmet', 'armor', 'gloves', 'boots', 'belt', 'ring1', 'ring2', 'amulet']) { const it = g.char.equip.get(sl); if (it) { try { cost += repairQuote(it, D()); } catch (e) { } } } return line(tx('Estimated repair cost at the smith: ◈', 'ค่าซ่อมโดยประมาณที่ช่างตีเหล็ก: ◈') + cost, { style: { color: '#ffd84a' } }); })(), line(tx('Respawn at: ', 'เกิดใหม่ที่: ') + (g.checkpointValid?.() ? tx('last checkpoint or the town monument', 'เช็คพอยต์ล่าสุด หรืออนุสาวรีย์เมือง') : tx('Haven of Sins monument (town)', 'อนุสาวรีย์เมืองปลอดภัย (เมือง)'))));
+    const cp = g.checkpointValid?.(); if (cp) body.append(h('button', { class: 'ds-btn big', id: 'respawn-cp', text: tx('Respawn at checkpoint', 'เกิดใหม่ที่เช็คพอยต์'), onclick: () => { g.respawn('checkpoint'); ui.close('death'); } }));
+    body.append(h('button', { class: 'ds-btn big', id: 'respawn', text: cp ? tx('Return to town', 'กลับเมือง') : ui.t('death.respawn'), onclick: () => { g.respawn('town'); ui.close('death'); } })); return () => { }; }, onClose() { if (g.player?.dead && g.state === 'play') g.respawn('town'); } });
 
   // ---------------- menu entry + world chip ----------------
   const mw = ui.windows.menu; if (mw && !mw._wn) { mw._wn = true; const ob = mw.build; mw.build = function (body, u, a) { const r = ob.call(this, body, u, a); const box = body.querySelector('.menu-btns'); if (box) { const first = box.children[2]; const mk = (en, t, id) => h('button', { class: 'ds-btn big', text: tx(en, t), onclick: () => { ui.close('menu'); ui.show(id); } }); box.insertBefore(mk('World news & history (O)', 'ข่าวโลกและประวัติ (O)', 'world'), first || null); box.insertBefore(mk('Mercenary orders (V)', 'คำสั่งทหารรับจ้าง (V)', 'merccmd'), first || null); } return r; }; }

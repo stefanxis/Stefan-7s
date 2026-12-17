@@ -8,6 +8,8 @@ export function deadzone(x, y, dz = DEADZONE) {
   const m = Math.hypot(x, y); if (m < dz) return { x: 0, y: 0, m: 0 };
   const s = Math.min(1, (m - dz) / (1 - dz)) / m; return { x: x * s, y: y * s, m: Math.min(1, (m - dz) / (1 - dz)) };
 }
+/** analog stick magnitude (0..1, post-deadzone) to a speed multiplier: gentle tilt walks slowly, full tilt runs. */
+export const analogSpeed = (m) => Math.max(0.25, Math.min(1, m));
 const isDown = (b) => !!b && (typeof b === 'object' ? (b.pressed || b.value > TRIGGER) : b > TRIGGER);
 export const downList = (pad) => Array.from({ length: 16 }, (_, i) => isDown(pad && pad.buttons && pad.buttons[i]));
 

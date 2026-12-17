@@ -10,8 +10,8 @@ const shot = async n => { await page.screenshot({ path: `${out}/play-${tag}-${n}
 await shot('01-menu');
 await page.click('text=/Play|เริ่มเล่น/'); await page.waitForTimeout(400); await shot('02-slots');
 await page.click('text=/New Character|ตัวละครใหม่/'); await page.waitForTimeout(400);
-await page.click(`.pick-row:nth-of-type(1) button:nth-child(${['swordsman','archer','mage','assassin','paladin','necromancer'].indexOf(cls)+1})`);
-await page.click(`.pick-row:nth-of-type(2) button:nth-child(${['pride','greed','lust','envy','gluttony','wrath','sloth'].indexOf(sin)+1})`);
+await page.click(`.cc-classes button:nth-child(${['swordsman','archer','mage','assassin','paladin','necromancer'].indexOf(cls)+1})`);
+await page.click(`.cc-sins button:nth-child(${['pride','greed','lust','envy','gluttony','wrath','sloth'].indexOf(sin)+1})`);
 await shot('03-create'); await page.click('#create-go'); await page.waitForTimeout(1200); await shot('04-town');
 const st = () => page.evaluate(() => { const g = window.__g; return { map: g.mapDef.id, hp: g.player.hp, lvl: g.char.lvl, kills: g.stats.kills, mons: g.monsters.length, x: Math.round(g.player.x), y: Math.round(g.player.y) }; });
 console.log('start', JSON.stringify(await st()));

@@ -51,3 +51,9 @@ test('pickFocus moves spatially', () => {
   assert.equal(pickFocus(rs, 3, 'left'), 2); assert.equal(pickFocus(rs, 3, 'up'), 1);
   assert.equal(pickFocus(rs, 0, 'left'), 0); assert.equal(pickFocus(rs, -1, 'down'), 0); assert.equal(pickFocus([], 0, 'up'), -1);
 });
+test('analog stick magnitude scales walking speed (floor 0.25, cap 1)', async () => {
+  const { analogSpeed } = await import('../src/game/gamepad.js');
+  assert.equal(analogSpeed(1), 1); assert.equal(analogSpeed(0.05), 0.25); assert.equal(analogSpeed(0.6), 0.6);
+  const half = mapPad(mk([0.6, 0, 0, 0]), none).move, full = mapPad(mk([1, 0, 0, 0]), none).move;
+  assert.ok(analogSpeed(Math.hypot(half.x, half.y)) < analogSpeed(Math.hypot(full.x, full.y)));
+});

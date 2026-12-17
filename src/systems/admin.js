@@ -70,6 +70,7 @@ function buildCommands() {
   add(P, 'player.reset', 'Reset test character', { dangerous: true, touchesSave: true }, ctx => need(ctx, 'resetCharacter')());
   // 3 Item & Loot
   add(I, 'item.create', 'Create item (rarity/affix)', { touchesSave: true }, (ctx, a) => need(ctx, 'createItem')(str(a.id, 'id'), num(a.rarity == null ? 0 : a.rarity, 0, 6, 'rarity'), Array.isArray(a.affixes) ? a.affixes.slice(0, 6).map(x => str(x, 'affix')) : []));
+  add(I, 'item.drop', 'Drop item on the ground (QA)', {}, (ctx, a) => need(ctx, 'dropItem')(str(a.id, 'id'), num(a.rarity == null ? 0 : a.rarity, 0, 6, 'rarity'), num(a.qty == null ? 1 : a.qty, 1, 99, 'qty')));
   add(I, 'item.simulateDrops', 'Simulate drop table', {}, (ctx, a) => need(ctx, 'simulateDrops')(str(a.monster, 'monster'), num(a.n == null ? 1000 : a.n, 1, 1e6, 'n')));
   add(I, 'item.dropRate', 'Check drop rate', {}, (ctx, a) => need(ctx, 'dropRate')(str(a.monster, 'monster'), str(a.item, 'item'), num(a.n == null ? 10000 : a.n, 1, 1e6, 'n')));
   add(I, 'item.clearTest', 'Clear test items', { dangerous: true, touchesSave: true }, ctx => need(ctx, 'clearTestItems')());
@@ -131,6 +132,7 @@ function buildCommands() {
   add(V, 'save.errors', 'Error log (no secrets)', {}, ctx => need(ctx, 'saveManager')().errorLog.slice(-50));
   add(V, 'save.delete', 'Delete character slot', { dangerous: true, touchesSave: true }, async (ctx, a) => need(ctx, 'saveManager')().remove(num(a.slot, 0, 2, 'slot')));
   // 11 QA & Performance
+  add(Q, 'qa.god', 'God mode (invulnerable)', {}, (ctx, a) => need(ctx, 'godMode')(bool(a.on)));
   add(Q, 'qa.fps', 'FPS counter', {}, (ctx, a) => need(ctx, 'fpsOverlay')(bool(a.on)));
   add(Q, 'qa.frameGraph', 'Frame time graph', {}, (ctx, a) => need(ctx, 'frameGraph')(bool(a.on)));
   add(Q, 'qa.render', 'Draw call / render stats', {}, ctx => need(ctx, 'renderStats')());

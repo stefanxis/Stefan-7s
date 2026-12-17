@@ -11,6 +11,8 @@ import { FxManager } from './fxlib.js';
 import { hitVfx, basicVfx, projectileImpact, projectileTrail } from '../vfx/skillvfx.js';
 import { Input } from './input.js';
 import { generateDungeon } from '../systems/dungeon.js';
+import { analogSpeed } from './gamepad.js';
+import { dirFromAngle } from '../art/sprite-dirs.js';
 // realistic basic-attack reach in px (1 tile = 16 px ~ 1 m): longer weapons reach further, daggers/claws are short
 const WEAPON_REACH = { dagger: 26, claws: 24, sword: 38, 'shield-sword': 36, mace: 38, hammer: 44, scythe: 52, greatsword: 50, spear: 60 };
 const WEAPON_ARC = { dagger: 1.5, claws: 1.6, sword: 1.8, 'shield-sword': 1.6, mace: 1.7, hammer: 1.6, scythe: 2.6, greatsword: 2.3, spear: 0.5 };
@@ -140,7 +142,7 @@ export class Game {
   monstersIn(x, y, r) { const out = []; for (const m of this.monsters) if (!m.dead && !m.invuln && Math.hypot(m.x - x, m.y - y) < r + m.r) out.push(m); return out; }
   // ---- player ---------------------------------------------------------------------------------------------------
   makePlayer() { return { x: 0, y: 0, vx: 0, vy: 0, r: 5, h: 22, hp: 100, mp: 50, maxHp: 100, maxMp: 50, sta: 100, maxSta: 100, aim: 0, dir: 'down', flip: false, anim: 'idle', animT: 0, animLock: 0, iframes: 0, dodgeT: 0, dodgeAge: 9, atkT: 0, castT: 0, castLock: 0, combo: 0, comboT: 0, hitT: 0, status: {}, shield: 0, dead: false, lvl: 1, stats: {}, counterBuff: 0, transformT: 0, element: 'physical', _init: false }; }
-  setFacing(a) { const p = this.player; p.aim = a; const s = Math.sin(a), c = Math.cos(a); p.dir = Math.abs(s) > 0.75 ? (s > 0 ? 'down' : 'up') : 'side'; p.flip = c < 0; }
+  setFacing(a) { const p = this.player; p.aim = a; const s = Math.sin(a), c = Math.cos(a); p.dir = dirFromAngle(a); p.flip = false; void s; void c; }
   healPlayer(n) { const p = this.player; const a = Math.min(n, p.maxHp - p.hp); if (a > 0) { p.hp += a; this.floatText(p.x, p.y - 22, '+' + Math.round(a), '#6f6'); } }
   addBuff(b) { const c = this.char; c.buffs = c.buffs.filter(x => x.id !== b.id); c.buffs.push({ ...b, until: this.time + b.dur }); this.recalc(); this.emit('buff', b); }
   perfectDodge(src) { const p = this.player; if (p.perfectUsed) return; p.perfectUsed = true; p.counterBuff = 3; this.floatText(p.x, p.y - 30, this.t('hud.perfect') || 'PERFECT', '#9ef', 1.4); this.slowmo(0.4, 0.35); this.fx('arcane/time-stop', p.x, p.y, { light: 0.6 }); this.sinGauge = Math.min(100, this.sinGauge + 8); }
@@ -178,6 +180,7 @@ export class Game {
     const p = this.player; const lvlDiff = Math.max(0.2, 1 - Math.max(0, p.lvl - m.lvl - 4) * 0.1);
     const rm = { normal: 1, elite: 3, champion: 5, miniboss: 12, boss: 40 }[m.rank] || 1;
     const em = this.emods || {}; const exp = Math.round((m.def.exp || m.lvl * 6) * rm * lvlDiff * (1 + (this.char.expBoost || 0)) * (em.expMul || 1)); this.gainExp(Math.round(exp * (m.mutation?.expMult || 1)), m);
+    if (m.mutation && !m.doppel) { const pc = Math.round(((m.mutation.expMult || 1) - 1) * 100); this.floatText(m.x, m.y - m.h - 22, (this.lang === 'th' ? 'ทำลายมิวเทชัน! ' : 'MUTATION BREAK! ') + (pc > 0 ? '+' + pc + '% EXP' : this.ui.name(m.mutation.name)), m.mutation.tint || '#ffd84a', 1.4); if (m.mutation.drops?.length) this.floatText(m.x, m.y - m.h - 14, (this.lang === 'th' ? 'ไอเทมพิเศษ' : 'SPECIAL LOOT'), '#ffb0ff', 1.2); }
     const gold = Math.round((m.def.gold || m.lvl * 2) * (0.6 + this.rnd() * 0.8) * rm * (m.mutation?.dropMult || 1) * (em.goldMul || 1)); this.char.gold += gold; this.floatText(m.x, m.y - m.h - 6, '+' + gold + 'g', '#ffd84a', 0.8);
     this.gainSinExp(Math.ceil(exp * 0.4));
     const D = getGameData(); const dropDef = { ...m.def, rank: m.rank, lvl: m.lvl };
@@ -235,8 +238,9 @@ export class Game {
     this.input.updateMouse(this.canvasRect, this.scale);
     this.aimWorld.x = inp.mouse.x + this.cam.x; this.aimWorld.y = inp.mouse.y + this.cam.y;
     for (const k in this.cds) if (this.cds[k] > 0) this.cds[k] -= dt * (this.testFlags?.cdScale < 1 ? 1 / Math.max(0.05, this.testFlags.cdScale) : 1);
-    if (this.testFlags?.infinite) { p.mp = p.maxMp; p.sta = p.maxSta; }
+    if (this.testFlags?.infinite) { p.mp = p.maxMp; p.sta = p.maxSta; } if (this.testFlags?.god && !p.dead) p.hp = p.maxHp;
     p.animT += dt; if (p.iframes > 0) p.iframes -= dt; if (p.hitT > 0) p.hitT -= dt; if (p.castLock > 0) p.castLock -= dt; if (p.animLock > 0) p.animLock -= dt; if (p.counterBuff > 0) p.counterBuff -= dt; if (p.dodgeAge < 9) p.dodgeAge += dt; if (p.atkT > 0) p.atkT -= dt;
+    if (this.streakT > 0) { this.streakT -= dt; if (this.streakT <= 0) this.streak = 0; }
     if (p.comboT > 0) { p.comboT -= dt; if (p.comboT <= 0) p.combo = 0; } if (p.shieldT > 0) { p.shieldT -= dt; if (p.shieldT <= 0) p.shield = 0; }
     tickStatus(this, p, dt);
     // regen
@@ -252,7 +256,7 @@ export class Game {
     if (p.dashT > 0) { p.dashT -= dt; tryMove(this.map, p, Math.cos(p.dashA) * p.dashSpd * dt, Math.sin(p.dashA) * p.dashSpd * dt, p.r); if (p.dashHit) for (const m of this.monsters) if (!m.dead && !p.dashHit.hit.has(m) && Math.hypot(m.x - p.x, m.y - p.y) < m.r + 12) { p.dashHit.hit.add(m); hitMonster(this, m, p.dashHit.sk, p.dashHit.mul, { kb: 20 }); } p.anim = 'dodge'; this.afterImage(); }
     else if (p.dodgeT > 0) { p.dodgeT -= dt; tryMove(this.map, p, p.dvx * dt, p.dvy * dt, p.r); p.anim = 'dodge'; this.afterImage(); }
     else if (!stunned) {
-      const spd = 66 * mm; let mx = ax.x, my = ax.y; const l = Math.hypot(mx, my) || 1; mx /= l; my /= l;
+      let mx = ax.x, my = ax.y; const l = Math.hypot(mx, my) || 1; mx /= l; my /= l; const spd = 66 * mm * (inp.padMove ? analogSpeed(l) : 1);
       if (ax.x || ax.y) { tryMove(this.map, p, mx * spd * dt, my * spd * dt, p.r); if (p.castT <= 0 && p.animLock <= 0) { p.anim = 'walk'; if (!p.faceLock) this.setFacing(Math.atan2(my, mx)); } p.moving = true; } else { if (p.animLock <= 0) p.anim = 'idle'; p.moving = false; }
       if (inp.wasPressed('dodge') && p.sta >= 25 && !p.status.root) this.dodge(ax.x || ax.y ? Math.atan2(my, mx) : aim + Math.PI);
       if (p.castT > 0) p.castT -= dt;
@@ -273,6 +277,7 @@ export class Game {
     for (const n of this.npcs) { const d = Math.hypot(n.x - p.x, n.y - p.y); if (d < best) { best = d; this.nearInteract = { type: 'npc', npc: n }; } }
     for (const pr of this.map.props) if (pr.interactive || pr.chest && !pr.chest.opened) { const d = Math.hypot(pr.x - p.x, pr.y - p.y); if (d < best) { best = d; this.nearInteract = pr.chest ? { type: 'chest', prop: pr } : { type: pr.kind, prop: pr }; } }
     if (inp.wasPressed('interact') && this.nearInteract && !this.uiBlocking) this.interact(this.nearInteract);
+    else if (inp.wasPressed('interact') && !this.nearInteract && !this.uiBlocking) this.collectAll();
     const tx = Math.floor(p.x / TS), ty = Math.floor(p.y / TS);
     if (this.portalCd <= 0 && this.map.cls[tx + ty * this.map.w] === C.DOOR) { const pr = this.map.portals.find(q => q.x === tx && q.y === ty); if (pr) this.travel(pr.to); }
     // hazards
@@ -322,6 +327,9 @@ export class Game {
     this.sinGauge = 0; p.transformT = (tf.dur || 15) * (c.awakened ? 1.4 : 1); this.recalc(); this.announce((tf.name?.[this.lang] || tf.name?.en || 'Transformation'), '#ff5a8a'); this.fx('shadow/dark-explosion', p.x, p.y); this.shake(0.5, 5); this.hitStop(0.12, 1);
   }
   interact(n) { this.emit('interact', n); }
+  /** [F] with nothing to interact with: pick up every drop within 140px (loot-all) */
+  nearbyDrops(r = 140) { const p = this.player; return this.drops.filter(d => d.t > 0.4 && Math.hypot(p.x - d.x, p.y - d.y) < r); }
+  collectAll() { let n = 0; for (const d of this.nearbyDrops()) { const i = this.drops.indexOf(d); if (i >= 0 && this.pickup(d)) { this.drops.splice(i, 1); n++; } } return n; }
   travel(to) { if (this.travelling) return; this.travelling = true; this.emit('travel', to); this.fx('transitions/iris', this.player.x, this.player.y, {}); const from = this.mapDef.id; this.fadeT = 0.4; this.later(0.25, () => { this.loadMap(to, from); this.travelling = false; this.emit('autosave'); }); }
   // ---- sub updates ----------------------------------------------------------------------------------------------
   updateMonsters(dt) {
@@ -329,10 +337,10 @@ export class Game {
     for (const m of this.monsters) { if (m.dead) { m.deathT += dt; m.animT += dt; continue; } if (this.testFlags?.freezeAI) { m.animT += dt; continue; } updateMonster(this, m, dt); if (m.mutation?.skillAdd === 'corruption_aura') { m.auraT = (m.auraT || 0) - dt; const p = this.player; if (m.auraT <= 0 && !p.dead && Math.hypot(p.x - m.x, p.y - m.y) < 44) { m.auraT = 1; hitPlayer(this, m, 0.25, { element: 'dark', magic: true, kind: 'aura' }); } } }
     for (let i = this.monsters.length - 1; i >= 0; i--) if (this.monsters[i].dead && this.monsters[i].deathT > 1.2) this.monsters.splice(i, 1);
     // minions & mercenary allies
-    for (const a of this.minions) { if (a.dead) continue; a.life -= dt; a.animT += dt; if (a.life <= 0) { a.dead = true; continue; } if (a.spawnT > 0) { a.spawnT -= dt; continue; }
+    for (const a of this.minions) { if (a.dead) continue; if (a.teamAlly) continue; a.life -= dt; a.animT += dt; if (a.life <= 0) { a.dead = true; continue; } if (a.spawnT > 0) { a.spawnT -= dt; continue; }
       let tgt = null, bd = 140; for (const m of this.monsters) { if (m.dead || m.ally || m.invuln) continue; const d = Math.hypot(m.x - a.x, m.y - a.y); if (d < bd) { bd = d; tgt = m; } }
-      const P = this.player; if (tgt) { const ang = Math.atan2(tgt.y - a.y, tgt.x - a.x); if (bd > 16) { tryMove(this.map, a, Math.cos(ang) * 60 * dt, Math.sin(ang) * 60 * dt, a.r); a.anim = 'walk'; } else { a.anim = 'attack'; a.atkCd -= dt; if (a.atkCd <= 0) { a.atkCd = 0.8; hitMonster(this, tgt, { kind: 'slash', params: { dmg: 0.8 } }, 1, { attacker: { ...a, stats: a.stats, lvl: a.lvl, x: a.x, y: a.y }, noCounter: true, kb: 10 }); } } a.flip = Math.cos(ang) < 0; a.dir = 'side'; }
-      else { const d = Math.hypot(P.x - a.x, P.y - a.y); if (d > 30) { const ang = Math.atan2(P.y - a.y, P.x - a.x); tryMove(this.map, a, Math.cos(ang) * 62 * dt, Math.sin(ang) * 62 * dt, a.r); a.anim = 'walk'; a.flip = Math.cos(ang) < 0; a.dir = 'side'; } else a.anim = 'idle'; } }
+      const P = this.player; if (tgt) { const ang = Math.atan2(tgt.y - a.y, tgt.x - a.x); if (bd > 16) { tryMove(this.map, a, Math.cos(ang) * 60 * dt, Math.sin(ang) * 60 * dt, a.r); a.anim = 'walk'; } else { a.anim = 'attack'; a.atkCd -= dt; if (a.atkCd <= 0) { a.atkCd = 0.8; hitMonster(this, tgt, { kind: 'slash', params: { dmg: 0.8 } }, 1, { attacker: { ...a, stats: a.stats, lvl: a.lvl, x: a.x, y: a.y }, noCounter: true, kb: 10 }); } } a.flip = false; a.dir = dirFromAngle(ang); }
+      else { const d = Math.hypot(P.x - a.x, P.y - a.y); if (d > 30) { const ang = Math.atan2(P.y - a.y, P.x - a.x); tryMove(this.map, a, Math.cos(ang) * 62 * dt, Math.sin(ang) * 62 * dt, a.r); a.anim = 'walk'; a.flip = false; a.dir = dirFromAngle(ang); } else a.anim = 'idle'; } }
     this.minions = this.minions.filter(a => !a.dead || (a.deathT = (a.deathT || 0) + dt) < 0.8);
     // respawn queue (timed respawn, spawn-protection: not near player, cap population)
     for (let i = this.respawnQ.length - 1; i >= 0; i--) { const r = this.respawnQ[i]; r.t -= dt; if (r.t <= 0 && Math.hypot(r.x - this.player.x, r.y - this.player.y) > 160 && this.monsters.length < 70) { this.spawnMonster(r.def, r.x, r.y); this.respawnQ.splice(i, 1); } else if (r.t <= 0) r.t = 5; }
@@ -346,7 +354,7 @@ export class Game {
       const nx = pr.x + Math.cos(pr.a) * pr.speed * dt, ny = pr.y + Math.sin(pr.a) * pr.speed * dt;
       if (blocked(this.map, nx, ny, 1)) { projectileImpact(this, { ...pr, radius: 0 }, pr.x, pr.y); this.projectiles.splice(i, 1); continue; }
       pr.x = nx; pr.y = ny; projectileTrail(this, pr, dt); pr.trail = pr.trail || []; pr.trail.push({ x: nx, y: ny }); if (pr.trail.length > 6) pr.trail.shift();
-      if (pr.hostile) { if (Math.hypot(p.x - pr.x, p.y - pr.y) < p.r + 4 && !p.dead) { hitPlayer(this, pr.src, pr.dmg, { element: pr.el, kind: 'projectile', status: pr.status, magic: pr.el !== 'physical' }); this.projectiles.splice(i, 1); } continue; }
+      if (pr.hostile) { if (pr.team && this.teamProjectile(pr)) { this.projectiles.splice(i, 1); continue; } if (pr.team === 'ally') continue; if (Math.hypot(p.x - pr.x, p.y - pr.y) < p.r + 4 && !p.dead) { hitPlayer(this, pr.src, pr.dmg, { element: pr.el, kind: 'projectile', status: pr.status, magic: pr.el !== 'physical' }); this.projectiles.splice(i, 1); } continue; }
       for (const m of this.monsters) { if (m.dead || m.invuln || m.ally || pr.hit.has(m)) continue; if (Math.hypot(m.x - pr.x, m.y - pr.y) < m.r + pr.size + 1) { pr.hit.add(m); hitMonster(this, m, pr.sk || { kind: 'projectile', params: { element: pr.el } }, pr.dmg, { kb: 12, attacker: pr.attackerOverride }); if (pr.radius) { projectileImpact(this, pr, pr.x, pr.y); for (const o of this.monstersIn(pr.x, pr.y, pr.radius)) if (o !== m) hitMonster(this, o, pr.sk || { kind: 'projectile', params: {} }, pr.dmg * 0.6); } if (pr.pierce-- <= 0) { pr.life = 0; } break; } }
     }
   }

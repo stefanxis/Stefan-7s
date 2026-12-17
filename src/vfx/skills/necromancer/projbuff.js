@@ -57,10 +57,10 @@ export const cast = {
     const { m, p } = c, dur = c.P.dur, vp = RP.void, rp = RP.soul;
     fx(m, { x: p.x, y: p.y, dur, layer: 'front', el: 'dark', tick(f) { if (f.R() < 0.25) m.emit({ x: p.x + (f.R() - 0.5) * 6, y: p.y - 24, vx: (f.R() - 0.5) * 8, vy: -26, g: 0, life: 0.6, s0: 2, s1: 0, ramp: rp, shape: 'wisp', glow: 0.4 }); },
       fn(ctx, ox, oy, f) { const t = f.t, x = p.x - ox, y = p.y - 6 - oy, fade = 1 - grow(t, dur - 0.5, dur), up = ease.out(clamp(t / 0.6));
-        ctx.globalAlpha = fade * 0.9; const hy = y - 10, hr = 20 * up; pring(ctx, x, hy, hr, vp[3], 1.2, 2, hr * 1.25); pring(ctx, x, hy, hr * 0.82, vp[2], 1.4, 1, hr * 1.02, 0, TAU, 2);
+        ctx.globalAlpha = fade * 0.9; const hy = y - 14, hr = 27 * up; pring(ctx, x, hy, hr, vp[3], 1.2, 2, hr * 1.25); pring(ctx, x, hy, hr * 0.82, vp[2], 1.4, 1, hr * 1.02, 0, TAU, 2);
         for (let i = 0; i < 8; i++) { const an = i / 8 * TAU + t * 0.7, rx = x + Math.cos(an) * hr * 0.91, ry = hy + Math.sin(an) * hr * 1.13; ctx.fillStyle = i % 2 ? rp[3] : vp[4]; ctx.fillRect(Math.round(rx) - 1, Math.round(ry), 3, 1); ctx.fillRect(Math.round(rx), Math.round(ry) - 1, 1, 3); }
-        ctx.globalAlpha = fade; for (let i = 0; i < 3; i++) { const an = t * 2 + i / 3 * TAU; px(ctx, x + Math.cos(an) * 18, y + 4 + Math.sin(an) * 7, 2, rp[4]); }
-        const fl = 8 * up; for (let j = 0; j < fl; j++) { const w = Math.max(0, Math.round(3 * (1 - j / fl) + Math.sin(j * 0.9 + t * 18))); ctx.fillStyle = j < fl * 0.4 ? rp[1] : j < fl * 0.8 ? rp[2] : rp[4]; ctx.fillRect(Math.round(x - w), Math.round(y - 22 - j), w * 2 + 1, 1); }
+        ctx.globalAlpha = fade * 0.8; pring(ctx, x, y + 6, 24, vp[3], 1.2, 1, 11, 0, TAU, 2); for (let i = 0; i < 6; i++) { const an = t * 1.2 + i / 6 * TAU; ctx.fillStyle = rp[3]; ctx.fillRect(Math.round(x + Math.cos(an) * 24) - 1, Math.round(y + 6 + Math.sin(an) * 11) - 1, 3, 3); } ctx.globalAlpha = fade; for (let i = 0; i < 3; i++) { const an = t * 2 + i / 3 * TAU; px(ctx, x + Math.cos(an) * 18, y + 4 + Math.sin(an) * 7, 3, rp[4]); }
+        const fl = 15 * up; for (let j = 0; j < fl; j++) { const w = Math.max(0, Math.round(5 * (1 - j / fl) + Math.sin(j * 0.9 + t * 18))); ctx.fillStyle = j < fl * 0.4 ? rp[1] : j < fl * 0.8 ? rp[2] : rp[4]; ctx.fillRect(Math.round(x - w), Math.round(y - 22 - j), w * 2 + 1, 1); }
         const tr = grow(t, 0, 0.5) * (1 - grow(t, 0.5, 1.0)); if (tr > 0) { ctx.globalAlpha = tr; pdisc(ctx, x, y, Math.round(18 * (1 - tr) + 10), rp[3], 0.5); ctx.fillStyle = rp[2]; ctx.fillRect(Math.round(x) - 2, Math.round(y) - 60, 5, 60); } ctx.globalAlpha = 1; } });
   },
   // ghost walk: the caster fades to a drifting phantom - pale afterimages and mist trail behind while the speed lasts

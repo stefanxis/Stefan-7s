@@ -2,6 +2,7 @@
 // Weather modifiers, world-event gameplay, boss raids, ambient AI adventurers, death/checkpoint, mercenary orders + skills.
 // Installed by installWorldPlay(Game). All randomness uses g.rnd (seeded). No DOM here (UI lives in ui/worldnews.js).
 import { getGameData } from '../systems/data.js';
+import { dirFromAngle } from '../art/sprite-dirs.js';
 import { weatherMods, weatherResist, mergeResist, weatherSummary, deathPenalty, applyDurabilityLoss, checkpointAt, adventurerLook } from '../systems/worldfx.js';
 import { EVENT_GAMEPLAY } from '../systems/aisim.js';
 import { rewardMercUnlocks, MERC_CATALOG, MERC_SKILLS, MERC_ORDERS, MERC_ORDER_INFO } from '../systems/mercenary.js';
@@ -83,12 +84,12 @@ export function installWorldPlay(G) {
     this.raidBoss = b; this._raidPrev = b.hp / b.maxHp; this.later(3.2, () => this.announce(this.t('ui.raidActive') || 'WORLD BOSS RAID', '#ff7a4a', (this.t('ui.raidSub') || 'AI adventurers are attacking the boss. Your damage share sets your reward.')));
   };
   P.updateRaid = function () {
-    const b = this.raidBoss, sim = this.sim; if (!b || !sim || !sim.raid || b.dead || sim.raid.map !== this.mapDef.id) { if (b && sim && !sim.raid) this.raidBoss = null; return; }
+    const b = this.raidBoss, sim = this.sim; if (!b || !sim || !sim.raid || b.dead || (sim.raid.map !== this.mapDef.id && !this.arena?.raid)) { if (b && sim && !sim.raid) this.raidBoss = null; return; }
     const frac = sim.raidTakeAi(); if (frac > 0) { const dmg = Math.round(frac * b.maxHp); b.hp = Math.max(b.maxHp * 0.03, b.hp - dmg); b.hitT = 0.1; if (dmg > 0) { const top = sim.raidTop(1)[0]; this.floatText(b.x + (this.rnd() - 0.5) * 30, b.y - b.h - 8, (top ? top.name.split(' ')[0] + ' ' : '') + '-' + dmg, '#8fd0ff', 0.9); } }
-    const now = b.hp / b.maxHp; const mine = Math.max(0, (this._raidPrev ?? now) - frac - now); sim.raidPlayerFrac(mine); this._raidPrev = now;
+    const now = b.hp / b.maxHp; const allyF = (this._raidAlly || 0) / b.maxHp; this._raidAlly = 0; const mine = Math.max(0, (this._raidPrev ?? now) - frac - allyF - now); sim.raidPlayerFrac(mine); this._raidPrev = now;
   };
   P.onRaidBossKilled = function (m) {
-    const sim = this.sim; if (!sim || !sim.raid || sim.raid.map !== this.mapDef.id || !m.raid) return null; const res = sim.finishRaid(true); this.raidBoss = null; if (!res) return null;
+    const sim = this.sim; if (!sim || !sim.raid || (sim.raid.map !== this.mapDef.id && !this.arena?.raid) || !m.raid) return null; const res = sim.finishRaid(true); this.raidBoss = null; if (!res) return null;
     const gold = Math.round(m.lvl * 70 * res.rewardMul); this.char.gold += gold; const D = getGameData(); let n = 0;
     for (let i = 0; i < Math.round(res.rewardMul); i++) { try { for (const it of rollDrops({ ...m.def, rank: 'boss', lvl: m.lvl }, { mf: 0.6, lvl: m.lvl, data: D, boss: true }, this.rnd, this.char.pity)) { this.dropItem(it, m.x + (this.rnd() - 0.5) * 30, m.y + (this.rnd() - 0.5) * 16); n++; } } catch (e) { } }
     this.gainExp(Math.round(m.lvl * 60 * res.rewardMul), m); this.raidResult = { ...res, gold, items: n };
@@ -151,13 +152,13 @@ export function installWorldPlay(G) {
   };
   P.updateAmbient = function (dt) {
     for (const n of this.npcs) { if (!n.adv) continue; const w = n.wander; w.t -= dt; if (w.t <= 0) { w.t = 2 + this.rnd() * 4; if (this.rnd() < 0.55) { const a = this.rnd() * 6.283, r = 10 + this.rnd() * 40; w.x = n.home.x + Math.cos(a) * r; w.y = n.home.y + Math.sin(a) * r; if (blocked(this.map, w.x, w.y, 6)) { w.x = n.x; w.y = n.y; } } else { w.x = n.x; w.y = n.y; } }
-      const dx = w.x - n.x, dy = w.y - n.y, d = Math.hypot(dx, dy); n.animT += dt; if (d > 2) { const sp = 20 * dt; const nx = n.x + dx / d * sp, ny = n.y + dy / d * sp; if (!blocked(this.map, nx, ny, 5)) { n.x = nx; n.y = ny; } n.moving = true; n.flip = dx < 0; } else n.moving = false; }
+      const dx = w.x - n.x, dy = w.y - n.y, d = Math.hypot(dx, dy); n.animT += dt; if (d > 2) { const sp = 20 * dt; const nx = n.x + dx / d * sp, ny = n.y + dy / d * sp; if (!blocked(this.map, nx, ny, 5)) { n.x = nx; n.y = ny; } n.moving = true; n.flip = false; n.dir = dirFromAngle(Math.atan2(dy, dx)); } else n.moving = false; }
   };
   P.adventurerInteract = function (n) { this.ui.show('adventurer', n.adv.id); };
   const dn = P.drawNpc; P.drawNpc = function (ctx, n, cx, cy) {
     if (!n.adv) return dn.call(this, ctx, n, cx, cy);
     const x = n.x - cx, y = n.y - cy; this.shadow(ctx, x, y, 6); const lk = n.look; const s = this.sheet('char', lk.cls + '|' + lk.sin + '|' + lk.weaponType, { sin: lk.sin, weaponType: lk.weaponType, seed: lk.seed });
-    if (s) drawSprite(ctx, s, 'side', n.moving ? 'walk' : 'idle', n.animT, x, y, !!n.flip); else { ctx.fillStyle = '#9cf'; ctx.fillRect(x - 4, y - 14, 8, 14); }
+    if (s) drawSprite(ctx, s, n.dir || 'down', n.moving ? 'walk' : 'idle', n.animT, x, y, false); else { ctx.fillStyle = '#9cf'; ctx.fillRect(x - 4, y - 14, 8, 14); }
     const nm = n.adv.name; ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 1, Math.round(y - 30) + 1); ctx.fillStyle = n.adv.legendary ? '#ffd84a' : '#9fd8ff'; ctx.fillText(nm + ' Lv' + n.adv.lvl, Math.round(x), Math.round(y - 30)); ctx.textAlign = 'left';
     if (this.nearInteract?.npc === n) this.drawPrompt(ctx, x, y - 36);
   };

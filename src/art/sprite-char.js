@@ -2,6 +2,7 @@
 import { ramp, mix, shade, SIN_COLORS, CLASS_COLORS } from './palette.js';
 import { Buf, dirVec, hash2 } from './sprite-buf.js';
 import { rng } from '../core/rng.js';
+import { quarterView } from './sprite-dirs.js';
 
 export const GY = 28;       // ground row (feet bottom)
 const CX = 16;
@@ -387,45 +388,82 @@ function head(B, L, dir, P, T) {
 }
 
 // ---------------------------------------------------------------- main per-frame draw
+/** Layer pass for one native facing (down/up/side). m = {body, head, limbs} selects which parts are drawn. */
+function drawLayers(B, L, dir, P, by, m) {
+  const up = dir === 'up', side = dir === 'side';
+  const T = torsoPlan(L, dir, P, by);
+  const wHand = side ? [T.mid + P.hF[0] + 1, T.y0 + 1 + P.hF[1] - 1] : [T.x0 + T.tw - 1 + P.hF[0] + 1, T.y0 + 1 + P.hF[1] - 1];
+  const [wx0, wy0] = wHand, wAng = P.wAng;
+  if (m.limbs && up) drawWeapon(B, L, wx0, wy0, wAng, P, dir);
+  if (m.body && (L.cls !== 'archer' || up)) cape(B, L, dir, P, by, false);
+  if (m.body && L.cls === 'archer' && !up) quiver(B, L, dir, T);
+  if (m.limbs && (side || !up)) arms(B, L, dir, P, T, true);
+  if (m.body && L.cls === 'paladin' && !up) shield(B, L, dir, P, T);
+  if (m.body) { legs(B, L, dir, P, by); torso(B, L, dir, P, by); }
+  if (m.body && L.cls === 'archer' && up) quiver(B, L, dir, T);
+  if (m.body) cape(B, L, dir, P, by, true);
+  if (up) { if (m.body && L.cls === 'paladin') shield(B, L, dir, P, T); if (m.limbs) { arms(B, L, dir, P, T, true); arms(B, L, dir, P, T, false); } }
+  if (m.head) head(B, L, dir, P, T);
+  if (m.limbs && !up) { arms(B, L, dir, P, T, false); drawWeapon(B, L, wx0, wy0, wAng, P, dir); }
+  if (m.limbs && L.weapon === 'dagger' && L.cls === 'assassin') { // offhand dagger
+    const bx = side ? T.mid - 1 + P.hB[0] : T.x0 - 1 + P.hB[0] - 1, by2 = T.y0 + P.hB[1];
+    drawWeapon(B, { ...L, weapon: 'dagger' }, bx, by2 + 1, -wAng * 0.6 - 0.2, P, dir);
+  }
+  return { wx0, wy0, wAng, T };
+}
+
+/**
+ * Hand-built three-quarter view (facing right). down_q: face turned toward the viewer's right, torso twisted,
+ * near arm + weapon drawn with the profile geometry, far arm hanging on the left. up_q: back of head with a hint of ear,
+ * weapon swung behind the near hip.
+ */
+function drawQuarter(B, L, qu, P, by) {
+  const fdir = qu ? 'up' : 'down';
+  const mk = () => new Buf(32, 32);
+  const bodyF = mk(), bodyS = mk();
+  drawLayers(bodyF, L, fdir, P, by, { body: true }); drawLayers(bodyS, L, 'side', P, by, { body: true });
+  const body = quarterView(bodyF, bodyS, qu);
+  // head: far half from the frontal head (turned +1), near half from the profile head
+  const hF = mk(), hS = mk();
+  drawLayers(hF, L, fdir, P, by, { head: true }); drawLayers(hS, L, 'side', P, by, { head: true });
+  const head = mk(), cut = CX + (qu ? 2 : 2) + Math.round(P.lean * 0.7);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    const v = x < cut ? hF.get(x - 1, y) : hS.get(x, y);
+    if (v) head.d[y * 32 + x] = v;
+  }
+  // limbs
+  const nearS = mk();
+  const info = drawLayers(nearS, L, 'side', P, by, { limbs: true });
+  if (!qu) {
+    const T = torsoPlan(L, 'down', P, by);
+    const far = mk(); arms(far, L, 'down', P, T, true);
+    B.blit(far.shifted(1, 0));
+    B.blit(body); B.blit(head); B.blit(nearS.shifted(3, 0));
+  } else {
+    B.blit(nearS.shifted(3, 0)); B.blit(body); B.blit(head);
+    const T = torsoPlan(L, 'up', P, by);
+    const far = mk(); arms(far, L, 'up', P, T, true);
+    B.blit(far.shifted(1, 0));
+  }
+  return info;
+}
+
 export function drawCharFrame(L, dir, anim, f, nf) {
   const P = charPose(L, anim, f, nf);
   let B = new Buf(32, 32);
   const R = L.R, by = P.dy;
-  const side = dir === 'side', up = dir === 'up';
-  // tuck (dodge) shortens legs; handled by lift values
-  const T0 = { y0: GY - 15 + by + (L.robe ? 1 : 0), x0: CX - Math.floor(L.tw / 2), tw: L.tw, mid: CX };
-  const wHandOf = (T) => {
-    if (side) return [T.mid + P.hF[0] + 1, T.y0 + 1 + P.hF[1] - 1];
-    return [T.x0 + T.tw - 1 + P.hF[0] + 1, T.y0 + 1 + P.hF[1] - 1];
-  };
-  const wFlip = (a) => a;
+  const q = dir === 'dq' || dir === 'uq';
+  const side = dir === 'side' || q, up = dir === 'up' || dir === 'uq';
   // ground rune (cast)
   if (P.ground) groundRune(B, L, P.ground, f);
-  // layer order
-  const T = torsoPlan(L, dir, P, by);
-  const [wx0, wy0] = wHandOf(T);
-  const wAng = wFlip(P.wAng);
-  if (up) { drawWeapon(B, L, wx0, wy0, wAng, P, dir); }
-  if (L.cls !== 'archer' || up) cape(B, L, dir, P, by, false);
-  if (L.cls === 'archer' && !up) quiver(B, L, dir, T);
-  if (side) arms(B, L, dir, P, T, true); else if (!up) arms(B, L, dir, P, T, true);
-  if (L.cls === 'paladin' && !up) shield(B, L, dir, P, T);
-  legs(B, L, dir, P, by);
-  torso(B, L, dir, P, by);
-  if (L.cls === 'archer' && up) quiver(B, L, dir, T);
-  if (L.cls !== 'swordsman' || true) cape(B, L, dir, P, by, true);
-  if (up) { if (L.cls === 'paladin') shield(B, L, dir, P, T); arms(B, L, dir, P, T, true); arms(B, L, dir, P, T, false); }
-  head(B, L, dir, P, T);
-  if (!up) { arms(B, L, dir, P, T, false); }
-  if (!up) drawWeapon(B, L, wx0, wy0, wAng, P, dir);
-  if (L.weapon === 'dagger' && L.cls === 'assassin') { // offhand dagger
-    const bx = dir === 'side' ? T.mid - 1 + P.hB[0] : T.x0 - 1 + P.hB[0] - 1, by2 = T.y0 + P.hB[1];
-    if (dir !== 'side' || true) drawWeapon(B, { ...L, weapon: 'dagger' }, bx, by2 + 1, -wAng * 0.6 - 0.2, P, dir);
-  }
-  if (P.trail) { const r = L.weapon === 'greatsword' ? 17 : L.weapon === 'spear' ? 19 : L.weapon === 'scythe' ? 20 : L.weapon === 'dagger' || L.weapon === 'claws' ? 8 : 13; trail(B, L, wx0, wy0, r, P.trail[0], P.trail[1]); }
+  let info;
+  if (q) info = drawQuarter(B, L, dir === 'uq', P, by);
+  else info = drawLayers(B, L, dir, P, by, { body: true, head: true, limbs: true });
+  const { wx0, wy0, wAng, T } = info;
+  if (P.trail) { const r = L.weapon === 'greatsword' ? 17 : L.weapon === 'spear' ? 19 : L.weapon === 'scythe' ? 20 : L.weapon === 'dagger' || L.weapon === 'claws' ? 8 : 13; trail(B, L, wx0 + (q ? 3 : 0), wy0, r, P.trail[0], P.trail[1]); }
   if (P.glow && (L.weapon === 'staff' || L.weapon === 'wand' || L.weapon === 'tome' || anim === 'cast')) {
     if (anim === 'cast') glow(B, L, CX + (side ? 3 : 0), Math.max(7, T.y0 - 11), P.glow, f);
-    else { const [ox, oy] = orbPos(wx0, wy0, wAng, 20); glow(B, L, ox + 2, oy, P.glow * 0.7, f); }
+    else { const [ox, oy] = orbPos(wx0 + (q ? 3 : 0), wy0, wAng, 20); glow(B, L, ox + 2, oy, P.glow * 0.7, f); }
   }
   if (L.cls === 'necromancer' && anim !== 'death') wisps(B, L, f);
   // sin aura sparkles (idle ambience)
@@ -440,7 +478,7 @@ export function drawCharFrame(L, dir, anim, f, nf) {
       const a = P.tuck * Math.PI * 2;
       B = B.rotated(a, 16, 19, 0.9).shifted(Math.round((f - 1.5) * 2), 2);
     } else { // dive/slide: squash + stretch sideways with speed streaks
-      const sy = [0.78, 0.6, 0.6, 0.85][f], sx = [1.05, 1.25, 1.25, 1.05][f], dx = [-2, 3, 4, 1][f] * (dir === 'up' ? -1 : 1);
+      const sy = [0.78, 0.6, 0.6, 0.85][f], sx = [1.05, 1.25, 1.25, 1.05][f], dx = [-2, 3, 4, 1][f] * (up ? -1 : 1);
       B = B.scaled(sx, sy, 16, GY, dx, 0);
       for (let i = 1; i <= 3; i++) B.px(16 - dx * 3 + i * -Math.sign(dx || 1) * 3, 24 + i, R.sin[1]);
     }
@@ -448,7 +486,6 @@ export function drawCharFrame(L, dir, anim, f, nf) {
     else { for (let i = 0; i < 3; i++) { B.px(side ? 7 + i : 10 + i * 5, 24 + i, R.sin[1]); } }
   }
   if (P.flash) B.flash(P.flash);
-  if (P.lean && anim !== 'attack' && anim !== 'death' && false) B = B.shifted(P.lean, 0);
   B.outline();
   return B;
 }

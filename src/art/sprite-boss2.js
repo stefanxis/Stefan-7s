@@ -7,8 +7,88 @@ const R_ = Math.round;
 const TAU = Math.PI * 2;
 
 // ------------------------------------------------------------------ 9. Ignarok: molten dragon with lava veins
+// Ignarok side view (faces right): digitigrade hind leg, raised foreleg, S-curved neck, wedge dragon head, arched wing, back spikes, curled tail.
+function ignarokSide(k) {
+  const { B, cx, gy, R, br, ph, P } = k;
+  const obs = [mix(R[0], '#000000', 0.4), R[0], R[1], R[2], mix(R[2], R[3], 0.5), R[3]];
+  const lava = mkRamp(['#6a0800', '#d83a00', '#ff7a10', '#ffc030', '#fff0a0']);
+  const hot = ph < 0.5 ? lava[4] : lava[3];
+  const hornR = ['#3a2a1c', '#7a6446', '#b8a47c', '#e0d0a8', '#f4ead0', '#ffffff'];
+  const wingR = obs.map((c) => mix(c, '#000000', 0.3));
+  const rim = '#1a0804';
+  const flap = br * 3 - P.raise * 8, sw = Math.sin(ph * TAU), bob = R_(br * 1.2);
+  const wob = R_(sw * 2);
+  // ---- far (right) foreleg, darker, behind the body
+  const dk = obs.map((c) => mix(c, '#000000', 0.35));
+  chain(B, [[cx + 12, gy - 38, 5], [cx + 17, gy - 24, 3.8], [cx + 15, gy - 10 + R_(P.lunge * 4), 3.2]], dk);
+  // ---- wing (arched, membrane with 3 fingers), anchored at the shoulder
+  const sx = cx + 4, sy = gy - 50 - bob;
+  const tips = [[cx - 22, gy - 84 + flap], [cx - 38, gy - 70 + flap * 0.7], [cx - 40, gy - 52 + flap * 0.3]];
+  poly(B, [[sx, sy], tips[0], [cx - 30, gy - 73 + flap * 0.8], tips[1], [cx - 36, gy - 64 + flap * 0.5], tips[2], [cx - 12, gy - 46]], wingR, { base: 1, fn: (x, y, i) => (hash2(x >> 1, y >> 1, 8) < 0.06 ? i + 1 : i) });
+  for (const t of tips) { stroke(B, [[sx, sy], t], wingR[5], 2); stroke(B, [[sx + 1, sy + 1], [t[0] + 1, t[1] + 1]], lava[2]); }
+  stroke(B, [[sx, sy], [sx - 8, sy - 10], tips[0]], hornR[2], 2); poly(B, [[tips[0][0] - 1, tips[0][1] + 1], [tips[0][0] + 2, tips[0][1] - 6], [tips[0][0] + 4, tips[0][1] + 3]], hornR, { base: 3 });
+  cracks(B, (sx + tips[1][0]) / 2, (sy + tips[1][1]) / 2, 3, 8, 22, lava[2], hot, [28, 30]);
+  // ---- tail: thick base sweeping back, curling up into a spade tip
+  const tw = R_(sw * 3), tq = R_(Math.sin(ph * TAU + 1) * 2);
+  chain(B, [[cx - 14, gy - 32, 9], [cx - 26, gy - 24 + tq, 7], [cx - 36, gy - 20 + tw, 4.6], [cx - 43, gy - 27 + tw, 2.8], [cx - 44, gy - 35 + R_(br * 3), 1.6]], obs);
+  poly(B, [[cx - 43, gy - 33 + R_(br * 3)], [cx - 48, gy - 42 + R_(br * 3)], [cx - 44, gy - 46 + R_(br * 3)], [cx - 40, gy - 38 + R_(br * 3)]], hornR, { base: 3 });
+  for (let i = 0; i < 4; i++) poly(B, [[cx - 22 - i * 7 - 2, gy - 30 + (i > 1 ? i : 0) - tq * (i / 4)], [cx - 22 - i * 7, gy - 38 + i * 1.5], [cx - 22 - i * 7 + 3, gy - 30]], hornR, { base: 3 });
+  // ---- hind leg: heavy thigh, digitigrade shin, planted foot with claws pointing forward
+  chain(B, [[cx - 12, gy - 28, 9.5], [cx - 18, gy - 15, 5.4], [cx - 14, gy - 7, 3.6]], obs);
+  ball(B, cx - 12, gy - 26, 10, 11, obs, { dither: 0.1 });
+  ball(B, cx - 10, gy - 4, 8, 3.6, obs);
+  for (let i = 0; i < 3; i++) poly(B, [[cx - 6 + i * 3 - 1, gy - 4], [cx - 2 + i * 3 + 2, gy - 1], [cx - 6 + i * 3 + 2, gy - 4]], hornR, { base: 3 });
+  // ---- torso: tapered barrel, tilted up toward the chest; belly plates
+  ball(B, cx - 1, gy - 38 - bob * 0.5, 22, 12.5, obs, { dither: 0.1 });
+  ball(B, cx + 10, gy - 42 - bob, 12, 11, obs);
+  for (let i = 0; i < 5; i++) { const bx = cx - 12 + i * 5, by = gy - 30 + (i > 2 ? -(i - 2) * 1.5 : 0) - bob * 0.5; B.rect(bx, by, 4, 2, i % 2 ? '#c8a070' : '#e8c890'); B.rect(bx, by + 2, 4, 1, '#6a4020'); }
+  cracks(B, cx - 2, gy - 40, 8, 13, 7, lava[2], hot, [34, 36]);
+  ball(B, cx + 8, gy - 38, 4, 4, lava, { bias: br * 0.1 });
+  // dorsal spikes: ridge from neck to tail base
+  for (let i = 0; i < 6; i++) { const t = i / 5, bx = cx + 12 - t * 28, by = gy - 54 + t * 12 - (i < 2 ? bob : 0); poly(B, [[bx - 2, by + 1], [bx - 3, by - 7 + (i % 2)], [bx + 2, by + 1]], hornR, { base: 3 }); }
+  // ---- near foreleg: shoulder, elbow, clawed hand (reaches forward on lunge)
+  const ex = cx + 18 + R_(P.lunge * 5), ey = gy - 14 + R_(P.lunge * 3);
+  chain(B, [[cx + 10, gy - 42, 6.5], [cx + 14, gy - 29, 4.6], [ex, ey, 3.8]], obs);
+  for (let i = 0; i < 3; i++) poly(B, [[ex - 3 + i * 3, ey], [ex - 1 + i * 3 + 2, ey + 10], [ex + i * 3, ey]], hornR, { base: 3 });
+  // ---- neck (S-curve) + head
+  const hx = cx + 26, hy = gy - 66 + R_(br) + R_(P.lunge * 4);
+  chain(B, [[cx + 10, gy - 48, 9], [cx + 16, gy - 58 - bob, 7], [cx + 17, gy - 66 + R_(br), 5.6], [hx - 1, hy + 3, 5.4]], obs);
+  const hd = [obs[1], R[1], R[2], R[3], mix(R[3], '#ffe0b0', 0.35), mix(R[3], '#ffffff', 0.55)];
+  const H = new Buf(B.w, B.h);
+  const open = R_(P.open * 6) + 1;
+  // swept-back horns + frill behind the skull
+  chain(H, [[hx - 3, hy - 5, 3.2], [hx - 10, hy - 9, 2.8], [hx - 17, hy - 8, 1.9], [hx - 22, hy - 2, 0.9]], hornR);
+  chain(H, [[hx - 1, hy - 6, 2.4], [hx - 6, hy - 14, 2.0], [hx - 11, hy - 17, 1.0]], hornR);
+  for (let i = 0; i < 3; i++) poly(H, [[hx - 6 - i * 2, hy + 1 + i * 3], [hx - 13 - i * 2, hy + 3 + i * 4], [hx - 7 - i * 2, hy + 6 + i * 3]], hornR, { base: 3 });
+  // skull + brow
+  ball(H, hx, hy, 9.5, 8, hd);
+  // snout: long wedge pointing right
+  poly(H, [[hx + 2, hy - 5], [hx + 13, hy - 3], [hx + 19, hy + 1], [hx + 19, hy + 4], [hx + 3, hy + 6]], hd, { base: 3 });
+  // lower jaw (hinges open)
+  poly(H, [[hx + 1, hy + 6], [hx + 17, hy + 4 + open - 1], [hx + 17, hy + 6 + open], [hx + 8, hy + 8 + open], [hx - 2, hy + 8]], hd, { base: 1 });
+  // jaw spike
+  poly(H, [[hx + 1, hy + 8], [hx - 3, hy + 13 + open], [hx + 5, hy + 9 + open]], hornR, { base: 3 });
+  const O = new Buf(B.w, B.h);
+  for (let y = 1; y < H.h - 1; y++) for (let x = 1; x < H.w - 1; x++) if (!H.get(x, y) && (H.get(x - 1, y) || H.get(x + 1, y) || H.get(x, y - 1) || H.get(x, y + 1))) O.px(x, y, rim);
+  B.blit(O); B.blit(H);
+  // mouth glow + teeth
+  B.rect(hx + 4, hy + 5, 14, open, '#1a0804'); B.rect(hx + 5, hy + 5, 12, Math.max(1, open - 1), lava[2]); B.rect(hx + 6, hy + 5, 8, 1, '#fff0a0');
+  for (let i = 0; i < 4; i++) { B.px(hx + 6 + i * 3, hy + 5, '#fff6e0'); B.px(hx + 6 + i * 3, hy + 6, '#fff6e0'); B.px(hx + 7 + i * 3, hy + 5 + open - 1, '#fff6e0'); }
+  // nostril with glow, brow ridge and slit eye
+  B.rect(hx + 16, hy - 1, 2, 2, rim); B.px(hx + 16, hy, lava[3]);
+  stroke(B, [[hx - 2, hy - 3], [hx + 4, hy - 5], [hx + 11, hy - 3]], rim, 2);
+  B.line(hx + 3, hy - 2, hx + 8, hy - 1, rim, 3); B.line(hx + 4, hy - 2, hx + 8, hy - 1, hot, 2); B.px(hx + 4, hy - 2, '#ffffff');
+  // lava seam on the snout bridge and crest
+  B.line(hx - 2, hy - 7, hx + 12, hy - 4, lava[2]);
+  for (let i = 0; i < 3; i++) poly(B, [[hx - 5 + i * 4 - 2, hy - 7], [hx - 5 + i * 4, hy - 13 + i], [hx - 5 + i * 4 + 2, hy - 7]], hornR, { base: 3 });
+  // ember sparks + heat halo
+  for (let i = 0; i < 6; i++) { const x = cx - 20 + hash2(i, 3, 9) * 40, y = gy - 82 + ((k.f * 4 + i * 5) % 22); if (!B.get(R_(x), R_(y))) B.px(x, y, i % 2 ? lava[3] : lava[1]); }
+  halo(B, cx, gy - 40, 46, lava[0], 0.14, 4);
+}
+
 function ignarok(k) {
   const { B, cx, gy, R, side, up, br, ph, P } = k;
+  if (side && !up) return ignarokSide(k);
   const W = side ? 0.6 : 1;
   const obs = [mix(R[0], '#000000', 0.4), R[0], R[1], R[2], mix(R[2], R[3], 0.5), R[3]];
   const lava = mkRamp(['#6a0800', '#d83a00', '#ff7a10', '#ffc030', '#fff0a0']);

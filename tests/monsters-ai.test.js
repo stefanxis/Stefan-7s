@@ -136,3 +136,9 @@ test('boss: adaptive AI answers a spammed element with bounded, decaying resist'
   assert.equal(def('ignarok').resist.fire, base, 'shared data untouched');
   for (let i = 0; i < 60 * 40; i++) { g.time += 1 / 60; updateMonster(g, m, 1 / 60); } assert.equal(m.def.resist.fire, base, 'forgets once the spam stops');
 });
+test('QA: alerted monster with react delay pending never gets NaN position (target not yet sampled)', () => {
+  const map = buildMap(MAPS.find(m => m.kind === 'field'), {}); const g = mockGame(5, map);
+  const m = makeMonster(g, MONSTER_BY_ID.forest_wolf, 300, 300); g.monsters.push(m); m.spawnT = 0; m.aggro = true; m.alerted = true; m.react = 0.25; g.player.x = 420; g.player.y = 330;
+  for (let i = 0; i < 20; i++) updateMonster(g, m, 0.016);
+  assert.ok(Number.isFinite(m.x) && Number.isFinite(m.y), 'finite position, got ' + m.x + ',' + m.y);
+});

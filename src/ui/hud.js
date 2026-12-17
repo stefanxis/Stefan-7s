@@ -1,5 +1,6 @@
 // HUD: bars, 10-slot hotbar, minimap, boss bar, buffs, quest tracker, announcements, console. Updated incrementally.
 import { h, RCOL } from './core.js';
+import { FACTIONS } from '../data/monsters.js';
 import { getGameData } from '../systems/data.js';
 import { C, TS } from '../game/worldgen.js';
 import { hotbarDrop, hotbarClear, hotbarNudge, keyLabel, revealDisc, packBits, unpackBits, lootVerdict } from './prefs.js';
@@ -7,7 +8,7 @@ import { hotbarDrop, hotbarClear, hotbarNudge, keyLabel, revealDisc, packBits, u
 export class Hud {
   constructor(ui) {
     this.ui = ui; const g = ui.g; this.g = g; this.cache = {};
-    const bar = (cls, label) => { const f = h('div', { class: 'ds-bar-fill ' + cls }), t = h('span', { class: 'ds-bar-text' }); return { root: h('div', { class: 'ds-bar', 'data-label': label }, f, t), f, t }; };
+    const bar = (cls, label) => { const f = h('div', { class: 'ds-bar-fill ' + cls }), t = h('span', { class: 'ds-bar-text' }); return { root: h('div', { class: 'ds-bar ' + ({ sta: 'st', exp: 'xp' }[cls] || cls), 'data-label': label }, f, t), f, t }; };
     this.hp = bar('hp', 'HP'); this.mp = bar('mp', 'MP'); this.sta = bar('sta', 'ST'); this.exp = bar('exp', 'EXP'); this.sin = bar('sin', 'SIN');
     this.portrait = h('canvas', { width: 32, height: 32, class: 'ds-portrait' }); this.nameEl = h('div', { class: 'hud-name' }); this.lvlEl = h('div', { class: 'hud-lvl' }); this.setEl = h('div', { class: 'hud-set', title: ui.t('p6.setTip') });
     this.buffs = h('div', { class: 'hud-buffs' });
@@ -18,8 +19,9 @@ export class Hud {
     this.hotbar = hb;
     // top right
     this.mini = h('canvas', { width: 140, height: 105, class: 'hud-mini', tabindex: 0, role: 'button', 'aria-label': ui.t('p6.miniToggle'), title: ui.t('p6.miniTip'), onclick: () => this.cycleMini(), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.cycleMini(); } } }); this.mapName = h('div', { class: 'hud-map' }); this.gold = h('div', { class: 'hud-gold' }); this.fps = h('div', { class: 'hud-fps' });
+    this.farm = h('div', { class: 'hud-farm', id: 'hud-farm' }); this.kh = [];
     this.tracker = h('div', { class: 'hud-tracker' });
-    this.right = h('div', { class: 'hud-right' }, h('div', { class: 'ds-panel hud-minip' }, this.mini, this.mapName, this.gold, this.fps), this.tracker);
+    this.right = h('div', { class: 'hud-right' }, h('div', { class: 'ds-panel hud-minip' }, this.mini, this.mapName, this.farm, this.gold, this.fps), this.tracker);
     // boss
     this.bossName = h('div', { class: 'boss-name' }), this.bossF = h('div', { class: 'ds-bar-fill hp' }), this.bossP = h('div', { class: 'boss-phases' });
     this.boss = h('div', { class: 'hud-boss ds-panel' }, this.bossName, h('div', { class: 'ds-bar big' }, this.bossF, this.bossP)); this.boss.style.display = 'none';
@@ -57,6 +59,14 @@ export class Hud {
     const D = getGameData(); [['heal'], ['mana']].forEach(([k], i) => { const slot = c.inv.slots.find(s => s && D.ITEM_BY_ID[s.id]?.type === 'potion' && D.ITEM_BY_ID[s.id].use?.[k]); const q = this.pq[i]; const id = slot ? slot.id : ''; if (q.id !== id) { q.id = id; const x = q.ic.getContext('2d'); x.clearRect(0, 0, 32, 32); if (slot) x.drawImage(g.art.icon(D.ITEM_BY_ID[slot.id], slot, 32), 0, 0); } q.cnt.textContent = slot ? c.inv.count(slot.id) : 0; });
     // top right
     set('gold', c.gold, v => this.gold.textContent = '◈ ' + v.toLocaleString()); set('map', g.mapDef.id + g.lang, () => { this.mapName.textContent = this.ui.name(g.mapDef.name); }); this.fps.style.display = g.settings.fpsCounter ? '' : 'none'; if (g.settings.fpsCounter) this.fps.textContent = Math.round(g.fps) + ' FPS · E' + g.monsters.length;
+    { const now = performance.now(), k = g.stats.kills; if (!this.kh.length || now - this.kh[this.kh.length - 1][0] > 1000) { this.kh.push([now, k]); while (this.kh.length > 1 && now - this.kh[0][0] > 60000) this.kh.shift(); }
+      const f = this.kh[0], kpm = f && now - f[0] > 3000 ? Math.round((k - f[1]) / ((now - f[0]) / 60000)) : 0; const th = g.lang === 'th', md = g.mapDef; const rq = (g.respawnQ || []).reduce((m, r) => Math.min(m, r.t), 99);
+      const txt = g.safe ? '' : `${md.lvl ? 'Lv ' + md.lvl[0] + '-' + md.lvl[1] + ' · ' : ''}☠ ${kpm}/${th ? 'นาที' : 'min'} · ${th ? 'ฟิลเตอร์ดรอป' : 'Loot filter'} ${(g.settings.lootRules || []).length ? (th ? 'เปิด' : 'ON') : (th ? 'ปิด' : 'OFF')}${rq < 99 ? ' · ' + (th ? 'เกิดใหม่' : 'Respawn') + ' ' + Math.ceil(rq) + 's' : ''}`;
+      const D2 = g.dir2, lines = [txt]; if (D2 && !g.safe) { const fn = id => { const f = FACTIONS.find(x => x.id === id); return f ? (th ? f.name.th : f.name.en) : id; };
+        if (D2.inv) lines.push(`⚔ ${th ? 'สงครามฝ่าย' : 'FACTION WAR'}: ${fn(D2.native)} vs ${fn(D2.inv.fac)} (${D2.inv.mem.filter(m => !m.dead).length})`);
+        const mb = g.monsters.find(m => !m.dead && m.rank === 'miniboss' && !m.boss); if (mb) lines.push(`☠ ${th ? 'มินิบอส' : 'MINI-BOSS'}: ${this.ui.name(mb.def.name)} Lv${mb.lvl}`); else if (D2.mini && D2.mini.at != null) { const r = Math.max(0, D2.mini.at - g.time); lines.push(`☠ ${th ? 'มินิบอส' : 'MINI-BOSS'}: ${this.ui.name(D2.mini.def.name)} ${th ? 'เกิดใหม่ใน' : 'respawns in'} ${String(Math.floor(r / 60)).padStart(2, '0')}:${String(Math.floor(r % 60)).padStart(2, '0')}`); }
+        if (D2.zones.some(z => z.kind === 'elite')) lines.push(`★ ${th ? 'มีกลุ่มชั้นยอดในแผนที่' : 'Elite pack on this map'}`); if (D2.zones.some(z => z.kind === 'nest')) lines.push(`◉ ${th ? 'พื้นที่ชุกชุม (รังมอนสเตอร์)' : 'High-density nest on this map'}`); }
+      set('farm', lines.join('\n'), v => { this.farm.textContent = v; this.farm.style.display = g.safe ? 'none' : ''; }); }
     this.drawMini(false); this.refreshKeyLabels(); this.updateSetEl(); this.renderLog();
     // boss bar
     const b = g.boss; const show = b && !b.dead && b.aggro; if (show) { this.boss.style.display = ''; set('bn', b.def.name?.en + g.lang + (b.phase || 0), () => { this.bossName.textContent = this.ui.name(b.def.name) + (b.def.phases?.length ? '  —  ' + (b.phase + 1) + '/' + b.def.phases.length : ''); this.bossP.innerHTML = ''; (b.def.phases || []).slice(1).forEach(ph => this.bossP.append(h('i', { style: { left: ((ph.hpPct ?? 0.5) * 100) + '%' } }))); }); this.bossF.style.width = Math.max(0, b.hp / b.maxHp * 100) + '%'; this.boss.classList.toggle('inv', !!b.invuln); } else this.boss.style.display = 'none';

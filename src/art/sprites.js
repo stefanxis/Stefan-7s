@@ -1,12 +1,14 @@
 // DIVINE SINS — procedural sprite sheets (characters, monsters, bosses, NPCs). All pixels drawn by code.
 import { mkCanvas, ctx2d } from '../core/canvas.js';
 import { Buf } from './sprite-buf.js';
+import { DIRS8, LEGACY_DIR, quarterView } from './sprite-dirs.js';
 import { buildLook, drawCharFrame, CLASS_LIST } from './sprite-char.js';
 import { drawMonsterFrame, drawBossFrame, drawNpcFrame, MONSTER_BODIES, monsterFrameSize, bossFrameSize } from './sprite-mon.js';
 
 export { MONSTER_BODIES, CLASS_LIST };
 
-export const DIRS = ['down', 'up', 'side'];
+export const DIRS = DIRS8;
+export { DIRS8, dirFromAngle, dirFromVec, vecFromDir } from './sprite-dirs.js';
 /** Player character animations (contract order). */
 export const ANIMS = [
   { name: 'idle', frames: 4, fps: 6, loop: true },
@@ -43,7 +45,7 @@ function makeMeta(fw, fh, anims, dirs, pivot) {
 
 /** Source rect of one frame inside a sheet. dir may be a name or index; anim a name or index. */
 export function frameRect(meta, dir, anim, frame = 0) {
-  const di = typeof dir === 'number' ? dir : Math.max(0, meta.dirs.indexOf(dir));
+  const di = typeof dir === 'number' ? dir : Math.max(0, meta.dirs.indexOf(meta.dirs.length > 3 ? (LEGACY_DIR[dir] || dir) : dir));
   const ai = typeof anim === 'number' ? anim : (meta.anims[anim] ? meta.anims[anim].index : 0);
   const name = meta.animList[ai];
   const n = meta.anims[name].frames;
@@ -51,19 +53,31 @@ export function frameRect(meta, dir, anim, frame = 0) {
   return { sx: fr * meta.fw, sy: (di * meta.animList.length + ai) * meta.fh, sw: meta.fw, sh: meta.fh };
 }
 
-function buildSheet(meta, anims, drawFrame, post) {
+/** Build the 8 facings of one frame from the three natively drawn ones (down, up, side=right). */
+function eightWay(draw, post, anim, f, n, native) {
+  const g = (d) => { let B = draw(d, anim, f, n); if (post) B = post(B); return B; };
+  const down = g('down'), up = g('up'), right = g('side');
+  const dr = native ? g('dq') : quarterView(down, right, false), ur = native ? g('uq') : quarterView(up, right, true);
+  return { down, 'down_right': dr, right, 'up_right': ur, up, 'up_left': ur.mirrored(), left: right.mirrored(), 'down_left': dr.mirrored() };
+}
+
+function buildSheet(meta, anims, drawFrame, post, native) {
   const rows = meta.dirs.length * anims.length;
   const canvas = mkCanvas(meta.cols * meta.fw, rows * meta.fh);
   const ctx = ctx2d(canvas);
   const bufs = [];
-  meta.dirs.forEach((dir, di) => anims.forEach((a, ai) => {
+  const multi = meta.dirs.length > 1;
+  anims.forEach((a, ai) => {
     for (let f = 0; f < a.frames; f++) {
-      let B = drawFrame(dir, a.name, f, a.frames);
-      if (post) B = post(B);
-      B.toCtx(ctx, f * meta.fw, (di * anims.length + ai) * meta.fh);
-      bufs.push(B);
+      const set = multi ? eightWay(drawFrame, post, a.name, f, a.frames, native) : null;
+      meta.dirs.forEach((dir, di) => {
+        let B = set ? set[dir] : drawFrame(dir, a.name, f, a.frames);
+        if (!set && post) B = post(B);
+        B.toCtx(ctx, f * meta.fw, (di * anims.length + ai) * meta.fh);
+        bufs.push(B);
+      });
     }
-  }));
+  });
   return { canvas, ctx, bufs };
 }
 
@@ -72,7 +86,7 @@ export function makeCharacterSheet(cls, opts = {}) {
   const L = buildLook(cls, opts);
   const meta = makeMeta(32, 32, ANIMS, DIRS, { x: 16, y: 29 });
   meta.cls = L.cls; meta.weaponType = L.weapon;
-  const { canvas } = buildSheet(meta, ANIMS, (dir, anim, f, n) => drawCharFrame(L, dir, anim, f, n));
+  const { canvas } = buildSheet(meta, ANIMS, (dir, anim, f, n) => drawCharFrame(L, dir, anim, f, n), null, true);
   return { canvas, meta };
 }
 

@@ -263,7 +263,7 @@ export function installDungeon(Game) {
     this.emit('bossResult', res); this.later(1.9, () => { if (this.state === 'play' && !this.player.dead && !this.arena) this.ui.show('bossResult', res); });
     return res;
   };
-  P.giveTokens = function (n) { const D = getGameData(); if (!D.ITEM_BY_ID.arena_token) return 0; const r = this.char.inv.add(makeInstance('arena_token', n)); return r ? r.added : 0; };
+  P.giveTokens = function (n) { const D = getGameData(); if (!D.ITEM_BY_ID.misc_arena_token) return 0; const r = this.char.inv.add(makeInstance('misc_arena_token', n)); return r ? r.added : 0; };
   const origBossKilled = P.onBossKilled;
   P.onBossKilled = function (m) {
     origBossKilled.call(this, m); this.finishBossFight(m);

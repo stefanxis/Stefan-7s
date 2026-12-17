@@ -17,8 +17,8 @@ cast.archer_a01 = (c) => { const A = angs(c); hold(c, (ctx, x, y, f) => { const 
   pline(ctx, bx + Math.cos(a - 1.15) * 8, by + Math.sin(a - 1.15) * 8, bx + Math.cos(a + 1.15) * 8, by + Math.sin(a + 1.15) * 8, 1, C(f.rp, 0.4));
   for (const q of A) { const L = 26 * ease.out(k); pline(ctx, x + Math.cos(q) * 10, y + Math.sin(q) * 10, x + Math.cos(q) * (10 + L), y + Math.sin(q) * (10 + L), 1, C(f.rp, 1 - k * 0.7)); px(ctx, x + Math.cos(q) * (10 + L), y + Math.sin(q) * (10 + L), 2, '#fff'); } }, 0.3, 'physical'); };
 proj.archer_a01 = {
-  draw(ctx, pr, x, y, t) { const a = pr.a; arrow(ctx, Math.round(x), Math.round(y), a, { len: 12, shaft: '#c9a06a', head: '#ffffff' }); const hx = x + Math.cos(a) * 9, hy = y + Math.sin(a) * 9, r = 3 + Math.round(Math.sin(t * 14)); pring(ctx, hx, hy, r, '#9ad8ff', 1.4, 1, r); px(ctx, hx, hy, 1, '#ffffff'); },
-  trail(g, pr, dt) { every(pr, '_a', dt, 0.03, () => g.fxm.burst({ x: pr.x, y: pr.y, n: 1, a: pr.a + Math.PI, spread: 0.5, speed: 24, curl: 120, shape: 'wisp', size: 1, life: 0.4, ramp: ['#3a4a6a', '#6a8ac8', '#aad0ff', '#ffffff'], g: 0 })); },
+  draw(ctx, pr, x, y, t) { const a = pr.a; for (let i = 1; i < 6; i++) { ctx.globalAlpha = 0.5 - i * 0.08; pline(ctx, x - Math.cos(a) * (8 + i * 4), y - Math.sin(a) * (8 + i * 4), x - Math.cos(a) * (4 + i * 4), y - Math.sin(a) * (4 + i * 4), 3 - (i > 2 ? 1 : 0), '#7ac8ff'); } ctx.globalAlpha = 1; arrow(ctx, Math.round(x), Math.round(y), a, { len: 20, shaft: '#e8c88a', head: '#ffffff' }); const hx = x + Math.cos(a) * 11, hy = y + Math.sin(a) * 11, r = 5 + Math.round(Math.sin(t * 14)); pring(ctx, hx, hy, r, '#9ad8ff', 1.2, 2, r * 1.3, a - 1.5, a + 1.5); pring(ctx, hx - Math.cos(a) * 4, hy - Math.sin(a) * 4, r - 1, '#ffffff', 1.4, 1, r, a - 1.2, a + 1.2); pdisc(ctx, hx, hy, 2, '#ffffff'); },
+  trail(g, pr, dt) { every(pr, '_a', dt, 0.02, () => g.fxm.burst({ x: pr.x, y: pr.y, n: 2, a: pr.a + Math.PI, spread: 0.5, speed: 30, curl: 120, shape: 'wisp', size: 2, life: 0.4, ramp: ['#3a4a6a', '#6a8ac8', '#aad0ff', '#ffffff'], g: 0 })); },
 };
 
 // ---------------------------------------------------------------- a02 Double Shot (3 piercing needles)
@@ -92,8 +92,8 @@ proj.archer_a10 = {
 // ---------------------------------------------------------------- a11 Ricochet Shot
 cast.archer_a11 = (c) => hold(c, (ctx, x, y, f) => { const k = f.k, a = c.a, d = 12 + k * 6; ctx.globalAlpha = 1 - k; for (let i = 0; i < 2; i++) { const q = a + (i ? 0.7 : -0.7) * (1 - k * 0.5); pline(ctx, x + Math.cos(a) * 8, y + Math.sin(a) * 8, x + Math.cos(q) * d * 1.6, y + Math.sin(q) * d * 1.6, 1, C(f.rp, 0.5)); } for (let i = 0; i < 4; i++) { const q = f.t * 30 + i * 1.57; pline(ctx, x + Math.cos(a) * 12, y + Math.sin(a) * 12, x + Math.cos(a) * 12 + Math.cos(q) * 4, y + Math.sin(a) * 12 + Math.sin(q) * 4, 1, '#fff'); } ctx.globalAlpha = 1; }, 0.25, 'physical');
 proj.archer_a11 = {
-  draw(ctx, pr, x, y, t) { const a = pr.a, c = Math.cos(a), s = Math.sin(a), r = t * 22; pline(ctx, x - c * 9, y - s * 9, x - c * 3, y - s * 3, 1, '#7a7a8a'); for (let i = 0; i < 4; i++) { const q = r + i * TAU / 4, l = i % 2 ? 3 : 5; pline(ctx, x, y, x + Math.cos(q) * l, y + Math.sin(q) * l, 2, i % 2 ? '#8a8a9a' : '#e8e8f8'); } pdisc(ctx, x, y, 1, '#fff'); },
-  trail(g, pr, dt) { every(pr, '_a', dt, 0.04, () => g.fxm.burst({ x: pr.x, y: pr.y, n: 1, a: pr.a + Math.PI, spread: 1.4, speed: 30, shape: 'spark', size: 1, life: 0.2, el: 'physical', g: 0 }));
+  draw(ctx, pr, x, y, t) { const a = pr.a, c = Math.cos(a), s = Math.sin(a), r = t * 22; for (let i = 1; i < 5; i++) { ctx.globalAlpha = 0.55 - i * 0.1; pline(ctx, x - c * i * 5, y - s * i * 5, x - c * (i * 5 + 4), y - s * (i * 5 + 4), 2, '#b8b8cc'); } ctx.globalAlpha = 1; pring(ctx, x, y, 7, '#9a9aae', 1, 1, 7); for (let i = 0; i < 4; i++) { const q = r + i * TAU / 4, l = i % 2 ? 5 : 8; pline(ctx, x, y, x + Math.cos(q) * l, y + Math.sin(q) * l, 2, i % 2 ? '#8a8a9a' : '#f4f4ff'); } pdisc(ctx, x, y, 2, '#fff'); },
+  trail(g, pr, dt) { every(pr, '_a', dt, 0.025, () => g.fxm.burst({ x: pr.x, y: pr.y, n: 2, a: pr.a + Math.PI, spread: 1.4, speed: 40, shape: 'spark', size: 2, life: 0.3, el: 'physical', g: 0 }));
   },
 };
 

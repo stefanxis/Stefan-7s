@@ -1,19 +1,26 @@
 // Arena: Duel / Tournament (vs AI adventurers, Elo-style rating) and Survival waves. Runs on the colosseum map.
+import { dirFromAngle } from '../art/sprite-dirs.js';
 import { makeMonster, makeBoss } from './monsters.js';
 import * as DG from '../systems/dungeon.js';
 import * as BR from '../systems/bossrank.js';
 import * as BC from '../systems/bosschallenge.js';
 import { applyMonsterMods, cloneDef } from './dungeonplay.js';
-import { blocked } from './worldgen.js';
+import { blocked, tryMove } from './worldgen.js';
 import { getGameData } from '../systems/data.js';
 import { makeInstance } from '../systems/loot.js';
 import * as LD from '../systems/ladder.js';
+import { damage as calcDamage } from '../systems/stats.js';
+import { hitMonster } from './combat.js';
+import { updateMonster } from './monsters.js';
+import { BOSS_TIERS } from '../data/monsters.js';
 
 const ARENA_MAP = 'colosseum_of_sins';
 const CLS_COL = { swordsman: '#c0c8d8', archer: '#7fd05a', mage: '#7fa8ff', assassin: '#b070ff', paladin: '#ffe08a', necromancer: '#8affb0' };
-const RANGED = new Set(['archer', 'mage', 'necromancer']);
+// class -> monster AI archetype: archers shoot projectiles, mages/necromancers drop telegraphed zones, assassins dash, paladins hit slow and hard
+const AI_BY_CLS = { swordsman: 'melee', paladin: 'tank', assassin: 'charger', archer: 'ranged', mage: 'caster', necromancer: 'caster' };
 const hx = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
 function ramp(col) { const r = parseInt(col.slice(1, 3), 16), g = parseInt(col.slice(3, 5), 16), b = parseInt(col.slice(5, 7), 16); return [0.18, 0.4, 0.65, 0.88, 1.1].map(k => '#' + hx(r * k) + hx(g * k) + hx(b * k)); }
+const tryMoveSafe = (g, e, dx, dy) => tryMove(g.map, e, dx, dy, e.r);
 const NAMES = ['Kael', 'Moira', 'Dreth', 'Sylra', 'Voss', 'Ilya', 'Brannock', 'Nyx', 'Torvald', 'Ember', 'Hask', 'Lyra'];
 const NAMES_TH = ['เคล', 'มอยรา', 'เดรธ', 'ซิลรา', 'วอสส์', 'อิลยา', 'แบรนน็อก', 'นิกซ์', 'ทอร์วัลด์', 'เอมเบอร์', 'แฮสก์', 'ไลรา'];
 
@@ -24,6 +31,7 @@ export function installArena(Game) {
   P.arenaOpts = function () { const f = this.char.flags || (this.char.flags = {}); return f.arenaOpts || (f.arenaOpts = { diff: 'normal', noPotions: false, noSin: false, lowHp: false }); };
   P.startArena = function (mode, extra) {
     if (!mode) { this.ui.show('arena'); return; }
+    if (mode === 'raid') { const sim = this.sim; if (sim && !sim.raid && extra && extra.force) { const m = sim.maps.filter(x => x.boss).sort((x, y) => Math.abs(x.lvl[1] - this.player.lvl) - Math.abs(y.lvl[1] - this.player.lvl))[0]; if (m) sim.startRaid(m.id); } if (!sim || !sim.raid) { this.ui.toast(this.t('arena.raidNone')); return; } }
     this.ui.closeAll(); this.paused = false;
     this.loadMap(ARENA_MAP, null); this.monsters.length = 0; this.respawnQ = []; this.challenge = null; this.bt = null;
     const f = this.char.flags || (this.char.flags = {}); const ao = this.arenaOpts(); const rated = mode === 'duel' || mode === 'tournament' || mode === 'team';
@@ -31,7 +39,7 @@ export function installArena(Game) {
     this.arena = { mode, diff: rated || mode === 'survival' ? ao.diff : 'normal', rules, extra: extra || null, round: 0, rounds: mode === 'tournament' ? 3 : (mode === 'duel' || mode === 'team') ? 1 : 999, wave: 0, over: false, gap: 2, won: 0, startRating: this.arenaRating(), foes: [], reward: 0 };
     this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp; if (rules.lowHp) this.player.hp = Math.round(this.player.maxHp * 0.5); f.arenaPlays = (f.arenaPlays || 0) + 1;
     this.announce(this.t('arena.' + mode) || mode, '#ffd84a', this.t('arena.start') || 'Fight!');
-    if (mode === 'dummy') this.arenaStartDummy(); else if (mode === 'guildwar') this.arenaStartWar(); else if (mode === 'boss') this.arenaStartBoss(extra);
+    if (mode === 'dummy') this.arenaStartDummy(); else if (mode === 'guildwar') this.arenaStartWar(); else if (mode === 'boss') this.arenaStartBoss(extra); else if (mode === 'raid') this.arenaStartRaid();
   };
   // ---- ladder helpers (rating, season clock, history, reward claims) ----
   P.ladderDay = function () { return Math.floor((this.char.playtime || 0) / 600); };
@@ -47,7 +55,7 @@ export function installArena(Game) {
   P.makeDuelist = function (scale) {
     const p = this.player, R = this.rnd, cls = Object.keys(getGameData().CLASS_DEFS)[R() * 6 | 0], i = R() * NAMES.length | 0;
     scale *= (DIFFS[this.arena?.diff] || DIFFS.normal).m; const base = (p.stats.atk + p.stats.matk) * 0.42 * scale;
-    const def = { id: 'duelist_' + cls, name: { en: NAMES[i] + ' the ' + cls, th: NAMES_TH[i] + ' (' + (getGameData().CLASS_DEFS[cls].name.th) + ')' }, lvl: p.lvl, hp: Math.round(p.maxHp * 1.1 * scale), atk: Math.max(10, Math.round(base)), def: Math.round(p.stats.def * 0.7 * scale + 4), spd: 62 + (scale * 8 | 0), ai: RANGED.has(cls) ? 'ranged' : 'melee', rank: 'champion', size: 28, look: { body: 'humanoid', palette: ramp(CLS_COL[cls]), seed: 1000 + i * 17 + (cls.length * 31) }, exp: 0, gold: 0, drops: [], element: 'physical', resist: {} };
+    const def = { id: 'duelist_' + cls, name: { en: NAMES[i] + ' the ' + cls, th: NAMES_TH[i] + ' (' + (getGameData().CLASS_DEFS[cls].name.th) + ')' }, lvl: p.lvl, hp: Math.round(p.maxHp * 1.1 * scale), atk: Math.max(10, Math.round(base)), def: Math.round(p.stats.def * 0.7 * scale + 4), spd: 62 + (scale * 8 | 0), cls, ai: AI_BY_CLS[cls] || 'melee', rank: 'champion', size: 28, look: { body: 'humanoid', palette: ramp(CLS_COL[cls]), seed: 1000 + i * 17 + (cls.length * 31) }, exp: 0, gold: 0, drops: [], element: 'physical', resist: {} };
     return def;
   };
   P.arenaSpawnRound = function () {
@@ -60,7 +68,7 @@ export function installArena(Game) {
       a.round = 1; const R = this.rnd, my = this.arenaRating(), foeR = [], allyR = [my]; a.foes = [];
       for (let i = 0; i < 3; i++) { const def = this.makeDuelist(0.95 + i * 0.05), m = makeMonster(this, def, cx - 90 + i * 90, cy, { lvl: p.lvl, rank: 'champion' }); m.aggro = true; m.arena = true; m.spawnT = 1 + i * 0.2; m.teamFoe = true; this.monsters.push(m); a.foes.push(def.name); foeR.push(Math.round(1000 + p.lvl * 6 + 40 + (R() - 0.5) * 120)); }
       a.allies = [];
-      for (let i = 0; i < 2; i++) { const def = this.makeDuelist(0.8), m = makeMonster(this, def, p.x + (i ? 28 : -28), p.y + 24, { lvl: p.lvl, rank: 'champion' }); m.ally = true; m.life = 1e9; m.spawnT = 0.6; m.hp = m.maxHp; m.atkCd = 0.5; m.teamAtk = 0; this.minions.push(m); a.allies.push(m); allyR.push(Math.round(my + (R() - 0.5) * 100)); this.fx('spawn/summon-rise', m.x, m.y); }
+      for (let i = 0; i < 2; i++) { const def = this.makeDuelist(1.0), m = makeMonster(this, def, p.x + (i ? 28 : -28), p.y + 24, { lvl: p.lvl, rank: 'champion' }); m.ally = true; m.teamAlly = true; m.life = 1e9; m.spawnT = 0.6; m.hp = m.maxHp; m.atkCd = 0.5; this.minions.push(m); a.allies.push(m); allyR.push(Math.round(my + (R() - 0.5) * 100)); this.fx('spawn/summon-rise', m.x, m.y); }
       a.myTeam = allyR; a.foeTeam = foeR;
       this.announce(this.t('arena.team') || 'Team Battle', '#ff9a4a', this.t('arena.teamSub') || '3v3');
     } else {
@@ -69,11 +77,17 @@ export function installArena(Game) {
       this.announce(`${this.t('arena.round') || 'Round'} ${a.round}/${a.rounds}`, '#ff9a4a', this.ui.name(def.name));
     }
   };
+  /** arena tokens for non-boss modes (boss modes pay their own): rated wins pay 1-3, survival 1 per 3 waves, guild war 3 */
+  P.arenaPayTokens = function (a, win) {
+    const n = a.mode === 'survival' ? Math.floor(Math.max(0, a.wave - 1) / 3) : !win ? 0 : a.mode === 'guildwar' ? 3 : a.mode === 'team' ? 2 : a.mode === 'tournament' ? 3 : a.mode === 'raid' ? 5 : 1;
+    a.tokens = n > 0 ? this.giveTokens(n) : 0; const inv = this.char.inv, tk = inv.count ? inv.count('misc_arena_token') : null; a.tokenTotal = tk != null ? tk : null;
+  };
   P.arenaEnd = function (win) {
     const a = this.arena; if (!a || a.over) return; a.over = true; const f = this.char.flags; const p = this.player;
     if (a.mode !== 'survival') { let dr; if (a.mode === 'team') dr = LD.teamEloDelta([a.startRating, ...(a.myTeam || [a.startRating]).slice(1)], a.foeTeam || [1000], win, 32); else { const opp = 1000 + p.lvl * 6 + (a.mode === 'tournament' ? 80 : 0); dr = LD.eloDelta(a.startRating, opp, win, a.mode === 'tournament' ? 48 : 32); }
       const t0 = LD.tierIndex(a.startRating); const rk = (DIFFS[a.diff] || DIFFS.normal).r * (a.rules && (a.rules.noPotions || a.rules.noSin || a.rules.lowHp) ? 1.15 : 1); dr = Math.round(dr * (dr > 0 ? rk : 1)); f.arenaRating = Math.max(0, a.startRating + dr); a.ratingDelta = dr; f.arenaHistory = LD.pushHistory(f.arenaHistory, { win: !!win, mode: a.mode, delta: dr, rating: f.arenaRating, day: this.ladderDay() }); const t1 = LD.tierIndex(f.arenaRating); if (t1 > t0) this.ui.toast(`${this.t('ladder.tierUp')}: ${this.t('tier.' + LD.TIERS[t1].id)}`, 'good'); }
     else { f.arenaBestWave = Math.max(f.arenaBestWave || 0, a.wave - (win ? 0 : 1)); }
+    this.arenaPayTokens(a, win);
     const cleared = a.mode === 'survival' ? Math.max(0, a.wave - 1) : a.won;
     const gold = Math.round((DIFFS[a.diff] || DIFFS.normal).rw * (win || a.mode === 'survival' ? 1 : 0.2) * p.lvl * (a.mode === 'survival' ? 35 * cleared : a.mode === 'tournament' ? 160 * a.won : 90 * a.won)); a.reward = gold; this.char.gold += gold;
     if (win) { this.fx('ui/confetti', p.x, p.y - 10); this.announce(this.t('arena.victory') || 'Victory!', '#ffd84a'); }
@@ -81,22 +95,71 @@ export function installArena(Game) {
     this.emit('arenaEnd', { mode: a.mode, win, wave: a.wave });
     this.later(1.6, () => { if (!this.player.dead) this.ui.show('arenaResult', { ...a, win }); });
   };
-  // Team battle glue: enemies pick the nearest of {player, allies}; allies take manual damage (monster AI only knows the player).
-  P.updateTeam = function (dt) {
-    const a = this.arena, p = this.player; if (a.round === 0) return;
-    for (const m of this.monsters) {
-      if (m.dead || !m.teamFoe || m.spawnT > 0) continue; let tgt = p.dead ? null : p, bd = p.dead ? 1e9 : Math.hypot(p.x - m.x, p.y - m.y);
-      for (const al of a.allies) { if (al.dead) continue; const d = Math.hypot(al.x - m.x, al.y - m.y); if (d < bd - 12) { bd = d; tgt = al; } }
-      if (!tgt) continue; m.aggro = true;
-      if (tgt !== p) { m.tx = tgt.x; m.ty = tgt.y; m.react = 0.18; m.teamCd = (m.teamCd || 0) - dt; const reach = m.def.ai === 'ranged' ? 100 : 26;
-        if (bd <= reach && m.teamCd <= 0) { m.teamCd = 1.2; m.anim = 'attack'; const dmg = Math.max(1, Math.round(m.stats.atk * (0.8 + this.rnd() * 0.4) - tgt.stats.def * 0.4)); tgt.hp -= dmg; this.floatText(tgt.x, tgt.y - tgt.h - 4, '-' + dmg, '#ff8a6a', 0.9); tgt.hitT = 0.15;
-          if (tgt.hp <= 0) { tgt.dead = true; tgt.anim = 'death'; tgt.animT = 0; this.fx('spawn/soul-rise', tgt.x, tgt.y); } } }
+  // Team battle glue. Foes and allies share the monster AI (melee cone, tank, charger dash, ranged projectile, caster zone); the AI
+  // is aimed at m.teamTarget and every hit goes through real damage rules: hitPlayer for the player, hitMonster for foes,
+  // calcDamage (same formula, def/resist/crit) for allies.
+  P.teamVictims = function (m, side) {
+    if (side === 'ally') return this.monsters.filter(x => !x.dead && (x.teamFoe || x.arena) && !x.dummy && x.spawnT <= 0);
+    const out = []; if (!this.player.dead) out.push(this.player); for (const al of this.arena?.allies || []) if (!al.dead) out.push(al); return out;
+  };
+  P.teamStrike = function (m, v, mul, o = {}) {
+    if (!v || v.dead) return 0;
+    if (!v.ally) { // ally -> foe
+      const hp0 = v.hp; if (v.raid) this._raidAlly = (this._raidAlly || 0) + 0; hitMonster(this, v, { kind: o.kind || 'melee', params: { dmg: mul, element: o.element || 'physical', magic: !!o.magic } }, 1, { attacker: m, noCounter: true, kb: 8 }); const dealt = Math.max(0, hp0 - v.hp); if (v.raid) this._raidAlly = (this._raidAlly || 0) + dealt; return dealt;
     }
-    for (const al of a.allies) if (!al.dead && al.hp < al.maxHp) al.hp = Math.min(al.maxHp, al.hp + al.maxHp * 0.004 * dt);
+    const sk = { kind: o.kind || 'melee', params: { dmg: mul, element: o.element || 'physical', magic: !!o.magic } };
+    const r = calcDamage({ lvl: m.lvl, stats: m.stats, element: o.element || m.def.element }, { lvl: v.lvl, stats: v.stats, resist: v.def?.resist || {} }, sk, { rng: this.rnd, mode: 'pve' });
+    const amt = Math.max(1, Math.round(r.amount)); v.hp -= amt; v.hitT = 0.25; this.floatText(v.x, v.y - (v.h || 16) - 4, '-' + amt, r.crit ? '#ffd84a' : '#ff8a6a', 0.9); this.fx('impacts/hit-flash', v.x, v.y - 6);
+    if (v.hp <= 0) { v.hp = 0; v.dead = true; v.deathT = 0; v.anim = 'death'; v.animT = 0; this.fx('spawn/soul-rise', v.x, v.y); }
+    return amt;
+  };
+  /** projectile hook (game.js updateProjectiles): a team projectile hits the nearest enemy-side combatant it touches. returns true when consumed */
+  P.teamProjectile = function (pr) {
+    const src = pr.src; if (!src || !this.arena) return false; const side = pr.team;
+    for (const v of this.teamVictims(src, side)) { if (v === this.player && side === 'foe') continue; if (Math.hypot(v.x - pr.x, v.y - pr.y) < (v.r || 8) + 4) { this.teamStrike(src, v, pr.dmg, { element: pr.el, kind: 'projectile', magic: pr.el !== 'physical' }); return true; } }
+    return false;
+  };
+  P.updateTeam = function (dt) {
+    const a = this.arena, p = this.player; if (!a || a.round === 0) return;
+    const allies = (a.allies || []).filter(x => !x.dead), foes = this.monsters.filter(m => !m.dead && (m.teamFoe || (a.raid && m.raid)));
+    for (const m of foes) { if (!m.teamFoe) continue; if (m.spawnT > 0) continue; let tgt = p.dead ? null : p, bd = p.dead ? 1e9 : Math.hypot(p.x - m.x, p.y - m.y);
+      for (const al of allies) { const d = Math.hypot(al.x - m.x, al.y - m.y); if (d < bd - 12) { bd = d; tgt = al; } }
+      m.teamTarget = tgt; m.aggro = true; }
+    for (const al of a.allies || []) {
+      if (al.dead) continue; al.animT += dt;
+      if (al.spawnT > 0) { al.spawnT -= dt; continue; }
+      let tgt = null, bd = 1e9; for (const f of foes) { if (f.spawnT > 0) continue; const d = Math.hypot(f.x - al.x, f.y - al.y); if (d < bd) { bd = d; tgt = f; } }
+      if (tgt) { al.teamTarget = tgt; al.aggro = true; al.animT -= dt; updateMonster(this, al, dt); }
+      else { al.teamTarget = null; const d = Math.hypot(p.x - al.x, p.y - al.y); if (d > 34) { const ang = Math.atan2(p.y - al.y, p.x - al.x); tryMoveSafe(this, al, Math.cos(ang) * 62 * dt, Math.sin(ang) * 62 * dt); al.anim = 'walk'; al.flip = false; al.dir = dirFromAngle(ang); } else al.anim = 'idle'; }
+      if (al.hp < al.maxHp) al.hp = Math.min(al.maxHp, al.hp + al.maxHp * 0.004 * dt);
+    }
+  };
+  // ---- World boss raid arena: the awakened boss in a dedicated arena, top AI adventurers fight beside you (team AI), the sim keeps the rest of the raiders' damage share ----
+  P.arenaStartRaid = function () {
+    const a = this.arena, sim = this.sim, r = sim.raid, D = getGameData(), bd = D.BOSS_BY_ID[r.boss]; a.rounds = 1; a.raid = true; a.raidId = r.boss; a.t = 0; a.swipeT = 4; a.allies = []; a.round = 1;
+    const cx = this.map.start.x, cy = this.map.start.y - 70; const m = makeBoss(this, bd, cx, cy); m.arena = true; m.aggro = true; m.raid = true; const k = 1.25; m.maxHp = Math.round(m.maxHp * k); m.hp = m.maxHp; m.stats.atk *= 1.1; m.stats.hp = m.maxHp;
+    this.monsters.push(m); this.boss = m; this.bossDef = bd; this.raidBoss = m; this._raidPrev = 1; this._raidAlly = 0; a.boss = m;
+    const top = sim.raidTop(3); const adv = top.map(t => sim.adventurers.find(x => x.id === t.id)).filter(Boolean); for (const x of sim.adventurers) { if (adv.length >= 3) break; if (!x.retired && x.alive !== false && !adv.includes(x)) adv.push(x); }
+    adv.slice(0, 3).forEach((ad, i) => { const def = this.makeDuelist(1.0), cls = ad.cls && AI_BY_CLS[ad.cls] ? ad.cls : def.cls; def.cls = cls; def.ai = AI_BY_CLS[cls]; def.name = { en: ad.name, th: ad.name };
+      const al = makeMonster(this, def, this.player.x + (i - 1) * 30, this.player.y + 26, { lvl: this.player.lvl, rank: 'champion' }); al.ally = true; al.teamAlly = true; al.life = 1e9; al.spawnT = 0.6; al.hp = al.maxHp; al.atkCd = 0.5; this.minions.push(al); a.allies.push(al); });
+    this.announce(this.ui.name(bd.name), '#ff6a4a', this.t('ui.raidActive'));
+  };
+  P.updateRaidArena = function (dt) {
+    const a = this.arena, sim = this.sim, b = a.boss; if (a.over) return; a.t += dt;
+    if (this.player.dead) { this.raidArenaEnd(false); return; }
+    if (!b || b.dead) return; if (!sim.raid) { this.raidArenaEnd(false); return; }
+    this.updateTeam(dt); a.swipeT -= dt;
+    if (a.swipeT <= 0) { a.swipeT = 5; const al = a.allies.filter(x => !x.dead).sort((x, y) => Math.hypot(x.x - b.x, x.y - b.y) - Math.hypot(y.x - b.x, y.y - b.y))[0]; if (al && Math.hypot(al.x - b.x, al.y - b.y) < 90) { this.fx('impacts/hit-flash', al.x, al.y); this.teamStrike(b, al, 1.3, { kind: 'melee' }); } }
+  };
+  P.raidArenaEnd = function (win) {
+    const a = this.arena; if (!a || a.over) return; a.over = true; if (this.sim && this.sim.raid && !win) this.sim.finishRaid(false); this.arenaPayTokens(a, win); a.won = win ? 1 : 0;
+    a.summary = win && this.raidResult ? `${this.t('ui.raidGrade')} ${this.raidResult.grade} · ${Math.round(this.raidResult.playerShare * 100)}%${this.raidResult.top[0] ? ' · MVP ' + this.raidResult.top[0].name : ''}` : this.t('ui.raidLost');
+    if (win) { this.fx('ui/confetti', this.player.x, this.player.y - 10); this.announce(this.t('arena.victory'), '#ffd84a'); } this.emit('arenaEnd', { mode: 'raid', win });
+    this.later(1.6, () => this.ui.show('arenaResult', { ...a, win }));
   };
   P.updateArena = function (dt) {
     const a = this.arena; if (!a || a.over || this.mapDef.id !== ARENA_MAP) { if (a && this.mapDef.id !== ARENA_MAP) this.arena = null; return; }
-    if (a.mode === 'dummy') return this.updateDummy(dt); if (a.mode === 'guildwar') return this.updateWar(dt); if (a.mode === 'boss') return this.updateBossArena(dt);
+    if (a.mode === 'dummy') return this.updateDummy(dt); if (a.mode === 'guildwar') return this.updateWar(dt); if (a.mode === 'boss') return this.updateBossArena(dt); if (a.mode === 'raid') return this.updateRaidArena(dt);
     if (this.player.dead) { this.arenaEnd(false); return; }
     const alive = this.monsters.filter(m => !m.dead && m.arena).length;
     if (a.mode === 'team') this.updateTeam(dt);
@@ -140,7 +203,7 @@ export function installArena(Game) {
     Object.assign(a, { dur: 150, t: 0, points: pts, my, foe, myStr, foeStr, ratio, score: [0, 0], round: 1, foeNext: 8, allies: [], foeWave: 0, rounds: 1 });
     this.player.x = pts[0].x + 24; this.player.y = pts[0].y + 10;
     const nAl = Math.max(1, Math.min(3, Math.round(my.memberCount / 10)));
-    for (let i = 0; i < nAl; i++) { const def = this.makeDuelist(0.8), m = makeMonster(this, def, this.player.x + 20 + i * 14, this.player.y + 14, { lvl: this.player.lvl, rank: 'champion' }); m.ally = true; m.life = 1e9; m.spawnT = 0.6; m.hp = m.maxHp; m.atkCd = 0.5; this.minions.push(m); a.allies.push(m); }
+    for (let i = 0; i < nAl; i++) { const def = this.makeDuelist(0.8), m = makeMonster(this, def, this.player.x + 20 + i * 14, this.player.y + 14, { lvl: this.player.lvl, rank: 'champion' }); m.ally = true; m.teamAlly = true; m.life = 1e9; m.spawnT = 0.6; m.hp = m.maxHp; m.atkCd = 0.5; this.minions.push(m); a.allies.push(m); }
     this.warSpawn(2, pts[2]); this.warSpawn(1, pts[1]);
     this.announce(this.t('gw.title'), '#ff9a4a', `${my.name} vs ${foe.name}`);
   };
@@ -159,7 +222,7 @@ export function installArena(Game) {
     if (mine === 3 && live.length === 0) this.warEnd(true); else if (a.t >= a.dur) this.warEnd(mine >= 2 || (mine === 1 && a.score[0] > a.score[1]));
   };
   P.warEnd = function (win) {
-    const a = this.arena; if (a.over) return; a.over = true; const p = this.player, f = this.char.flags; const gold = Math.round((win ? 1 : 0.25) * p.lvl * 160 * a.ratio); this.char.gold += gold; a.reward = gold;
+    const a = this.arena; if (a.over) return; a.over = true; const p = this.player, f = this.char.flags; const gold = Math.round((win ? 1 : 0.25) * p.lvl * 160 * a.ratio); this.char.gold += gold; a.reward = gold; this.arenaPayTokens(a, win);
     const G = this.guilds?.guilds, gp = G?.[this.guilds.playerGuildId]; if (gp) { if (win) gp.wins = (gp.wins || 0) + 1; else gp.losses = (gp.losses || 0) + 1; } f.warWins = (f.warWins || 0) + (win ? 1 : 0); this.guilds?.progress?.('war', 1);
     a.summary = `${this.t('gw.score')} ${Math.round(a.score[0])} - ${Math.round(a.score[1])}`; this.announce(this.t(win ? 'gw.win' : 'gw.lose'), win ? '#ffd84a' : '#f88', a.summary); a.won = win ? 1 : 0;
     this.later(1.6, () => { if (!this.player.dead || true) this.ui.show('arenaResult', { ...a, win }); });
@@ -174,7 +237,7 @@ export function installArena(Game) {
     const rf = a.extra.kind === 'replay' ? BR.replayFactor(kills, this.dailyReplays()) : 0; a.replayFactor = rf;
     const ch = this.challenge, mods = ch ? ch.mods : [], run = DG.buildRun({ mods }, null);
     const sc = scale || { hp: 1, atk: 1 }; const cx = this.map.start.x, cy = this.map.start.y - 70;
-    const hpMul = run.mul.hp * sc.hp; const saved = this.difficultyMul; this.difficultyMul = hpMul; const m = makeBoss(this, bd, cx, cy); this.difficultyMul = saved;
+    const hpMul = run.mul.hp * sc.hp; const saved = this.difficultyMul; this.difficultyMul = hpMul; const m = makeBoss(this, bd, cx, cy, a.extra.tier ? { tier: a.extra.tier } : {}); this.difficultyMul = saved;
     m.lvl = Math.max(this.player.lvl, bd.lvl) > bd.lvl + 8 ? bd.lvl : bd.lvl; m.arena = true; m.aggro = true;
     const dd = cloneDef(m.def, { drops: [], rewards: null, exp: Math.round((bd.exp || 0) * rf * 0.5), gold: Math.round((bd.gold || 0) * rf * 0.5) }); m.def = dd; // loot comes from the replay/challenge reward, never raw boss drops
     applyMonsterMods(m, { atk: run.mul.atk * sc.atk, spd: run.mul.spd, reward: 1, mods }); this.monsters.push(m); this.boss = m; this.bossDef = bd; a.bossId = bossId; a.curBoss = m;
@@ -196,9 +259,10 @@ export function installArena(Game) {
   };
   P.endlessPick = function (i) { const list = this.bossesForArena().filter(b => !b.unique).sort((x, y) => x.lvl - y.lvl); const lvl = this.player.lvl; const base = Math.max(0, list.findIndex(b => b.lvl >= lvl - 10)); return list[Math.min(list.length - 1, (base + i) % list.length)].id; };
   P.arenaBossKilled = function (res, m) {
+    const a0 = this.arena; if (a0 && a0.mode === 'raid' && !a0.over) { const rr = this.raidResult; a0.reward = rr ? rr.gold : 0; this.raidArenaEnd(true); return; }
     const a = this.arena; if (!a || a.mode !== 'boss' || a.over) return; const ch = this.challenge, f = this.char.flags;
     if (!ch) { // replay
-      const rf = a.replayFactor || 0; const gold = Math.round(m.lvl * 70 * rf * (res.grade === 'S' ? 1.3 : 1)), tokens = Math.round(2 * rf * 3); this.char.gold += gold; const got = tokens > 0 ? this.giveTokens(tokens) : 0;
+      const rf = a.replayFactor || 0; const tm = BOSS_TIERS[a.extra.tier | 0]?.dropMult || 1; const gold = Math.round(m.lvl * 70 * rf * tm * (res.grade === 'S' ? 1.3 : 1)), tokens = Math.round(2 * rf * 3); this.char.gold += gold; const got = tokens > 0 ? this.giveTokens(tokens) : 0;
       if (rf > 0) f.replayDay.n++; a.summary = rf > 0 ? `◈ ${gold} · ${got} ${this.t('bc.tokens')}` : this.t('bc.anti'); a.reward = gold; a.res = res; this.arenaFinish(true); return;
     }
     const r = BC.onBossDown(ch, m.id); this.emit('bossResult', res);
@@ -221,6 +285,7 @@ export function installArena(Game) {
     else if (a.mode === 'guildwar') { L.push([`${this.t('gw.title')} ${Math.max(0, Math.ceil(a.dur - a.t))}s`, '#ffd84a']); L.push([`${a.my.name} ${Math.round(a.score[0])} : ${Math.round(a.score[1])} ${a.foe.name}`, '#fff']); L.push([a.points.map(q => q.owner === 1 ? '[#]' : q.owner === 2 ? '[X]' : '[ ]').join(' '), '#9cf']); }
     else if (a.mode === 'boss' && ch) { L.push([`${this.t('mode.' + ch.mode)} · ${ch.mode === 'endless' ? this.t('bc.streak') + ' ' + ch.kills.length : this.t('bc.boss') + ' ' + (ch.idx + 1) + ' ' + this.t('bc.of') + ' ' + ch.queue.length}`, '#ffd84a']); if (ch.limit) L.push([`${this.t('run.time')} ${this.fmtTime(Math.max(0, ch.limit - ch.fightT))}`, ch.limit - ch.fightT < 20 ? '#ff6a6a' : '#fff']); if (ch.mode === 'nohit') L.push([this.t('bc.noHitHud') + (ch.hits ? ' X' : ' OK'), ch.hits ? '#f66' : '#7fd05a']); if (ch.mods.length) L.push([ch.mods.map(m => this.ui.name(DG.MODIFIERS[m].name)).join(', '), '#ffcf8a']); }
     else if (a.mode === 'boss') L.push([this.t('bc.replay'), '#ffd84a']);
+    else if (a.mode === 'raid' && a.boss && this.sim?.raid) { const r = this.sim.raid; L.push([`${this.t('ui.raidActive')}  ${Math.round(this.sim.raidHp() / r.maxHp * 100)}%`, '#ffd84a']); L.push([`${this.t('ui.raidShare')} ${Math.round(r.playerDmg / r.maxHp * 100)}% · ${Math.max(0, Math.round((r.until - this.sim.time) / 60))}m`, '#fff']); L.push([a.allies.map(x => (x.dead ? '✖' : '✔') + this.ui.name(x.def.name).split(' ')[0]).join(' '), '#9cf']); }
     if (!L.length) return; ctx.font = '8px sans-serif'; ctx.textAlign = 'left'; const w = Math.max(...L.map(l => ctx.measureText(l[0]).width)) + 10, x0 = 6, y0 = 40; ctx.fillStyle = 'rgba(10,6,16,0.6)'; ctx.fillRect(x0, y0 - 9, Math.round(w), L.length * 10 + 4); let y = y0; for (const [t, c] of L) { ctx.fillStyle = c; ctx.fillText(t, x0 + 5, y); y += 10; } void W;
   };
   P.drawArenaWorld = function (ctx, cx, cy) {

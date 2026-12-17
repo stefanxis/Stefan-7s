@@ -139,7 +139,7 @@ export function hitMonster(g, m, skill, mult = 1, o = {}) {
   let amt = Math.max(1, Math.round(r.amount * f));
   if (m.shield > 0) { m.shield -= amt; if (m.shield < 0) { amt = -m.shield; m.shield = 0; } else amt = 0; }
   m.hp -= amt; m.hitT = 0.12; m.aggro = true; m.lastHitBy = atk; g.totalDamage += amt;
-  const el = el0;
+  const el = el0; g.emit?.('hit', { crit: !!r.crit, el, boss: !!m.boss });
   g.floatText(m.x + (g.rnd() - 0.5) * 8, m.y - m.h, String(amt), r.crit ? '#ffe45a' : (el === 'physical' ? '#fff' : EL_COLOR[el]), r.crit ? 1.5 : 1);
   g.addThreat?.(m, amt);
   g.codexSeen?.(m);
@@ -156,6 +156,7 @@ export function hitMonster(g, m, skill, mult = 1, o = {}) {
   g.fxHit(m.x, m.y - m.h * 0.5, el, r.crit, mine ? Math.atan2(m.y - p.y, m.x - p.x) : 0);
   if (r.crit) g.hitStop(0.07, 1); else if (amt > 0) g.hitStop(0.025, 0.4);
   if (rx) runReaction(g, m, rx, amt, atk);
+  if (mine) { g.streak = (g.streakT > 0 ? g.streak : 0) + 1; g.streakT = 3; g.streakBest = Math.max(g.streakBest || 0, g.streak); }
   // interrupt: crits and stunning thrusts break a normal monster's wind-up
   if (mine && m.state === 'windup' && (r.crit || skill.mech?.id === 'impale' || o.interrupt)) interrupt(g, m);
   // knockback
@@ -181,7 +182,7 @@ export function hitPlayer(g, src, dmgMul, o = {}) {
   if (g.rnd() < (p.stats.block || 0)) { amt = Math.round(amt * 0.4); g.floatText(p.x, p.y - 28, g.t('hud.block') || 'BLOCK', '#cde'); g.fx('impacts/shield-block', p.x, p.y - 8); }
   if (p.reflectT > 0 && src && !src.dead && src.hp != null && amt > 0) { const rf = Math.max(1, Math.round(amt * p.reflect)); g.fx('impacts/parry', src.x, src.y - 6); dealRaw(g, src, rf, '#cde', { src: p }); }
   if (p.shield > 0) { const s = Math.min(p.shield, amt); p.shield -= s; amt -= s; }
-  if (amt > 0) { p.hp -= amt; p.hitT = 0.18; g.floatText(p.x, p.y - 20, String(amt), '#ff5a5a', 1.2); g.shake(0.18 * g.settings.shake, 3); g.hitStop(0.05, 0.5); g.fx('impacts/blunt-hit', p.x, p.y - 8); g.flashHurt = 0.25;
+  if (amt > 0) { g.emit?.('hurt', amt); p.hp -= amt; p.hitT = 0.18; g.floatText(p.x, p.y - 20, String(amt), '#ff5a5a', 1.2); g.shake(0.18 * g.settings.shake, 3); g.hitStop(0.05, 0.5); g.fx('impacts/blunt-hit', p.x, p.y - 8); g.flashHurt = 0.25;
     g.log?.push?.({ t: g.time, k: 'hurt', amt }); p.hurtRecent = 1.2; p.combo = 0; p.castT = Math.min(p.castT, 0); }
   { const ms = src.mutation?.status; if (ms && g.rnd() < (ms.chance ?? 0.3)) applyStatus(g, p, ms.id, ms.dur ?? 3, 1, src); }
   if (o.status) applyStatus(g, p, o.status.id, o.status.dur ?? 2, 1, src);
@@ -255,7 +256,7 @@ export function castSkill(g, base, aim) {
   const fxId = null; // visuals are generated from the skill itself (src/vfx/skillvfx.js)
   const el = P.element || 'physical';
   g.sinGauge = Math.min(100, g.sinGauge + 1);
-  g.stats.skillsCast++; g.onCastResonance?.(sk); bumpMastery(g, sk);
+  g.emit?.('cast', { el, kind: sk.kind }); g.stats.skillsCast++; g.onCastResonance?.(sk); bumpMastery(g, sk);
   if (sk.kind === 'ground') { /* target is resolved inside the case; the telegraph is drawn there */ } else castVfx(g, sk, a);
   const ctx = { sk, P, mul, a, ox, oy, el, M, lvl, chainDash, hitsAll: (fn, R, kb) => 0 };
   switch (sk.kind) {

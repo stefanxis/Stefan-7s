@@ -121,7 +121,12 @@ cast.mage_a24 = c => {
     draw(ctx, ox, oy, f, layer) {
       const t = f.t, fa = clamp((DUR - t) / .5), X = p.x - ox, Y = p.y - oy; if (layer !== 'back') return; ctx.globalAlpha = fa * .85;
       for (let j = 0; j < 2; j++) { const rr = 13 + j * 5, sp = (j ? -1 : 1) * (4 - j), a0 = t * sp; for (let s = 0; s < 3; s++) pring(ctx, X, Y, rr, AR[3 - j], 1.3, 2, rr * .5, a0 + s * TAU / 3, a0 + s * TAU / 3 + 1.2); }
-      const k = (t % 1.1) / 1.1; ctx.globalAlpha = fa * (1 - k) * .7; pring(ctx, X, Y, 10 + 24 * k, AR[2], 1.4, 1, (10 + 24 * k) * .5, 0, TAU, 2); ctx.globalAlpha = 1; } });
+      const k = (t % 1.1) / 1.1; ctx.globalAlpha = fa * (1 - k) * .7; pring(ctx, X, Y, 10 + 24 * k, AR[2], 1.4, 1, (10 + 24 * k) * .5, 0, TAU, 2);
+      // readable ground clock: bold ring, 12 ticks, fast sweeping hand with a fading echo (speed-up of time)
+      const cr = 22, fl = .55; ctx.globalAlpha = fa * .35; pdisc(ctx, X, Y + 2, cr, AR[1], .5); ctx.globalAlpha = fa; pring(ctx, X, Y + 2, cr, AR[4], 1, 2, cr * fl);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, l = i % 3 === 0 ? .72 : .86; pline(ctx, X + Math.cos(a) * cr * l, Y + 2 + Math.sin(a) * cr * l * fl, X + Math.cos(a) * cr, Y + 2 + Math.sin(a) * cr * fl, 1, i % 3 === 0 ? '#ffffff' : AR[3]); }
+      for (let e = 0; e < 4; e++) { const a = t * 9 - e * .28 - Math.PI / 2; ctx.globalAlpha = fa * (1 - e * .24); pline(ctx, X, Y + 2, X + Math.cos(a) * cr * .9, Y + 2 + Math.sin(a) * cr * .9 * fl, e ? 1 : 2, e ? AR[3 - Math.min(e, 2)] : '#ffffff'); }
+      ctx.globalAlpha = 1; } });
 };
 
 // ---- u04 Time Stop: a giant clock face is drawn on the ground, hands race and slam to 12, the world is hushed by a pulse
@@ -131,7 +136,7 @@ cast.mage_u04 = c => {
   m.add(new c.K.Flash(m, { x, y: y - 6, el: 'arcane', r: 22, dur: .3 })); for (let i = 0; i < 3; i++) m.later(i * .12, () => m.add(new c.K.Ring(m, { x, y, el: 'arcane', r: 100 - i * 14, n: 1, thick: 2, dur: .55, dash: 3 })));
   live(m, { el: 'arcane', dur: 1.5, layer: 'back', draw(ctx, ox, oy, f) { const t = f.t, X = x - ox, Y = y - oy, fade = 1 - ease.in(clamp((t - .9) / .6)), spin = (1 - ease.out4(clamp(t / .6))) * 14; ctx.globalAlpha = fade; clockFace(ctx, X, Y, 52, .7, [[spin * 1.0, .6, 3, AR[4]], [spin * 2.5, .85, 2, AR[3]]], AR[3], AR[2]); clockFace(ctx, X, Y, 22, .62, [], AR[2], AR[1]); ctx.globalAlpha = 1; } });
   live(m, { el: 'arcane', dur: DUR, layer: 'both', init(f) { f.st.mo = []; for (let i = 0; i < 6; i++) f.st.mo.push([f.R() * TAU, 8 + f.R() * 8, -4 - f.R() * 18]); },
-    draw(ctx, ox, oy, f, layer) { const t = f.t, fa = clamp((DUR - t) / .8) * clamp(t / .5), X = p.x - ox, Y = p.y - oy; if (layer === 'back') { ctx.globalAlpha = fa * .8; clockFace(ctx, X, Y, 15, .55, [[0, .7, 1, AR[4]], [Math.floor(t) / 12 * TAU, .45, 1, AR[3]]], AR[3], AR[2]); ctx.globalAlpha = 1; return; } ctx.globalAlpha = fa; for (const [a, d, h] of f.st.mo) { const tw = Math.sin(t * 2 + a) > .6; star4(ctx, X + Math.cos(a) * d, Y + h + Math.sin(a) * d * .3, tw ? 1 : 0, AR[4]); } ctx.globalAlpha = 1; } });
+    draw(ctx, ox, oy, f, layer) { const t = f.t, fa = clamp((DUR - t) / .8) * clamp(t / .5), X = p.x - ox, Y = p.y - oy; if (layer === 'back') { ctx.globalAlpha = fa * .8; clockFace(ctx, X, Y, 32, .55, [[0, .7, 2, AR[4]], [Math.floor(t) / 12 * TAU, .45, 1, AR[3]]], AR[3], AR[2]); ctx.globalAlpha = fa * .12; pdisc(ctx, X, Y, 32, AR[1], .5); ctx.globalAlpha = fa * .8; pring(ctx, X, Y, 46 + Math.sin(t * 2) * 2, AR[2], 1.6, 1, 46 * .55, 0, TAU, 2); ctx.globalAlpha = 1; return; } ctx.globalAlpha = fa; for (const [a, d, h] of f.st.mo) { const tw = Math.sin(t * 2 + a) > .6; star4(ctx, X + Math.cos(a) * d, Y + h + Math.sin(a) * d * .3, tw ? 1 : 0, AR[4]); } ctx.globalAlpha = 1; } });
 };
 
 // ---- a26 Mana Surge: energy rings collapse into the caster, motes spiral up, green crosses rise = restoration
@@ -168,7 +173,7 @@ cast.mage_a32 = c => {
   live(m, { el: 'arcane', dur: DUR, layer: 'both', draw(ctx, ox, oy, f, layer) {
     const t = f.t, fa = clamp((DUR - t) / .6) * clamp(t / .3), X = p.x - ox, Y = p.y - 6 - oy;
     for (let i = 0; i < 3; i++) for (let e = 0; e < 3; e++) { const a = t * 2.4 + i * TAU / 3 - e * .32, front = Math.sin(a) > 0; if ((layer === 'front') !== front) continue; const x = X + Math.cos(a) * 15, y = Y + Math.sin(a) * 5 - 2 + (i - 1) * 2; ctx.globalAlpha = fa * [1, .5, .25][e]; ctx.fillStyle = AR[e ? 1 : 3]; ctx.fillRect(Math.round(x - 2), Math.round(y - 2), 5, 5); ctx.fillStyle = '#1a0830'; ctx.fillRect(Math.round(x - 1), Math.round(y - 1), 3, 3); ctx.fillStyle = e ? AR[2] : AR[4]; if (i === 0) ctx.fillRect(Math.round(x), Math.round(y - 1), 1, 3); else if (i === 1) ctx.fillRect(Math.round(x - 1), Math.round(y), 3, 1); else { ctx.fillRect(Math.round(x), Math.round(y), 1, 1); } }
-    if (layer === 'back') { const per = 2.2; for (let e = 0; e < 3; e++) { const k = ((t - e * .18) % per) / per; if (t - e * .18 < 0 || k > .3) continue; const u = k / .3; ctx.globalAlpha = fa * (1 - u) * [.9, .55, .3][e]; pring(ctx, X, Y + 6, 10 + 24 * u, AR[3], 1.3, 1, (10 + 24 * u) * .5); } }
+    if (layer === 'back') { ctx.globalAlpha = fa * .85; for (let e = 0; e < 3; e++) { const r0 = 20 + e * 6, q = t * (e % 2 ? -1.6 : 1.6); pring(ctx, X, Y + 6, r0, AR[4 - e], 1.2, e ? 1 : 2, r0 * .5, q, q + 2.2, 2); pring(ctx, X, Y + 6, r0, AR[4 - e], 1.2, e ? 1 : 2, r0 * .5, q + Math.PI, q + Math.PI + 2.2, 2); } const per = 2.2; for (let e = 0; e < 3; e++) { const k = ((t - e * .18) % per) / per; if (t - e * .18 < 0 || k > .3) continue; const u = k / .3; ctx.globalAlpha = fa * (1 - u) * [.9, .55, .3][e]; pring(ctx, X, Y + 6, 10 + 24 * u, AR[3], 1.3, 1, (10 + 24 * u) * .5); } }
     ctx.globalAlpha = 1; } });
 };
 

@@ -15,7 +15,7 @@
 import { hashStr } from '../core/rng.js';
 
 export const SAVE_VERSION = 3;
-export const SLOTS = 3;
+export const SLOTS = 4;
 const SECRET_RE = /(secret|password|passwd|token|apikey|api_key|privatekey|authsession|adminsession)/i;
 
 export function stableStringify(o) {

@@ -16,6 +16,7 @@ import { installArena } from './game/arena.js';
 import { installWP4 } from './game/wp4.js';
 import { installSpawn } from './game/spawn.js';
 import { installWorldPlay } from './game/worldplay.js';
+import { installGapPlay } from './game/gapplay.js';
 import { installWorldNews } from './ui/worldnews.js';
 import { versionString } from './systems/worldfx.js';
 import { installTutorial } from './ui/tutorial.js';
@@ -36,7 +37,9 @@ import { buildUIKit } from './art/uikit.js';
 import { DEFAULT_KEYS } from './game/input.js';
 import { installGamepad } from './game/gamepad.js';
 import { installPerf } from './game/perf.js';
+import { installAudio } from './audio/install.js';
 import { installPresentation } from './ui/presentation.js';
+import { installConcept2 } from './ui/c2_ui.js';
 
 function boot() {
   const D = { ...ITEMS, ...SKILLS, ...MONS, ...MAPS, ...QUESTS }; D.BOSS_BY_ID = Object.fromEntries((D.BOSSES || []).map(b => [b.id, b]));
@@ -49,14 +52,15 @@ function boot() {
   let kit = null; try { kit = buildUIKit(); } catch (e) { console.warn('uikit', e); }
   const app = document.getElementById('app'); const canvas = h('canvas', { id: 'game', tabindex: 0 }); app.append(canvas);
   installRender(Game); installGlue(Game); installAdmin(Game); installDungeon(Game); installSinPlus(Game); installArena(Game); installSpawn(Game); installWP4(Game);
-  installWorldPlay(Game); // WP5: weather/events/raid/ambient/death/merc orders (needs render + glue installed first)
-  installPerf(Game); // WP6b: adaptive quality, interpolation, debug overlay (wraps render/step/frame/applySettings/setupAdmin)
+  installWorldPlay(Game); installGapPlay(Game); // WP5: weather/events/raid/ambient/death/merc orders (needs render + glue installed first)
+  installAudio(Game); installPerf(Game); // WP6b: adaptive quality, interpolation, debug overlay (wraps render/step/frame/applySettings/setupAdmin)
   const g = new Game(canvas); g.i18n = t; window.__g = g; g.art = createArt(); g.hasProp = k => g.art.hasProp(k); g.setupArt(g.art);
   const ui = new UI(app, g); g.ui = ui; installWindows(ui); installWorldWindows(ui); installTown(ui); installSystem(ui); installExtra(ui); installDungeonUI(ui);
   installWorldNews(ui); // WP5: world/news/adventurer/merchant/merc windows + death window + world chip
   g.hud = new Hud(ui); g.hud.setVisible(false); installTutorial(g, ui);
   installPresentation(g, ui); // WP6a: colour-blind filter, graphics opts, HUD layout, combat log, loot rules, reticle, presets window, tabbed settings
-  g.setupStorage(); g.setupAdmin();
+  installConcept2(ui); // concept-art pass (systems 15-28): bilingual titles + concept panels
+  g.setupStorage(); g.setupAdmin(); g.setupAudio();
   g.sinColors = { pride: '#ffd84a', greed: '#4ade80', lust: '#ff6ab0', envy: '#3ecf8e', gluttony: '#c98a3c', wrath: '#ff3a2a', sloth: '#6a8cff' };
   // resize
   g.resize = () => { const dpr = window.devicePixelRatio || 1; const sp = Math.max(2, Math.round(innerWidth * dpr / 430)); /* integer device-pixel scale => every game pixel is exactly sp x sp device pixels (no uneven/blurry pixels) */ const s = sp / dpr; const w = Math.ceil(innerWidth / s), hh = Math.ceil(innerHeight / s); g.resizeView(w, hh, s); if (g.map) g.clampCam(); };

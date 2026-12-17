@@ -82,7 +82,7 @@ test('save: roundtrip, atomic, backup rotation, corruption recovery', async () =
   const env = JSON.parse(await st.get('ds:slot0')); env.data.gold = 777; await st.set('ds:slot0', JSON.stringify(env)); await st.remove('ds:slot0:bak'); const t = await sm.load(0); assert.equal(t.ok, false); assert.equal(t.error, 'unrecoverable');
   assert.equal((await sm.load(2)).error, 'empty');
   assert.equal((await sm.save(0, { char: { name: '', cls: 'x', lvl: 0 }, gold: -5 })).error, 'invalid');
-  assert.throws(() => sm._chk(3)); assert.equal((await sm.list()).length, 3);
+  assert.throws(() => sm._chk(4)); assert.equal((await sm.list()).length, 4);
   assert.ok((await sm.rename(1, 'x')).ok === false); await sm.save(1, goodSave()); assert.ok((await sm.rename(1, 'Bob')).ok); assert.equal((await sm.load(1)).data.char.name, 'Bob');
   await sm.remove(1); assert.equal((await sm.list())[1], null);
 });

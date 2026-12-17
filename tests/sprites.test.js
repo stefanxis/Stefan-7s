@@ -12,6 +12,7 @@ const opts = { skip: ok ? false : '@napi-rs/canvas not installed (npm i --no-sav
 
 const spr = ok ? await import('../src/art/sprites.js') : null;
 const pal = await import('../src/art/palette.js');
+const D8 = ['down', 'down_right', 'right', 'up_right', 'up', 'up_left', 'left', 'down_left'];
 
 const frameData = (sheet, dir, anim, f) => {
   const r = spr.frameRect(sheet.meta, dir, anim, f);
@@ -36,8 +37,8 @@ test('character sheets: meta, dims, non-empty, frames differ', opts, () => {
     const sh = spr.makeCharacterSheet(cls, { sin: 'wrath', seed: 5 });
     const m = sh.meta;
     assert.equal(m.fw, 32); assert.equal(m.fh, 32); assert.deepEqual(m.pivot, { x: 16, y: 29 });
-    assert.deepEqual(m.dirs, ['down', 'up', 'side']); assert.equal(m.cols, 6);
-    assert.equal(sh.canvas.width, 6 * 32); assert.equal(sh.canvas.height, 3 * 7 * 32);
+    assert.deepEqual(m.dirs, D8); assert.equal(m.cols, 6);
+    assert.equal(sh.canvas.width, 6 * 32); assert.equal(sh.canvas.height, 8 * 7 * 32);
     const want = { idle: [4, 6, true], walk: [6, 10, true], attack: [5, 14, false], cast: [5, 12, false], hit: [2, 10, false], death: [6, 8, false], dodge: [4, 14, false] };
     for (const [a, [fr, fps, loop]] of Object.entries(want)) {
       assert.equal(m.anims[a].frames, fr); assert.equal(m.anims[a].fps, fps); assert.equal(m.anims[a].loop, loop);
@@ -51,6 +52,12 @@ test('character sheets: meta, dims, non-empty, frames differ', opts, () => {
     // directions differ
     assert.ok(!same(frameData(sh, 'down', 'idle', 0), frameData(sh, 'up', 'idle', 0)));
     assert.ok(!same(frameData(sh, 'down', 'idle', 0), frameData(sh, 'side', 'idle', 0)));
+    // diagonals are drawn three-quarter views: distinct from front/back/profile and from each other; left rows mirror right rows
+    for (const q of ['down_right', 'up_right']) for (const o of ['down', 'up', 'right']) assert.ok(!same(frameData(sh, q, 'idle', 0), frameData(sh, o, 'idle', 0)), `${cls} ${q} == ${o}`);
+    assert.ok(!same(frameData(sh, 'down_right', 'idle', 0), frameData(sh, 'up_right', 'idle', 0)));
+    assert.ok(!same(frameData(sh, 'down_left', 'idle', 0), frameData(sh, 'down_right', 'idle', 0)));
+    const mir = (a, b) => { const A = frameData(sh, a, 'walk', 2), B = frameData(sh, b, 'walk', 2); for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) for (let k = 0; k < 4; k++) if (A[(y * 32 + x) * 4 + k] !== B[(y * 32 + 31 - x) * 4 + k]) return false; return true; };
+    assert.ok(mir('right', 'left') && mir('down_right', 'down_left') && mir('up_right', 'up_left'));
   }
 });
 
@@ -94,7 +101,7 @@ test('monster sheets: 14 bodies, meta, non-empty, frames differ, determinism', o
     assert.equal(m.fw, fw); assert.equal(m.fh, fw); assert.equal(m.cols, 5);
     assert.deepEqual(Object.keys(m.anims), ['idle', 'walk', 'attack', 'hit', 'death']);
     assert.equal(m.anims.idle.frames, 4); assert.equal(m.anims.walk.frames, 4); assert.equal(m.anims.attack.frames, 4); assert.equal(m.anims.hit.frames, 2); assert.equal(m.anims.death.frames, 5);
-    assert.equal(sh.canvas.height, 3 * 5 * fw);
+    assert.equal(sh.canvas.height, 8 * 5 * fw);
     for (const dir of m.dirs) for (const a of Object.keys(m.anims)) {
       const frames = [];
       for (let f = 0; f < m.anims[a].frames; f++) { const d = frameData(sh, dir, a, f); assert.ok(nonEmpty(d) > 5, `${body} ${dir} ${a} ${f} empty`); frames.push(d); }
@@ -137,8 +144,8 @@ test('every data boss draws non-empty frames for down/up/side (bespoke sprites)'
   for (const def of BOSSES) {
     const sh = spr.makeBossSheet(def);
     const m = sh.meta;
-    assert.deepEqual(m.dirs, ['down', 'up', 'side']);
-    for (const dir of ['down', 'up', 'side']) for (const a of Object.keys(m.anims)) for (let f = 0; f < m.anims[a].frames; f++) {
+    assert.deepEqual(m.dirs, D8);
+    for (const dir of D8) for (const a of Object.keys(m.anims)) for (let f = 0; f < m.anims[a].frames; f++) {
       assert.ok(nonEmpty(frameData(sh, dir, a, f)) > 150, `${def.id} ${dir} ${a} ${f} empty/too sparse`);
     }
     // directions must differ visibly

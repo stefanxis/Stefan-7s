@@ -4,9 +4,10 @@ import * as P from './prefs.js';
 import { DEFAULT_KEYS } from '../game/input.js';
 
 export function installSettingsUI(ui, hooks = {}) {
-  const g = ui.g; let tab = 'general'; let capture = null;
+  const g = ui.g; let tab = 'graphics'; let capture = null;
   ui.register('settings', { title: 'menu.settings', w: 680, pause: true, build(body) {
-    const S = () => g.settings; const T = (k) => ui.t(k);
+    const S = () => g.settings; const T = (k) => ui.t(k); const tx = (en, th) => (g.lang === 'th' ? th : en); const BI = (en, th) => en + ' // ' + th;
+    const seg = (k, opts, after) => h('div', { class: 'set-seg', role: 'group', 'aria-label': k }, ...opts.map(([v, l]) => h('button', { class: 'ds-btn sm' + (Math.abs(+S()[k] - +v) < 0.001 || String(S()[k]) === String(v) ? ' on' : ''), 'data-seg': k, 'data-v': v, text: l, onclick: () => { S()[k] = v; save(); after?.(); render(); } })));
     const keyName = a => a.startsWith('hotbar:') ? T('p6.key.hotbar') + ' ' + ((+a.slice(7) + 1) % 10) : (ui.t('key.' + a) !== a ? ui.t('key.' + a) : T('p6.key.' + a));
     const save = () => { g.applySettings(); g.saves?.saveSettings?.(g.settings); };
     const row = (label, ctl, note) => h('div', { class: 'set-row' }, h('label', { text: T(label) }), ctl, note ? h('small', { class: 'dim', text: T(note) }) : null);
@@ -15,8 +16,9 @@ export function installSettingsUI(ui, hooks = {}) {
     const sel = (k, opts, after) => h('select', { class: 'ds-input', 'aria-label': k, onchange: e => { const v = e.target.value; S()[k] = isNaN(+v) || v === '' ? v : +v; save(); after?.(); } }, ...opts.map(([v, l]) => h('option', { value: v, selected: String(S()[k]) === String(v), text: l })));
     const render = () => {
       body.innerHTML = ''; const tabs = h('div', { class: 'set-tabs', role: 'tablist' });
-      for (const t of ['general', 'graphics', 'gameplay', 'access', 'controls', 'hud', 'loot', 'audio']) tabs.append(h('button', { class: 'ds-tab' + (tab === t ? ' on' : ''), role: 'tab', 'aria-selected': tab === t ? 'true' : 'false', 'data-tab': t, text: T('p6.tab.' + t), onclick: () => { tab = t; render(); } }));
+      for (const t of ['graphics', 'controls', 'audio', 'access', 'lang', 'general', 'gameplay', 'hud', 'loot']) tabs.append(h('button', { class: 'ds-tab' + (tab === t ? ' on' : ''), role: 'tab', 'aria-selected': tab === t ? 'true' : 'false', 'data-tab': t, text: t === 'lang' ? tx('LANGUAGE', 'ภาษา') : T('p6.tab.' + t), onclick: () => { tab = t; render(); } }));
       body.append(tabs); const c = h('div', { class: 'set-body', 'data-tab': tab }); body.append(c); TABS[tab](c);
+      body.append(h('div', { class: 'ds-row set-foot' }, h('button', { class: 'ds-btn big', 'data-act': 'apply', text: BI('APPLY CHANGES', 'บันทึกการตั้งค่า'), onclick: async () => { save(); const r = await g.saves?.saveSettings?.(g.settings); ui.toast(r && r.ok === false ? tx('Could not save settings', 'บันทึกการตั้งค่าไม่สำเร็จ') : tx('Settings applied and saved', 'ใช้และบันทึกการตั้งค่าแล้ว'), r && r.ok === false ? 'bad' : 'good'); } }), h('button', { class: 'ds-btn big danger', 'data-act': 'reset', text: BI('RESET TO DEFAULT', 'ค่าเริ่มต้น'), onclick: () => ui.confirm(tx('Reset all settings to default? Key bindings are kept.', 'รีเซ็ตการตั้งค่าทั้งหมดเป็นค่าเริ่มต้น? (ปุ่มลัดคงเดิม)'), () => { g.settingsPreset('default'); S().lowEnd = false; ui.toast(T('p6.presetApplied') + ': ' + T('p6.preset.default')); render(); }, { danger: true }) })));
     };
     const TABS = {
       general(c) {
@@ -25,9 +27,9 @@ export function installSettingsUI(ui, hooks = {}) {
           row('p6.minimapMode', sel('minimapMode', [['full', T('p6.mm.full')], ['local', T('p6.mm.local')]])));
       },
       graphics(c) {
-        c.append(row('set.quality', sel('quality', [['high', T('set.high')], ['medium', T('set.medium')], ['low', T('set.low')]])),
+        c.append(h('h4', { class: 'set-h', text: BI('GRAPHICS & PERFORMANCE', 'กราฟิกและประสิทธิภาพ') }), row('set.quality', sel('quality', [['high', T('set.high')], ['medium', T('set.medium')], ['low', T('set.low')]])),
           row('p6.fpsCap', sel('fpsCap', P.FPS_CAPS.map(v => [v, v ? v + ' FPS' : T('p6.off')]))), row('p6.pixelScale', sel('pixelScale', P.PIXEL_SCALES.map(v => [v, v ? v + 'x' : T('p6.auto')])), 'p6.pixelScaleNote'),
-          row('p6.lighting', chk('lighting')), row('set.particles', range('particles', 0, 1, 0.5)), row('set.shake', range('shake', 0, 1, 0.1)), row('set.flashes', range('flashes', 0, 1, 0.5)), row('set.fps', chk('fpsCounter')), row('set.hitbox', chk('showHitbox')));
+          row('p6.lighting', chk('lighting')), row('p6.lowEnd', chk('lowEnd', () => { g.settingsPreset(S().lowEnd ? 'lowend' : 'default'); S().lowEnd = !!S().lowEnd; render(); }), 'p6.lowEndNote'), row('set.particles', range('particles', 0, 1, 0.5)), row('set.shake', range('shake', 0, 1, 0.1)), row('set.flashes', range('flashes', 0, 1, 0.5)), row('set.fps', chk('fpsCounter')), row('set.hitbox', chk('showHitbox')));
       },
       gameplay(c) {
         c.append(row('p6.assist', chk('autoTarget'), 'p6.assistNote'), row('p6.prio', sel('targetPriority', [['nearest', T('p6.prio.nearest')], ['threat', T('p6.prio.threat')], ['lowhp', T('p6.prio.lowhp')]])), row('p6.reticle', chk('reticle')),
@@ -35,15 +37,25 @@ export function installSettingsUI(ui, hooks = {}) {
           h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn sm', text: T('win.presets'), onclick: () => ui.show('presets') })));
       },
       access(c) {
-        c.append(row('set.highContrast', chk('highContrast')), row('set.reducedMotion', chk('reducedMotion')), row('p6.cb', sel('colorblind', P.CB_MODES.map(m => [m, T('p6.cb.' + m)]))), row('p6.cbSim', chk('colorblindSim')), h('p', { class: 'set-note', text: T('p6.cbNote') }),
-          row('set.textScale', range('textScale', 0.8, 1.6, 0.1)), row('set.uiScale', range('uiScale', 0.8, 1.5, 0.1)), row('set.shake', range('shake', 0, 1, 0.1)), row('set.flashes', range('flashes', 0, 1, 0.5)), row('pad.enable', chk('gamepad')), row('pad.rumble', chk('rumble')));
+        c.append(h('h4', { class: 'set-h', text: BI('ACCESSIBILITY', 'การเข้าถึง') }),
+          row('p6.textSize', seg('textScale', [[0.9, tx('Small', 'เล็ก')], [1.1, tx('Medium', 'กลาง')], [1.4, tx('Large', 'ใหญ่')]])),
+          row('set.shake', seg('shake', [[0, tx('0% / Off', '0% / ปิด')], [0.5, '50%'], [1, '100%']])),
+          row('p6.cb', seg('colorblind', P.CB_MODES.map(m => [m, T('p6.cb.' + m)]))), row('p6.cbSim', chk('colorblindSim')), h('p', { class: 'set-note', text: T('p6.cbNote') }),
+          row('p6.reduceFlash', chk('reducedMotion', () => { S().flashes = S().reducedMotion ? 0 : 1; save(); render(); }), 'p6.reduceFlashNote'),
+          row('p6.teleContrast', chk('teleContrast'), 'p6.teleContrastNote'), row('p6.assist', chk('autoTarget'), 'p6.assistNote'),
+          row('set.highContrast', chk('highContrast')), row('set.uiScale', range('uiScale', 0.8, 1.5, 0.1)), row('set.flashes', range('flashes', 0, 1, 0.5)), row('pad.enable', chk('gamepad')), row('pad.rumble', chk('rumble')));
+      },
+      lang(c) {
+        c.append(h('h4', { class: 'set-h', text: BI('LANGUAGE', 'ภาษา') }), h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn big' + (g.lang === 'en' ? ' on' : ''), 'data-lang': 'en', text: 'English', onclick: () => { S().lang = 'en'; save(); render(); } }), h('button', { class: 'ds-btn big' + (g.lang === 'th' ? ' on' : ''), 'data-lang': 'th', text: 'ภาษาไทย', onclick: () => { S().lang = 'th'; save(); render(); } })),
+          h('p', { class: 'set-note', text: tx('Full translation of UI/HUD, items, skills, quests and dialogue. Changes apply immediately and are saved with your settings.', 'แปลครบทั้ง UI/HUD ไอเทม สกิล เควสต์ และบทสนทนา มีผลทันทีและบันทึกพร้อมการตั้งค่า') }),
+          h('div', { class: 'ds-panel set-preview' }, h('b', { text: tx('Preview', 'ตัวอย่าง') }), h('div', { text: T('win.inventory') + ' · ' + T('win.skills') + ' · ' + T('win.quests') + ' · ' + T('win.codex') })));
       },
       controls(c) {
         const grid = h('div', { class: 'key-grid2' }); const conf = P.findConflicts(g.input.keys); const confSlots = new Set(Object.values(conf).flat());
         const btn = (slot) => { const code = P.getSlot(g.input.keys, slot); const cap = capture === slot; return h('button', { class: 'ds-btn sm kb' + (confSlots.has(slot) ? ' conf' : '') + (cap ? ' cap' : ''), 'data-slot': slot, text: cap ? '…' : P.keyLabel(code), title: code, onclick: () => startCapture(slot) }); };
         for (const grp of P.KEY_GROUPS) { grid.append(h('h4', { class: 'key-h', text: T('p6.kg.' + grp.id) }));
           for (const a of grp.actions) { if (a === 'hotbar') for (let i = 0; i < 10; i++) grid.append(h('span', { text: T('p6.key.hotbar') + ' ' + ((i + 1) % 10) }), btn('hotbar:' + i)); else grid.append(h('span', { text: keyName(a) }), btn(a)); } }
-        c.append(h('p', { class: 'set-note', text: T('p6.keysHelp') }), grid, h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn sm', text: T('set.resetKeys'), onclick: () => { g.input.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS)); S().keys = null; save(); g.saves?.saveSettings?.(g.settings); render(); } })));
+        c.append(h('h4', { class: 'set-h', text: BI('CONTROLS', 'ปุ่มควบคุม') }), h('p', { class: 'set-note', text: T('p6.keysHelp') + ' ' + tx('Dodge i-frames: always ON.', 'ช่วงอมตะขณะหลบ: เปิดเสมอ') }), grid, h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn sm', text: T('set.resetKeys'), onclick: () => { g.input.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS)); S().keys = null; save(); g.saves?.saveSettings?.(g.settings); render(); } })));
       },
       hud(c) { c.append(h('p', { class: 'set-note', text: T('p6.hudEditHelp') }), h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn', 'data-act': 'hudedit', text: T('p6.hudEdit'), disabled: g.state !== 'play', onclick: () => ui.show('hudedit') }), h('button', { class: 'ds-btn', text: T('p6.hudResetAll'), onclick: () => { S().hud = {}; hooks.applyHud?.(); save(); } })), g.state !== 'play' ? h('p', { class: 'set-note', text: T('p6.hudNeedGame') }) : null); },
       loot(c) {
@@ -59,7 +71,15 @@ export function installSettingsUI(ui, hooks = {}) {
             h('button', { class: 'ds-btn sm danger', text: '✕', 'aria-label': T('p6.rule.del'), onclick: () => { rules().splice(i, 1); bump(); draw(); } }))); }); };
         draw(); c.append(list, h('button', { class: 'ds-btn sm', 'data-act': 'addrule', text: T('p6.rule.add'), disabled: rules().length >= 12, onclick: () => { rules().push(P.normalizeRule({ action: 'highlight', minRarity: 4 })); bump(); draw(); } }));
       },
-      audio(c) { c.append(h('div', { class: 'set-disabled', 'data-audio': 'none' }, h('b', { text: T('p6.audioTitle') }), h('p', { text: T('p6.audioNone') }))); },
+      audio(c) {
+        c.append(h('h4', { class: 'set-h', text: BI('AUDIO', 'เสียง') }));
+        const A = () => (S().audio = { master: 0.7, music: 0.5, sfx: 0.8, mute: false, ...(S().audio || {}) }); A();
+        const sl = k => h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: A()[k], 'data-aud': k, 'aria-label': T('aud.' + k), oninput: e => { A()[k] = +e.target.value; save(); } });
+        const st = h('small', { class: 'dim', 'data-aud': 'state' }); const upd = () => { st.textContent = T('aud.state') + ': ' + T('aud.st.' + (g.audio?.state === 'running' ? 'running' : g.audio?.state === 'suspended' ? 'suspended' : 'none')); }; upd();
+        c.append(row('aud.master', sl('master')), row('aud.music', sl('music')), row('aud.sfx', sl('sfx')),
+          row('aud.mute', h('input', { type: 'checkbox', checked: !!A().mute, 'data-aud': 'mute', 'aria-label': T('aud.mute'), onchange: e => { A().mute = e.target.checked; save(); } })),
+          h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn sm', 'data-act': 'audtest', text: T('aud.test'), onclick: () => { g.audio?.unlock(); g.audio?.play('levelup', { gap: 0 }); setTimeout(upd, 100); } }), st), h('p', { class: 'set-note', text: T('aud.note') }));
+      },
     };
     const startCapture = slot => {
       if (capture) return; capture = slot; render();

@@ -1,4 +1,5 @@
 // WP3 windows: Dungeon Entry (difficulty, modifiers, rules, warnings), Boss Challenge, Boss/Dungeon results, Leaderboards.
+import { BOSS_TIERS } from '../data/monsters.js';
 import { h } from './core.js';
 import { getGameData } from '../systems/data.js';
 import * as DG from '../systems/dungeon.js';
@@ -37,6 +38,7 @@ export function installDungeonUI(ui) {
       body.append(h('h4', { text: T('entry.monsterBuff') }), h('p', { text: `${T('entry.hp')} x${run.mul.hp.toFixed(2)} · ${T('entry.atk')} x${run.mul.atk.toFixed(2)} · ${T('entry.reward')} x${run.mul.reward.toFixed(2)}${run.timeLimit ? ' · ' + T('entry.timeLimit') + ' ' + fmt(run.timeLimit) : ''}` }));
       const best = (f.dgBest || {})[def.id + ':' + sel.mode + ':' + sel.diff]; if (best) body.append(h('p', { class: 'dim', text: `${T('entry.best')}: ${fmt(best)}` })); const eb = (f.endlessBest || {})[def.id]; if (eb) body.append(h('p', { class: 'dim', text: `${T('entry.endlessBest')}: ${eb}` }));
       for (const w of v.warnings) body.append(h('p', { style: { color: '#ff9a4a' }, text: T(w.startsWith('under') ? 'entry.warnUnder' : 'entry.warnNoPotion') }));
+      ui.c2?.entryGraph?.(body, def);
       body.append(h('div', { class: 'ds-row', style: { position: 'sticky', bottom: '0', background: '#1a1220', padding: '6px 0' } }, h('button', { class: 'ds-btn big', id: 'dg-enter', disabled: !v.ok, text: T('entry.enter'), onclick: () => { ui.close('dungeonEntry'); g.enterDungeon(def.id, { mode: sel.mode, diff: sel.diff, mods: sel.mods.filter(m => !forced.includes(m) && !seas.includes(m)) }); } }), h('button', { class: 'ds-btn', text: T('entry.cancel'), onclick: () => ui.close('dungeonEntry') })));
     }; render(); return render; } });
 
@@ -61,7 +63,7 @@ export function installDungeonUI(ui) {
       h('button', { class: 'ds-btn', text: T('res.close'), onclick: () => ui.close('dungeonResult') })); return () => { }; } });
 
   // ---------------- Boss challenge ----------------
-  let cs = { boss: null, mode: 'replay', random: false, noPotion: false, noSin: false };
+  let cs = { tier: 0, boss: null, mode: 'replay', random: false, noPotion: false, noSin: false };
   ui.register('bossChallenge', { title: 'win.bossChallenge', w: 700, build(body) {
     body.style.cssText += ';max-height:76vh;overflow-y:auto'; const D = getGameData(), book = g.char.flags.bossRecords || {}, cb = g.char.flags.challengeRecords || {};
     const render = () => {
@@ -75,7 +77,10 @@ export function installDungeonUI(ui) {
       right.append(h('p', { class: 'dim', text: cs.mode === 'replay' ? T('bc.anti') : N(BC.CHALLENGE_MODES[cs.mode].desc) }));
       if (cs.mode !== 'replay') { for (const [k, key] of [['random', 'bc.random'], ['noPotion', 'bc.noPotion'], ['noSin', 'bc.noSin']]) right.append(h('label', { style: { display: 'block' } }, h('input', { type: 'checkbox', checked: cs[k], onchange: e => { cs[k] = e.target.checked; } }), ' ' + T(key)));
         const r = cb[(cs.mode) + ':' + cs.boss]; if (r) right.append(h('p', { class: 'dim', text: `${T('bc.records')}: ${r.wins}/${r.runs}${r.bestTime ? ' · ' + T('bc.bestTime') + ' ' + fmt(r.bestTime) : ''}${r.bestKills ? ' · ' + T('bc.bestKills') + ' ' + r.bestKills : ''}` })); }
-      right.append(h('button', { class: 'ds-btn big', id: 'bc-start', disabled: !rec, text: T('bc.start'), onclick: () => { ui.close('bossChallenge'); const restrict = [cs.noPotion && 'noPotion', cs.noSin && 'noSin'].filter(Boolean); g.startBossArena(cs.boss, cs.mode, { random: cs.random, restrict }); } }));
+      { const need = [0, 1, 3, 6], kills = rec?.kills || 0, TI = BOSS_TIERS; if (TI.length) { right.append(h('h4', { text: T('bc.tier') })); const row = h('div', { class: 'ds-row' });
+        TI.forEach((tr, i) => { const lock = kills < need[i]; row.append(h('button', { class: 'ds-btn sm' + (cs.tier === i ? ' on' : ''), id: 'bct-' + i, disabled: lock, style: tr.tint ? { color: tr.tint } : {}, text: N(tr.name), title: lock ? T('bc.tierLocked', { n: need[i] }) : '', onclick: () => { cs.tier = i; render(); } })); });
+        if (kills < need[cs.tier]) cs.tier = 0; const tr = TI[cs.tier]; right.append(row, h('p', { class: 'dim', id: 'bc-tier-info', text: T('bc.tierInfo', { hp: tr.hp, atk: tr.atk, af: tr.affixes, dm: tr.dropMult }) })); } }
+      right.append(h('button', { class: 'ds-btn big', id: 'bc-start', disabled: !rec, text: T('bc.start'), onclick: () => { ui.close('bossChallenge'); const restrict = [cs.noPotion && 'noPotion', cs.noSin && 'noSin'].filter(Boolean); g.startBossArena(cs.boss, cs.mode, { random: cs.random, restrict, tier: cs.tier }); } }));
       wrap.append(left, right); body.append(wrap);
     }; render(); return render; } });
 

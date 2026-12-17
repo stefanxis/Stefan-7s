@@ -2,6 +2,7 @@
 // then blitted to a canvas with fillRect (one rect per pixel). Deterministic, no canvas needed until blit.
 import { hexToRgb } from './palette.js';
 
+const LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
 const cache = new Map();
 export function C(c) {
   if (typeof c === 'number') return c;
@@ -144,8 +145,14 @@ export class Buf {
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (hash2(x, y, seed) < p) this.d[y * this.w + x] = 0;
     return this;
   }
-  /** Blit into a canvas context at (dx,dy) using one fillRect per pixel. */
+  /** Blit into a canvas context (putImageData fast path: overwrites the target rect; falls back to one fillRect per pixel). */
   toCtx(ctx, dx, dy) {
+    if (ctx.createImageData && LE) {
+      const id = ctx.createImageData(this.w, this.h);
+      new Uint32Array(id.data.buffer).set(this.d);
+      ctx.putImageData(id, dx, dy);
+      return;
+    }
     let last = -1;
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
       const v = this.d[y * this.w + x];

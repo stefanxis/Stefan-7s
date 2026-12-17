@@ -2,6 +2,7 @@
 const S = {};
 const add = (prefix, rows) => { for (const [k, en, th] of rows) S[prefix + k] = { en, th }; };
 add('', [
+ ['win.statusguide', 'Status & Elements Guide', 'คู่มือสถานะและธาตุ'],
  ['win.ascension', 'Ascension', 'เหนือขีดจำกัด'], ['asc.paragon', 'Paragon', 'พารากอน'], ['asc.awaken', 'Sin Awakening', 'การตื่นรู้ของบาป'], ['asc.paragonLvl', 'Paragon Lv', 'พารากอนเลเวล'], ['asc.points', 'Points', 'แต้ม'], ['asc.needCap', 'Reach level 100 to earn Paragon levels.', 'ถึงเลเวล 100 เพื่อรับพารากอน'], ['asc.reset', 'Reset points', 'รีเซ็ตแต้ม'],
  ['asc.awakenedOn', 'Awakened', 'ตื่นรู้แล้ว'], ['asc.awakenedOff', 'Dormant', 'ยังหลับใหล'], ['asc.awakenDesc', 'Awakening: +10% ATK/MATK, transformation lasts 40% longer, Resonance holds 6 stacks at +5% each.', 'ตื่นรู้: ATK/MATK +10%, ร่างแปลงนานขึ้น 40%, เรโซแนนซ์สะสมได้ 6 ชั้น ชั้นละ +5%'], ['asc.req', 'Requires', 'เงื่อนไข'], ['asc.doAwaken', 'Awaken', 'ตื่นรู้'],
  ['asc.resDesc', 'Resonance: casting a different skill than the last builds a stack (+3% skill damage each). At max stacks the next cast triggers a Resonance Burst.', 'เรโซแนนซ์: ร่ายสกิลต่างจากครั้งก่อนเพื่อสะสมชั้น (+3% ดาเมจสกิลต่อชั้น) เมื่อเต็มจะเกิด Resonance Burst'], ['res.burst', 'Sin Resonance!', 'เรโซแนนซ์บาป!'], ['res.awakened', 'Sin Awakened', 'บาปตื่นรู้'],
@@ -62,6 +63,7 @@ add('', [
  ['ui.invasionWave','INVASION WAVE','กองทัพบุก ระลอก'],['ui.invasionSub','Defeat them all for a bonus','ปราบให้หมดเพื่อรับโบนัส'],['ui.waveClear','Wave cleared','ปราบระลอกสำเร็จ'],
  ['ui.meteorCrash','A meteor crashes nearby!','อุกกาบาตตกใกล้ๆ!'],['ui.meteorSub','Loot-rich crater','หลุมอุกกาบาตมีสมบัติ'],['ui.everywhere','everywhere','ทั่วโลก'],['ui.eventEnded','has ended','สิ้นสุดแล้ว'],
  ['ui.mercUnlocked','Mercenary unlocked','ปลดล็อกทหารรับจ้าง'],['ui.mercUnlockedSub','Free recruit in Mercenary Orders (V)','จ้างฟรีได้ที่คำสั่งทหารรับจ้าง (V)'],['ui.firstKill','FIRST KILL BONUS','โบนัสปราบครั้งแรก'],['ui.milestoneChest','Boss milestone chest','หีบหมุดหมายบอส']]);
+add('aud.', [['title','Audio','เสียง'],['master','Master volume','ระดับเสียงรวม'],['music','Music','เพลง'],['sfx','Sound effects','เสียงเอฟเฟกต์'],['mute','Mute all','ปิดเสียงทั้งหมด'],['test','Test sound','ทดสอบเสียง'],['note','Sound is generated in code. It starts after your first click or key press.','เสียงทั้งหมดสร้างจากโค้ด จะเริ่มหลังคลิกหรือกดปุ่มครั้งแรก'],['state','Audio engine','สถานะเสียง'],['st.running','running','กำลังทำงาน'],['st.suspended','waiting for click','รอการคลิก'],['st.none','not started','ยังไม่เริ่ม']]);
 export const UI_STRINGS = S;
 
 // ---- WP4: items, crafting, economy, quests, rewards (EN + TH) ----

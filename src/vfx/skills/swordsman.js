@@ -227,7 +227,19 @@ cast.swordsman_m01 = c => { // Charge: bull rush with chevron bow-wave and dust
 cast.swordsman_m02 = c => { // Leap Strike: parabolic leap with ghost trail, shadow, slam at landing
   c.m.add(new Leap(c.m, { x: c.ox, y: c.oy + 6, angle: c.a, len: c.T(c.P.dist), seed: c.seed }));
 };
-cast.swordsman_m03 = c => { // Sprint: wind rings, winged boots, speed streaks while moving
+class BootWings extends Fx { // winged boots: pale feather wings flap at the ankles and a bold wind ring pulses on the ground
+  constructor(m, o) { super(o, o.dur); this.rp = ramp('wind'); }
+  tick() { const o = this.options; o.x = o.follow.x; o.y = o.follow.y; }
+  draw(ctx, ox, oy) {
+    const o = this.options, x = Math.round(o.x - ox), y = Math.round(o.y - oy), t = this.t, fa = clamp((o.dur - t) / .5) * clamp(t / .15), fl = Math.sin(t * 22);
+    ctx.globalAlpha = fa * .8; pring(ctx, x, y + 6, 15, this.rp[3], 1, 1, 6, t * 5, t * 5 + 2.6, 1); pring(ctx, x, y + 6, 15, this.rp[3], 1, 1, 6, t * 5 + Math.PI, t * 5 + Math.PI + 2.6, 1);
+    ctx.globalAlpha = fa;
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const ln = 9 - i * 1.5, ang = -0.5 - i * .32 - fl * .35; pline(ctx, x + s * 6, y + 4, x + s * (6 + Math.cos(ang) * ln * 1.3), y + 4 + Math.sin(ang) * ln, 1, i ? this.rp[3] : '#ffffff'); pline(ctx, x + s * 6, y + 5, x + s * (6 + Math.cos(ang) * ln * 1.3), y + 5 + Math.sin(ang) * ln, 1, this.rp[2]); }
+    ctx.globalAlpha = 1;
+  }
+}
+cast.swordsman_m03 = c => {
+  c.m.add(new BootWings(c.m, { x: c.ox, y: c.oy, follow: c.p, dur: Math.min(c.P.dur || 8, 8) })); // Sprint: wind rings, winged boots, speed streaks while moving
   const { m } = c, dur = Math.min(c.P.dur || 8, 8);
   m.add(new c.K.Ring(m, { x: c.ox, y: c.oy + 8, el: 'wind', r: 22, n: 2, flat: .5, dur: .5 })); m.burst({ x: c.ox, y: c.oy + 8, n: 12, speed: 70, el: 'wind', shape: 'leaf', up: 20 });
   m.add(new Aura(m, { x: c.ox, y: c.oy, follow: c.p, el: 'wind', kind: 'streak', rate: 28, dur, spread: 4, life: .3 }));

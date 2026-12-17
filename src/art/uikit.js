@@ -99,6 +99,7 @@ function makeCSS(A) {
 .ds-cursor,.ds-cursor *{cursor:url(${A.cursor}) 2 2,auto}
 .ds-cursor.ds-attack,.ds-cursor.ds-attack *{cursor:url(${A.cursorAttack}) 2 2,crosshair}
 .ds-panel{${bi(A.panel, 12, `calc(12px * ${S})`)}padding:calc(6px * ${S});position:relative;text-shadow:0 1px 0 #000}
+.ds-panel.ds-window{position:absolute}
 .ds-panel.ds-flat{border-width:calc(6px * ${S});border-image-slice:12}
 .ds-btn{${bi(A.button, 6, `calc(6px * ${S})`)}display:inline-flex;align-items:center;justify-content:center;gap:calc(6px * ${S});min-height:calc(28px * ${S});padding:calc(2px * ${S}) calc(14px * ${S});font-weight:700;letter-spacing:.04em;text-shadow:0 1px 0 #000,0 0 6px #5a0c1c;cursor:pointer;user-select:none;background:none;outline:none;margin:0;transition:filter .12s}
 .ds-btn:hover{border-image-source:url(${A.buttonHover});filter:brightness(1.08);color:var(--ds-gold-hi)}

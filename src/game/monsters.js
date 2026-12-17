@@ -1,6 +1,7 @@
 // Monster runtime: spawn, fair telegraphed AI (no input prediction: aims at position sampled at wind-up start),
 // boss phases, minions. Reaction delay is enforced (monsters re-target at most every `react` seconds).
 import { tryMove, hasLOS, TS } from './worldgen.js';
+import { dirFromAngle } from '../art/sprite-dirs.js';
 import { steerTo, floorNear, navBeginFrame } from './nav.js';
 import { BOSS_TIERS, BOSS_AFFIXES } from '../data/monsters.js';
 import * as VK from '../vfx/kit.js';
@@ -107,22 +108,27 @@ function sizedAi(m, base) {
   const k = (m.id || m.def.id) + ':' + m.r; m._aiK === k || (m._aiK = k, m._ai = { ...base, range: Math.max(base.range * 0.7, base.range + (m.r - 7) * 0.9) });
   return m._ai;
 }
+// Team battle (3v3 / guild war): foes and allies fight each other as well as the player. The ally AI is this same monster AI
+// aimed at m.teamTarget; all damage goes through real rules (hitPlayer / hitMonster / calcDamage in g.teamStrike).
+const teamSide = (g, m) => (g.arena && (m.ally || m.teamFoe)) ? (m.ally ? 'ally' : 'foe') : null;
+const victimsOf = (g, m) => { const s = teamSide(g, m); return s ? g.teamVictims(m, s) : [g.player]; };
+const strike = (g, m, v, mul, o) => v === g.player ? hitPlayer(g, m, mul, o) : g.teamStrike(m, v, mul, o);
 export function updateMonster(g, m, dt) {
-  const p = g.player;
+  const p = g.player; const T = m.teamTarget && !m.teamTarget.dead ? m.teamTarget : p;
   m.animT += dt; if (m.hitT > 0) m.hitT -= dt; if (m.spawnT > 0) { m.spawnT -= dt; return; }
   if (m.atkCd > 0) m.atkCd -= dt; if (m.tauntT > 0) m.tauntT -= dt;
   tickStatus(g, m, dt); if (m.dead) return;
   if (m.kbx || m.kby) { tryMove(g.map, m, m.kbx * dt, m.kby * dt, m.r); m.kbx *= 0.85; m.kby *= 0.85; if (Math.abs(m.kbx) + Math.abs(m.kby) < 4) m.kbx = m.kby = 0; }
   if (isStunned(m)) { m.tele = null; m.anim = 'hit'; return; }
   if (m.boss) return updateBoss(g, m, dt);
-  const d = Math.hypot(p.x - m.x, p.y - m.y); const ai = m.doppel ? doppelAi(g, m, d) : sizedAi(m, ATK_BY_AI[m.def.ai] || ATK_BY_AI.melee);
+  const d = Math.hypot(T.x - m.x, T.y - m.y); const ai = m.doppel ? doppelAi(g, m, d) : sizedAi(m, ATK_BY_AI[m.def.ai] || ATK_BY_AI.melee);
   const aggroR = (m.def.aggro || 120) * (m.rank === 'normal' ? 1 : 1.3);
-  const sees = d < aggroR && hasLOS(g.map, m.x, m.y, p.x, p.y) && !p.dead && !g.safe;
-  if (sees || m.tauntT > 0) m.aggro = true; if (m.aggro && d > aggroR * 2.2) m.aggro = false;
+  const sees = d < aggroR && hasLOS(g.map, m.x, m.y, T.x, T.y) && !T.dead && !g.safe;
+  if (sees || m.tauntT > 0) m.aggro = true; if (m.aggro && d > aggroR * 2.2 && !m.arena && !m.ally) m.aggro = false;
   if (m.aggro && !m.wasAggro) callForHelp(g, m); m.wasAggro = m.aggro;
   if (m.alphaOf) { const al = m.alphaOf; const near = !al.dead && Math.hypot(al.x - m.x, al.y - m.y) < 120; if (near !== m.alphaBuff) { m.alphaBuff = near; m.stats.atk = (m.baseAtk ??= m.stats.atk) * (near ? 1.15 : 1); } }
   const sp = m.spd * moveMul(m) * (m.status.fear ? 1 : 1);
-  const face = (tx, ty) => { const a = Math.atan2(ty - m.y, tx - m.x); m.dir = Math.abs(Math.sin(a)) > 0.8 ? (Math.sin(a) > 0 ? 'down' : 'up') : 'side'; m.flip = Math.cos(a) < 0; };
+  const face = (tx, ty) => { const a = Math.atan2(ty - m.y, tx - m.x); m.dir = dirFromAngle(a); m.flip = false; };
   if (m.status.fear) { const a = Math.atan2(m.y - p.y, m.x - p.x); tryMove(g.map, m, Math.cos(a) * sp * dt, Math.sin(a) * sp * dt, m.r); m.anim = 'walk'; face(m.x + Math.cos(a), m.y + Math.sin(a)); return; }
 
   if (m.state === 'idle' && !m.doppel && !m.retreatT && lowHpRetreat(g, m)) startRetreat(g, m, 3.4);
@@ -133,11 +139,11 @@ export function updateMonster(g, m, dt) {
     else if (m.tele.kind === 'dash') { /* telegraph only; locked direction */ }
     return;
   }
-  if (m.state === 'recover') { m.st -= dt; m.anim = 'idle'; if (m.dashing) { tryMove(g.map, m, Math.cos(m.dashA) * 190 * dt, Math.sin(m.dashA) * 190 * dt, m.r); m.dashT -= dt; if (m.dashT <= 0) m.dashing = false; else if (Math.hypot(p.x - m.x, p.y - m.y) < m.r + 8 && !m.dashHit) { m.dashHit = true; hitPlayer(g, m, ai.dmg, { status: m.def.statusOn }); } } if (m.st <= 0) { m.state = 'idle'; m.dashHit = false; m.dashing = false; } return; }
+  if (m.state === 'recover') { m.st -= dt; m.anim = 'idle'; if (m.dashing) { tryMove(g.map, m, Math.cos(m.dashA) * 190 * dt, Math.sin(m.dashA) * 190 * dt, m.r); m.dashT -= dt; if (m.dashT <= 0) m.dashing = false; else if (!m.dashHit) { const v = victimsOf(g, m).find(q => !q.dead && Math.hypot(q.x - m.x, q.y - m.y) < (q.r || 8) + 8 + (q === p ? 0 : m.r)); if (v) { m.dashHit = true; strike(g, m, v, ai.dmg, { status: m.def.statusOn }); } } } if (m.st <= 0) { m.state = 'idle'; m.dashHit = false; m.dashing = false; } return; }
 
   if (m.aggro) {
     m.react -= dt;
-    if (m.react <= 0) { m.react = 0.18; m.tx = p.x; m.ty = p.y; }          // enforced reaction delay: target is sampled, never predicted
+    if (m.react <= 0 || m.tx == null || m.ty == null) { m.react = 0.18; m.tx = T.x; m.ty = T.y; }          // enforced reaction delay: target is sampled, never predicted
     const ranged = m.def.ai === 'ranged' || m.def.ai === 'caster' || !!(m.doppel && (ai.proj || ai.beam || ai.zone));
     const want = ranged ? ai.range * 0.7 : ai.range * 0.8;
     const dd = Math.hypot((m.tx ?? p.x) - m.x, (m.ty ?? p.y) - m.y);
@@ -149,7 +155,7 @@ export function updateMonster(g, m, dt) {
     else { m.anim = 'idle'; face(m.tx, m.ty); }
     // separation from other monsters
     for (const o of g.monsters) { if (o === m || o.dead) continue; const dx = m.x - o.x, dy = m.y - o.y, dist = Math.hypot(dx, dy); if (dist < m.r + o.r && dist > 0.1) tryMove(g.map, m, dx / dist * 20 * dt, dy / dist * 20 * dt, m.r); }
-    if (m.atkCd <= 0 && sees && dd <= ai.range && !p.dead && !g.safe) beginAttack(g, m, ai);
+    if (m.atkCd <= 0 && sees && dd <= ai.range && !T.dead && !g.safe) beginAttack(g, m, ai);
   } else if (m.patrol && patrolStep(g, m, dt, sp, face)) { /* patrolling */
   } else { // idle wander
     m.wander.t -= dt; if (m.wander.t <= 0) { m.wander.t = 1.5 + g.rnd() * 3; const a = g.rnd() * 6.28, r = g.rnd() * 40; m.wander.x = m.home.x + Math.cos(a) * r; m.wander.y = m.home.y + Math.sin(a) * r; m.wander.go = g.rnd() < 0.6; }
@@ -159,22 +165,22 @@ export function updateMonster(g, m, dt) {
 }
 
 function beginAttack(g, m, ai) {
-  const p = g.player, a = Math.atan2(p.y - m.y, p.x - m.x); m.state = 'windup'; m.st = ai.windup * (m.rank === 'normal' ? 1 : 0.9); m.faceA = a;
+  const p = m.teamTarget && !m.teamTarget.dead ? m.teamTarget : g.player, a = Math.atan2(p.y - m.y, p.x - m.x); m.state = 'windup'; m.st = ai.windup * (m.rank === 'normal' ? 1 : 0.9); m.faceA = a;
   const tele = { dur: m.st, t: 0, a, x: m.x, y: m.y };
-  if (m.doppel) { m.tele = doppelTele(m, ai, p, a); m.dir = Math.abs(Math.sin(a)) > 0.8 ? (Math.sin(a) > 0 ? 'down' : 'up') : 'side'; m.flip = Math.cos(a) < 0; m.animT = 0; return; }
+  if (m.doppel) { m.tele = doppelTele(m, ai, p, a); m.dir = dirFromAngle(a); m.flip = false; m.animT = 0; return; }
   if (ai.zone) { tele.kind = 'circle'; tele.x = p.x; tele.y = p.y; tele.r = 34; }          // locks position when wind-up starts → dodgeable
   else if (ai.dash) { tele.kind = 'dash'; tele.len = ai.range; tele.w = 10; }
   else if (ai.proj) { tele.kind = 'line'; tele.len = ai.range + 20; tele.w = 5; }
   else { tele.kind = 'cone'; tele.r = ai.range + m.r; tele.arc = ai.cone; }
-  m.tele = tele; m.dir = Math.abs(Math.sin(a)) > 0.8 ? (Math.sin(a) > 0 ? 'down' : 'up') : 'side'; m.flip = Math.cos(a) < 0; m.animT = 0;
+  g.emit?.('telegraph', { boss: false }); m.tele = tele; m.dir = dirFromAngle(a); m.flip = false; m.animT = 0;
 }
 function resolveAttack(g, m, ai) {
   if (m.doppel) return resolveDoppel(g, m, ai);
-  const t = m.tele, p = g.player; const el = m.def.element && m.def.element !== 'physical' ? m.def.element : undefined; const st = m.def.statusOn;
-  if (t.kind === 'circle') { VK.strike(g.fxm, { x: t.x, y: t.y, r: t.r, el: el || 'dark', dmg: 3 }); if (Math.hypot(p.x - t.x, p.y - t.y) < t.r + 4) hitPlayer(g, m, ai.dmg, { element: el, magic: true, status: st }); }
+  const t = m.tele, p = g.player, V = victimsOf(g, m).filter(q => !q.dead); const el = m.def.element && m.def.element !== 'physical' ? m.def.element : undefined; const st = m.def.statusOn;
+  if (t.kind === 'circle') { VK.strike(g.fxm, { x: t.x, y: t.y, r: t.r, el: el || 'dark', dmg: 3 }); for (const q of V) if (Math.hypot(q.x - t.x, q.y - t.y) < t.r + 4) strike(g, m, q, ai.dmg, { element: el, magic: true, status: st }); }
   else if (t.kind === 'dash') { m.dashing = true; m.dashA = t.a; m.dashT = 0.32; m.dashHit = false; }
-  else if (t.kind === 'line') { g.spawnProjectile({ x: m.x, y: m.y - 4, a: t.a, speed: 130, dmg: ai.dmg, hostile: true, src: m, el: el || 'physical', life: 1.8, status: st, color: m.def.look?.palette?.[3] }); }
-  else { const d = Math.hypot(p.x - m.x, p.y - m.y), ang = Math.atan2(p.y - m.y, p.x - m.x) - t.a; if (d < t.r + 6 && Math.abs(Math.atan2(Math.sin(ang), Math.cos(ang))) < t.arc / 2) hitPlayer(g, m, ai.dmg, { element: el, status: st }); g.fx('impacts/hit-flash', m.x + Math.cos(t.a) * 12, m.y - 6 + Math.sin(t.a) * 12); }
+  else if (t.kind === 'line') { g.spawnProjectile({ x: m.x, y: m.y - 4, a: t.a, speed: 130, dmg: ai.dmg, hostile: true, team: teamSide(g, m), src: m, el: el || 'physical', life: 1.8, status: st, color: m.def.look?.palette?.[3] }); }
+  else { for (const q of V) { const d = Math.hypot(q.x - m.x, q.y - m.y), ang = Math.atan2(q.y - m.y, q.x - m.x) - t.a; if (d < t.r + 6 && Math.abs(Math.atan2(Math.sin(ang), Math.cos(ang))) < t.arc / 2) strike(g, m, q, ai.dmg, { element: el, status: st }); } g.fx('impacts/hit-flash', m.x + Math.cos(t.a) * 12, m.y - 6 + Math.sin(t.a) * 12); }
 }
 
 // --- boss ---------------------------------------------------------------------------------------------------------
@@ -329,7 +335,7 @@ function updateBoss(g, m, dt) {
   if (m.staggerT > 0) { m.staggerT -= dt; m.anim = 'hit'; m.tele = null; return; }
   if (m.stagger > 0 && g.time - m.lastHurt > 3) m.stagger = Math.max(0, m.stagger - m.staggerMax * 0.05 * dt);
   const ph = m.hiddenForm ? def.hidden.phase : (phases[m.phase] || { attacks: [{ id: 'swing', tele: 'cone', dmg: 1, windup: 0.8, radius: 50, arc: 1.6, cd: 2, kind: 'melee' }] });
-  const face = () => { const a = Math.atan2(p.y - m.y, p.x - m.x); m.flip = Math.cos(a) < 0; m.dir = Math.abs(Math.sin(a)) > 0.8 ? (Math.sin(a) > 0 ? 'down' : 'up') : 'side'; };
+  const face = () => { const a = Math.atan2(p.y - m.y, p.x - m.x); m.flip = false; m.dir = dirFromAngle(a); };
   // markers: gold ring = weak point (rear), orange rings = targetable parts (flanks); drawn through the zone renderer
   { const ba = m.faceA, rr = m.r + 7; g.addZone({ x: m.x - Math.cos(ba) * rr, y: m.y - Math.sin(ba) * rr, r: 5, t: 0.04, color: '#ffd84a' });
     for (const pt of m.parts) if (!pt.broken) { const a = ba + (pt.zone === 'cw' ? 1.57 : -1.57); g.addZone({ x: m.x + Math.cos(a) * rr, y: m.y + Math.sin(a) * rr, r: 6, t: 0.04, color: '#ff9a3a' }); } }
@@ -350,7 +356,7 @@ function updateBoss(g, m, dt) {
       if (m.adapt.farT > 7 && m.adapt.lungeCd <= 0) { m.adapt.lungeCd = 7; atk = { id: 'adapt_lunge', tele: 'line', kind: 'melee', lunge: true, dmg: 1.1, windup: 0.85, len: 11, cd: 2.4 }; g.floatText(m.x, m.y - m.h - 30, g.lang === 'th' ? 'เรียนรู้การถอยห่าง!' : 'IT LEARNED YOUR DISTANCE', '#b9a0ff', 1.1); }
       else atk = list[Math.floor(g.rnd() * list.length)];
       m.curAtk = atk; m.state = 'windup'; m.st = (atk.windup || 0.9) * (m.enraged ? 0.8 : 1) * (m.windupMul || 1) * (m.adapt.windowMul || 1); m.faceA = Math.atan2(p.y - m.y, p.x - m.x);
-      const a = Math.atan2(p.y - m.y, p.x - m.x); m.tele = { dur: m.st, t: 0, kind: atk.tele || 'circle', a, x: atk.tele === 'circle' || atk.tele === 'nova' ? (atk.kind === 'slam' ? m.x : p.x) : m.x, y: atk.tele === 'circle' || atk.tele === 'nova' ? (atk.kind === 'slam' ? m.y : p.y) : m.y, r: tpx(atk.radius, 60) * (m.def.size > 50 ? 1.2 : 1), len: tpx(atk.len, 160), arc: atk.arc ? (atk.arc > 6.3 ? atk.arc * Math.PI / 180 : atk.arc) : 1.4, w: tpx(atk.width, 16) };
+      const a = Math.atan2(p.y - m.y, p.x - m.x); g.emit?.('telegraph', { boss: true }); m.tele = { dur: m.st, t: 0, kind: atk.tele || 'circle', a, x: atk.tele === 'circle' || atk.tele === 'nova' ? (atk.kind === 'slam' ? m.x : p.x) : m.x, y: atk.tele === 'circle' || atk.tele === 'nova' ? (atk.kind === 'slam' ? m.y : p.y) : m.y, r: tpx(atk.radius, 60) * (m.def.size > 50 ? 1.2 : 1), len: tpx(atk.len, 160), arc: atk.arc ? (atk.arc > 6.3 ? atk.arc * Math.PI / 180 : atk.arc) : 1.4, w: tpx(atk.width, 16) };
       m.bossCd = (atk.cd || 2) * (m.enraged ? 0.75 : 1); m.animT = 0; }
   }
 }

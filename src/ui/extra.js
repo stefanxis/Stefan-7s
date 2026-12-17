@@ -10,7 +10,7 @@ export function installExtra(ui) {
   const g = ui.g; let tab = 'paragon';
   ui.register('ascension', { title: 'win.ascension', w: 560, build(body) {
     const render = () => {
-      body.innerHTML = ''; const c = g.char; if (!c) return;
+      body.innerHTML = ''; const c = g.char; if (!c) return; ui.c2?.ascSummary?.(body);
       body.append(h('div', { class: 'ds-tabs' }, ...['paragon', 'awaken', 'prestige'].map(k => h('button', { class: 'ds-tab' + (tab === k ? ' on' : ''), text: ui.t('asc.' + k), onclick: () => { tab = k; render(); } }))));
       if (tab === 'paragon') {
         const pg = c.paragon || { lvl: 0, points: 0, alloc: {} };
@@ -41,6 +41,7 @@ export function installExtra(ui) {
     const ao = g.arenaOpts();
     body.append(h('h4', { text: ui.t('arena.diff') }), h('div', { class: 'ds-row' }, ...['easy', 'normal', 'hard'].map(d => h('button', { class: 'ds-btn sm' + (ao.diff === d ? ' on' : ''), id: 'ad-' + d, text: ui.t('arena.diff.' + d), onclick: () => { ao.diff = d; ui.close('arena'); ui.show('arena'); } }))),
       h('h4', { text: ui.t('arena.rules') }), ...[['noPotions', 'arena.rule.noPotions'], ['noSin', 'arena.rule.noSin'], ['lowHp', 'arena.rule.lowHp']].map(([k, key]) => h('label', { style: { display: 'block' } }, h('input', { type: 'checkbox', id: 'ar-' + k, checked: ao[k], onchange: e => { ao[k] = e.target.checked; } }), ' ' + ui.t(key))), h('p', { class: 'dim', text: ui.t('arena.ratingNote') }));
+    { const live = !!(g.sim && g.sim.raid); body.append(h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn big', id: 'am-raid', disabled: !live, text: ui.t('arena.raid') + (live ? ' ⚔' : ''), onclick: () => g.startArena('raid') }), h('span', { class: 'dim', text: ui.t('arena.raidDesc') }))); }
     for (const m of ['dummy', 'guildwar']) body.append(h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn big', id: 'am-' + m, text: ui.t('arena.' + m), onclick: () => g.startArena(m) }), h('span', { class: 'dim', text: ui.t('arena.' + m + 'Desc') })));
     body.append(h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn big', id: 'am-boss', text: ui.t('win.bossChallenge'), onclick: () => { ui.close('arena'); ui.show('bossChallenge'); } }), h('button', { class: 'ds-btn big', id: 'am-boards', text: ui.t('arena.boards'), onclick: () => ui.show('boards') })));
     body.append(h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn big', text: ui.t('arena.ladder'), onclick: () => ui.show('ladder') }), h('span', { class: 'dim', text: ui.t('ladder.hotkey') })));
@@ -61,9 +62,9 @@ export function installExtra(ui) {
       cols.append(left, right); body.append(cols);
     }; render(); return render; } });
   ui.register('arenaResult', { title: 'win.arenaResult', w: 420, pause: true, build(body, _, a) {
-    body.append(h('h3', { text: ui.t(a.win ? 'arena.victory' : 'arena.defeat') }), h('p', { text: `${ui.t('arena.' + a.mode)} — ${ui.t('arena.cleared')}: ${a.mode === 'survival' ? Math.max(0, a.wave - 1) : a.won}` }),
-      a.ratingDelta != null ? h('p', { text: `${ui.t('arena.rating')}: ${g.arenaRating()} (${a.ratingDelta >= 0 ? '+' : ''}${a.ratingDelta})` }) : null, h('p', { text: '◈ +' + a.reward }), a.summary ? h('p', { class: 'dim', text: a.summary }) : null,
-      h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn', text: ui.t('arena.again'), onclick: () => { ui.close('arenaResult'); g.startArena(a.mode); } }), h('button', { class: 'ds-btn', text: ui.t('arena.leave'), onclick: () => { ui.close('arenaResult'); g.loadMap('town', ARENA_ID); } })));
+    body.append(...[h('h3', { text: ui.t(a.win ? 'arena.victory' : 'arena.defeat') }), h('p', { text: `${ui.t('arena.' + a.mode)} — ${ui.t('arena.cleared')}: ${a.mode === 'survival' ? Math.max(0, a.wave - 1) : a.won}` }),
+      a.ratingDelta != null ? h('p', { text: `${ui.t('arena.rating')}: ${g.arenaRating()} (${a.ratingDelta >= 0 ? '+' : ''}${a.ratingDelta})` }) : null, h('p', { text: '◈ +' + a.reward }), (a.tokens != null && a.mode !== 'boss') || a.tokens ? h('p', { class: 'arena-tokens', text: `${ui.t('bc.tokens')}: +${a.tokens || 0}${a.tokenTotal != null ? ' (' + a.tokenTotal + ')' : ''}` }) : null, a.summary ? h('p', { class: 'dim', text: a.summary }) : null,
+      h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn', text: ui.t('arena.again'), onclick: () => { ui.close('arenaResult'); g.startArena(a.mode); } }), h('button', { class: 'ds-btn', text: ui.t('arena.leave'), onclick: () => { ui.close('arenaResult'); g.loadMap('town', ARENA_ID); } }))].filter(Boolean));
     return () => { }; } });
 }
 const ARENA_ID = 'colosseum_of_sins';

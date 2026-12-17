@@ -129,6 +129,8 @@ cast.mage_a25 = c => {
     draw(ctx, ox, oy, f, layer) {
       const t = f.t, fa = clamp((DUR - t) / .5), X = p.x - ox, Y = p.y - 8 - oy; ctx.globalAlpha = fa * .9;
       for (let j = 0; j < 2; j++) { const rx = 13 - j * 3, ry = 4.5 - j, sp = (j ? -1 : 1) * (14 + j * 3), a0 = t * sp; for (let s = 0; s < 3; s++) { const st = a0 + s * TAU / 3; for (let q = 0; q < 14; q++) { const a = st + q * .07, front = Math.sin(a) > 0; if ((layer === 'front') !== front) continue; ctx.fillStyle = q > 9 ? WR[4] : q > 5 ? WR[3] : WR[2]; ctx.fillRect(Math.round(X + Math.cos(a) * rx), Math.round(Y + j * 5 + Math.sin(a) * ry), 1 + (q > 8), 1); } } }
+      if (layer === 'front') for (let i = 0; i < 3; i++) { const k = ((t * 1.6 + i / 3) % 1), yy = Y + 12 - k * 34, xx = X + (i - 1) * 7; ctx.globalAlpha = fa * Math.sin(k * Math.PI); for (let w = 0; w < 2; w++) { const cl = w ? WR[2] : WR[4]; pline(ctx, xx - 5, yy + 4 + w * 3, xx, yy + w * 3, 1, cl); pline(ctx, xx + 5, yy + 4 + w * 3, xx, yy + w * 3, 1, cl); } }
+      if (layer === 'back') { ctx.globalAlpha = fa * .5; pring(ctx, X, Y + 11, 16, WR[3], 1, 2, 8, t * 6, t * 6 + 2.4, 1); pring(ctx, X, Y + 11, 16, WR[3], 1, 2, 8, t * 6 + Math.PI, t * 6 + Math.PI + 2.4, 1); }
       ctx.globalAlpha = 1; } });
 };
 
