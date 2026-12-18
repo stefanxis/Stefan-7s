@@ -2,6 +2,7 @@ import { portraitRect, frameRect } from '../art/sprites.js';
 import * as MS from '../systems/mastery.js';
 // Core gameplay windows: inventory/equipment, character stats, skills + loadouts, sin menu.
 import { h, RCOL, RNAME } from './core.js';
+import { createSelector } from './invsel_ui.js';
 import { getGameData } from '../systems/data.js';
 import { describeItem, itemPower, isEquipType, durPct } from '../systems/loot.js';
 import { SLOTS } from '../systems/inventory.js';
@@ -49,7 +50,7 @@ export function installWindows(ui) {
   };
   // ---------- inventory + equipment --------------------------------------------------------------------------------
   ui.register('inventory', { title: 'win.inventory', w: 820, build(body) {
-    let sel = -1, filter = '', search = ''; const c = () => g.char;
+    let sel = -1, filter = '', search = ''; const c = () => g.char; const hidden = new Set(); const SX = createSelector({ g, ui, visible: i => !hidden.has(i), onChange: () => render() }); const selTools = h('div'), selFoot = h('div');
     const grid = h('div', { class: 'inv-grid', role: 'grid' }), eqEl = h('div', { class: 'eq-grid' }), info = h('div', { class: 'inv-info' }), bar = h('div', { class: 'inv-bar ds-row' });
     const si = h('input', { class: 'ds-input', placeholder: ui.t('ui.search'), 'aria-label': 'Search', oninput: e => { search = e.target.value; render(); } });
     const tabs = h('div', { class: 'ds-tabs' }); const cats = ['all', 'equipment', 'potion', 'material', 'misc'];
@@ -58,12 +59,13 @@ export function installWindows(ui) {
     const sortB = h('button', { class: 'ds-btn', text: ui.t('ui.sort'), onclick: () => { c().inv.sort('type'); render(); } });
     const slotEl = (inst, onclick, extra = {}) => { const b = h('button', { class: 'ds-slot inv-slot' + (extra.cls || ''), 'data-r': inst?.rarity ?? '', onclick, oncontextmenu: extra.ctx }); if (inst) { const base = baseOf(inst); const ic = g.art.icon(base, inst, 32); const cv = h('canvas', { width: 32, height: 32 }); cv.getContext('2d').drawImage(ic, 0, 0, 32, 32); b.style.setProperty('--rc', RCOL[inst.rarity || 0]); b.classList.add('has'); b.append(cv); if (inst.qty > 1) b.append(h('span', { class: 'cnt', text: inst.qty })); if (inst.enh) b.append(h('span', { class: 'enh', text: '+' + inst.enh })); if (extra.locked) b.append(h('span', { class: 'lock', text: '🔒' })); if (base && isEquipType(base.type)) { const f = durPct(inst); b.append(h('span', { class: 'dur-bar' + (f <= 0 ? ' broken' : ''), title: Math.round(f * 100) + '%' }, h('i', { style: { width: Math.round(f * 100) + '%', background: f > 0.5 ? '#7fd05a' : f > 0.2 ? '#ffb02e' : '#ff4a4a' } }))); } ui.tipOn(b, () => ui.itemTip(inst, extra.cmp)); } else if (extra.label) b.append(h('span', { class: 'slot-label', text: extra.label })); return b; };
     const render = () => {
-      const inv = c().inv; grid.innerHTML = ''; const matches = new Set(search ? inv.find(search, g.lang) : []);
-      inv.slots.forEach((inst, i) => { if (inst) { const b = baseOf(inst); if (filter && catOf(b) !== filter) { grid.append(h('div', { class: 'ds-slot inv-slot dim' })); return; } if (search && !matches.has(i)) { grid.append(h('div', { class: 'ds-slot inv-slot dim' })); return; } }
-        const cmpItem = inst && slotFor(inst) ? c().equip.get(slotFor(inst)) : null; grid.append(slotEl(inst, () => { sel = sel === i ? -1 : i; showInfo(); render(); }, { cls: sel === i ? ' sel' : '', locked: inst && inv.isLocked(i), cmp: cmpItem, ctx: e => { e.preventDefault(); if (inst) { sel = i; showInfo(); itemMenu(e, i); } } })); });
+      const inv = c().inv; grid.innerHTML = ''; hidden.clear(); const matches = new Set(search ? inv.find(search, g.lang) : []);
+      inv.slots.forEach((inst, i) => { if (inst) { const b = baseOf(inst); if (filter && catOf(b) !== filter) { hidden.add(i); grid.append(h('div', { class: 'ds-slot inv-slot dim' })); return; } if (search && !matches.has(i)) { hidden.add(i); grid.append(h('div', { class: 'ds-slot inv-slot dim' })); return; } }
+        const cmpItem = inst && slotFor(inst) ? c().equip.get(slotFor(inst)) : null; const sl = slotEl(inst, e => { if (SX.click(i, e)) return; sel = sel === i ? -1 : i; showInfo(); render(); }, { cls: sel === i ? ' sel' : '', locked: inst && inv.isLocked(i), cmp: cmpItem, ctx: e => { e.preventDefault(); if (inst) { sel = i; showInfo(); itemMenu(e, i); } } }); if (inst) { SX.mark(sl, i); SX.press(sl, i); } grid.append(sl); });
       eqEl.innerHTML = ''; for (const s of SLOTS) { const inst = c().equip.get(s); eqEl.append(h('div', { class: 'eq-cell eq-' + s }, slotEl(inst, () => { if (inst) { const r = unequip(s); render(); } }, { label: SLOT_LABEL[s][0], cls: ' eq', ctx: e => { e.preventDefault(); if (inst) ui.ctxMenu(e, [{ text: ui.t('ui.unequip') !== 'ui.unequip' ? ui.t('ui.unequip') : (g.lang === 'th' ? 'ถอด' : 'Unequip'), fn: () => { unequip(s); render(); } }]); } }), h('small', { text: ui.t('slot.' + s) }))); }
       const wt = inv.totalWeight(); bar.innerHTML = ''; bar.append(h('span', { class: 'ds-meter', text: `${ui.t('ui.weight')} ${wt}/${inv.maxWeight}` }), h('span', { class: 'ds-meter', text: `${ui.t('ui.slots')} ${inv.size - inv.freeSlots()}/${inv.size}` }), h('span', { class: 'ds-meter gold', text: '◈ ' + c().gold }), h('span', { class: 'ds-meter', style: { color: '#c9a0ff' }, text: `◆ ${T('Essence', 'แก่น')} ${Object.entries(c().materials || {}).filter(([k]) => k.startsWith('sinmat_')).reduce((a, [, v]) => a + v, 0)}` }), h('button', { class: 'ds-btn sm', text: T('Rarity', 'ระดับ'), onclick: () => ui.show('statusguide') }), h('span', { class: 'rar-legend' }, ...RCOL.map((col, i) => h('i', { title: `${RNAME[i].en} // ${RNAME[i].th}`, style: { background: col } }))));
       { const imp = h('div', { class: 'imp-row' }, h('b', { text: '🔒 ' + T('IMPORTANT ITEMS', 'ไอเทมสำคัญ') + ':' })); let k = 0; inv.slots.forEach((inst, i) => { if (inst && inv.isLocked(i)) { k++; imp.append(slotEl(inst, () => { sel = i; showInfo(); render(); }, { cls: ' eq', locked: true })); } }); for (let j = k; j < 3; j++) imp.append(h('div', { class: 'ds-slot inv-slot dim', title: T('Right-click an item > Lock to protect it from selling/discarding', 'คลิกขวาไอเทม > ล็อก เพื่อกันขาย/ทิ้ง'), text: '🔒' })); bar.append(imp); }
+      selTools.replaceChildren(SX.toolbar()); selFoot.replaceChildren(SX.footer()); grid.classList.toggle('sel-mode', SX.mode);
       showInfo();
     };
     const slotFor = inst => { const b = baseOf(inst); if (b.type === 'ring') return c().equip.get('ring1') ? 'ring2' : 'ring1'; return SLOTS.includes(b.type) ? b.type : null; };
@@ -90,7 +92,8 @@ export function installWindows(ui) {
       act.append(h('button', { class: 'ds-btn danger', text: ui.t('ui.discard'), onclick: () => { const ck = c().inv.canSellOrDelete(sel); if (!ck.ok) { ui.toast(ui.t('err.' + ck.reason), 'bad'); return; } ui.confirm(ui.t('ui.confirmDiscard') + ' ' + iname(inst) + '?', () => { c().inv.discard(sel); sel = -1; render(); }, { danger: true }); } }));
       info.append(act);
     };
-    body.append(h('div', { class: 'inv-layout' }, h('div', { class: 'inv-left' }, h('div', { class: 'ds-row' }, tabs, si, sortB), grid, bar), h('div', { class: 'inv-right' }, eqEl, info)));
+    body.append(h('div', { class: 'inv-layout' }, h('div', { class: 'inv-left' }, h('div', { class: 'ds-row' }, tabs, si, sortB), selTools, grid, selFoot, bar), h('div', { class: 'inv-right' }, eqEl, info)));
+    body.addEventListener('keydown', e => SX.key(e), true);
     render(); return render;
   } });
 
@@ -98,7 +101,7 @@ export function installWindows(ui) {
   ui.register('character', { title: 'win.character', w: 640, build(body) {
     const render = () => {
       body.innerHTML = ''; const c = g.char, st = c.stats; if (!st) return; const cd = D().CLASS_DEFS[c.cls], sd = D().SIN_DEFS[c.sin];
-      const pcv = h('canvas', { class: 'ch-port', width: 48, height: 48 }); try { const sh = g.charSheet(); if (sh) { const x = pcv.getContext('2d'); x.imageSmoothingEnabled = false; const r = portraitRect(sh.meta); x.drawImage(sh.canvas, r.sx, r.sy, r.sw, r.sh, 0, 0, 48, 48); } } catch (e) { }
+      const pcv = h('canvas', { class: 'ch-port', width: 48, height: 48 }); try { const sh = g.charSheet(); if (sh) { const x = pcv.getContext('2d'); x.imageSmoothingEnabled = false; const r = portraitRect(sh.meta); x.drawImage(r.cv || sh.canvas, r.sx, r.sy, r.sw, r.sh, 0, 0, 48, 48); } } catch (e) { }
       body.append(h('div', { class: 'ch-head' }, pcv, h('b', { text: c.name }), h('span', { text: ` Lv ${c.lvl} ${ui.name(cd.name)} · ${ui.name(sd.name)}` })), h('div', { class: 'ds-meter', text: `${ui.t('ui.points')}: ${c.points || 0}` }));
       { const pi = g.prestigeInfo?.(), pg = c.paragon || { lvl: 0 };
         const resetCost = 100 * c.lvl, spent = Object.values(c.alloc || {}).reduce((a, b) => a + b, 0);

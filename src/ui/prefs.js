@@ -8,7 +8,7 @@ import { DEFAULT_KEYS } from '../game/input.js';
 /** Every remappable action, grouped for the controls grid. `hotbar` is an array of 10 codes. */
 export const KEY_GROUPS = [
   { id: 'move', actions: ['up', 'down', 'left', 'right', 'dodge', 'interact'] },
-  { id: 'combat', actions: ['potion1', 'potion2', 'swap', 'lock', 'lockPrio', 'loadout', 'preset'] },
+  { id: 'combat', actions: ['potion1', 'potion2', 'swap', 'lock', 'lockPrio', 'loadout', 'preset', 'autofarm'] },
   { id: 'hotbar', actions: ['hotbar'] },
   { id: 'windows', actions: ['inventory', 'character', 'skills', 'sin', 'map', 'quests', 'codex', 'crafting', 'mercenary', 'guild', 'ascension', 'world', 'ladder', 'merccmd', 'combatlog'] },
   { id: 'system', actions: ['menu', 'chat'] },

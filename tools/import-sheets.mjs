@@ -42,29 +42,87 @@ for (const g of spec.genders) {
   SET[g] = { ax: fx.reduce((a, b) => a + b) / fx.length, ay: ys[ys.length >> 1], k: spec.charHeight / idleH }; // k = game px per REF unit
   console.log(cls, g, 'anchor', SET[g].ax.toFixed(0), SET[g].ay.toFixed(0), 'scale', SET[g].k.toFixed(4));
 }
+// ---- pipeline knobs. Goal: pixel-crisp output. (1) area-average to the game cell from a 8x8 sub-sample grid, (2) hard alpha threshold (no semi-transparent edge pixels),
+// (3) unsharp mask over opaque neighbours (edges between colour areas regain their step), (4) colour lift + 5-bit quantise, (5) 1px dark edge tone on the silhouette,
+// (6) palette reduction to PAL colours with no dithering (flat colour areas).
+const ALPHA_T = +(process.env.ALPHA_T ?? 0.45), SHARP = +(process.env.SHARP ?? 0.5), OUTLINE = +(process.env.OUTLINE ?? 1), PAL = +(process.env.PAL ?? 32), N = +(process.env.N ?? 8);
 const q = (v) => { const r = Math.round(v / 8) * 8; return Math.max(0, Math.min(255, r)); };
-// averaging over ~15 source px darkens/greys the art; restore punch with a mild saturation + contrast lift before quantising
+// averaging over many source px darkens/greys the art; restore punch with a mild saturation + contrast lift before quantising
 const lift = (R, G, B) => { const m = (R + G + B) / 3, S = 1.32, C = 1.12; const f = (v) => (m + (v - m) * S - 118) * C + 118 + 6; return [f(R), f(G), f(B)]; };
-for (const g of spec.genders) for (const sh of Object.keys(spec.src)) {
-  const { ax: ANCHOR_X, ay: ANCHOR_Y, k } = SET[g];
-  const im = images[g + sh], sp = spec.src[sh], cs = im.w / sp.cols, u = cs / REF; // source px per REF unit
-  sp.rowDirs.forEach((dir, r) => { for (let c = 0; c < sp.cols; c++) {
-    const dst = lay.cell(g, sh, dir, c), N = 6;
-    for (let oy = 0; oy < S; oy++) for (let ox = 0; ox < S; ox++) {
-      let a = 0, R = 0, G = 0, B = 0;
-      for (let sy = 0; sy < N; sy++) for (let sx = 0; sx < N; sx++) {
-        const rx = ANCHOR_X + (ox + (sx + .5) / N - spec.pivot.x) / k, ry = ANCHOR_Y + (oy + (sy + .5) / N - spec.pivot.y) / k;
-        const px = Math.floor(rx * u), py = Math.floor(ry * u); if (px < 0 || py < 0 || px >= cs || py >= cs) continue;
-        const i = (((r * cs) + py) * im.w + c * cs + px) * 4, al = im.d[i + 3] / 255; a += al; R += im.d[i] * al; G += im.d[i + 1] * al; B += im.d[i + 2] * al;
-      }
-      if (a / (N * N) < 0.45 || !a) continue; const o = ((dst.y + oy) * lay.w + dst.x + ox) * 4;
-      const L = lift(R / a, G / a, B / a); out.data[o] = q(L[0]); out.data[o + 1] = q(L[1]); out.data[o + 2] = q(L[2]); out.data[o + 3] = 255;
+const lumOf = (R, G, B) => R * 0.3 + G * 0.59 + B * 0.11;
+
+/** reduce one source cell into a size x size block at (dx,dy) of buffer `buf` (width W). kk = target px per REF unit; (pvx,pvy) = where the feet anchor lands in the block. */
+function reduceCell(buf, W, dx, dy, size, g, sh, r, c, kk, pvx, pvy) {
+  const { ax, ay } = SET[g], im = images[g + sh], sp = spec.src[sh], cs = im.w / sp.cols, u = cs / REF;
+  for (let oy = 0; oy < size; oy++) for (let ox = 0; ox < size; ox++) {
+    let mr = 0, mg = 0, mb = 0, n = 0;
+    for (let sy = 0; sy < N; sy++) for (let sx = 0; sx < N; sx++) {
+      const rx = ax + (ox + (sx + .5) / N - pvx) / kk, ry = ay + (oy + (sy + .5) / N - pvy) / kk;
+      const px = Math.floor(rx * u), py = Math.floor(ry * u); if (px < 0 || py < 0 || px >= cs || py >= cs) continue;
+      const i = (((r * cs) + py) * im.w + c * cs + px) * 4; if (im.d[i + 3] < 128) continue; mr += im.d[i]; mg += im.d[i + 1]; mb += im.d[i + 2]; n++;
     }
-  } });
+    if (n / (N * N) < ALPHA_T) continue; const o = ((dy + oy) * W + dx + ox) * 4;
+    buf[o] = mr / n; buf[o + 1] = mg / n; buf[o + 2] = mb / n; buf[o + 3] = 255;
+  }
 }
+/** sharpen + lift + quantise + edge tone, per block */
+function polish(buf, W, blocks) {
+  const raw = Uint8ClampedArray.from(buf);
+  for (const { dx, dy, size: S } of blocks) {
+    const at = (x, y) => ((dy + y) * W + dx + x) * 4, has = (x, y) => x >= 0 && y >= 0 && x < S && y < S && raw[at(x, y) + 3] > 0;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const o = at(x, y); if (!raw[o + 3]) continue;
+      const nb = []; for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (has(x + ex, y + ey)) nb.push(at(x + ex, y + ey));
+      const col = [0, 0, 0]; for (let ch = 0; ch < 3; ch++) { let v = raw[o + ch]; if (nb.length) { const m = nb.reduce((a, o2) => a + raw[o2 + ch], 0) / nb.length; v += (v - m) * SHARP; } col[ch] = v; }
+      const L = lift(col[0], col[1], col[2]); buf[o] = q(L[0]); buf[o + 1] = q(L[1]); buf[o + 2] = q(L[2]);
+    }
+    if (OUTLINE) { const sh2 = Uint8ClampedArray.from(buf); // snapshot after sharpen so neighbours are not tinted twice
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        if (!has(x, y) || (has(x - 1, y) && has(x + 1, y) && has(x, y - 1) && has(x, y + 1))) continue;
+        const o = at(x, y), R = sh2[o], G = sh2[o + 1], B = sh2[o + 2], l = lumOf(R, G, B); if (l < 70) continue;
+        const f = Math.max(0.32, 0.5 - (l - 70) / 600); buf[o] = q(R * f); buf[o + 1] = q(G * f); buf[o + 2] = q(B * f);
+      } }
+  }
+}
+/** weighted median-cut + k-means palette reduction, no dithering */
+function reducePalette(buf, pal) {
+  if (!(pal > 0)) return; const cnt = new Map(); for (let i = 0; i < buf.length; i += 4) if (buf[i + 3]) { const k2 = (buf[i] << 16) | (buf[i + 1] << 8) | buf[i + 2]; cnt.set(k2, (cnt.get(k2) || 0) + 1); }
+  const pts = [...cnt].map(([k2, n]) => ({ c: [k2 >> 16, (k2 >> 8) & 255, k2 & 255], n })); if (pts.length <= pal) return;
+  const tn = (b) => b.reduce((a, p) => a + p.n, 0), rangeOf = (b, ch) => { let mn = 255, mx = 0; for (const p of b) { mn = Math.min(mn, p.c[ch]); mx = Math.max(mx, p.c[ch]); } return mx - mn; };
+  let boxes = [pts];
+  while (boxes.length < pal) {
+    let bi = -1, bv = 0; boxes.forEach((b, i) => { if (b.length < 2) return; const v = Math.max(rangeOf(b, 0), rangeOf(b, 1), rangeOf(b, 2)) * Math.sqrt(tn(b)); if (v > bv) { bv = v; bi = i; } }); if (bi < 0) break;
+    const b = boxes[bi]; let ch = 0; for (let c2 = 1; c2 < 3; c2++) if (rangeOf(b, c2) > rangeOf(b, ch)) ch = c2; b.sort((a, c2) => a.c[ch] - c2.c[ch]);
+    let acc = 0, cut = 1; const t = tn(b); for (let i = 0; i < b.length; i++) { acc += b[i].n; if (acc >= t / 2) { cut = Math.max(1, Math.min(b.length - 1, i + 1)); break; } }
+    boxes.splice(bi, 1, b.slice(0, cut), b.slice(cut));
+  }
+  let cen = boxes.map((b) => [0, 1, 2].map((ch) => b.reduce((a, p) => a + p.c[ch] * p.n, 0) / tn(b)));
+  const nearest = (p) => { let bi = 0, bd = 1e9; cen.forEach((c2, i) => { const d = (c2[0] - p.c[0]) ** 2 + (c2[1] - p.c[1]) ** 2 + (c2[2] - p.c[2]) ** 2; if (d < bd) { bd = d; bi = i; } }); return bi; };
+  for (let it = 0; it < 6; it++) { const sum = cen.map(() => [0, 0, 0, 0]); for (const p of pts) { const bi = nearest(p); for (let ch = 0; ch < 3; ch++) sum[bi][ch] += p.c[ch] * p.n; sum[bi][3] += p.n; } cen = cen.map((c2, i) => (sum[i][3] ? [sum[i][0] / sum[i][3], sum[i][1] / sum[i][3], sum[i][2] / sum[i][3]] : c2)); }
+  const map = new Map(); for (const p of pts) map.set((p.c[0] << 16) | (p.c[1] << 8) | p.c[2], cen[nearest(p)].map(Math.round));
+  for (let i = 0; i < buf.length; i += 4) if (buf[i + 3]) { const m = map.get((buf[i] << 16) | (buf[i + 1] << 8) | buf[i + 2]); buf[i] = m[0]; buf[i + 1] = m[1]; buf[i + 2] = m[2]; }
+}
+
+// ---- main atlas: every (gender, sheet, facing, column) cell at game size
+const blocks = [];
+for (const g of spec.genders) for (const sh of Object.keys(spec.src)) {
+  const sp = spec.src[sh];
+  sp.rowDirs.forEach((dir, r) => { for (let c = 0; c < sp.cols; c++) { const dst = lay.cell(g, sh, dir, c); reduceCell(out.data, lay.w, dst.x, dst.y, S, g, sh, r, c, SET[g].k, spec.pivot.x, spec.pivot.y); blocks.push({ dx: dst.x, dy: dst.y, size: S }); } });
+}
+polish(out.data, lay.w, blocks); reducePalette(out.data, PAL);
 // warn when a frame (long weapon, raised bow...) reaches the cell border (it would be clipped)
 { let bad = 0; for (let cy = 0; cy < lay.h / S; cy++) for (let cx = 0; cx < lay.cols; cx++) { let hit = false; for (let i = 0; i < S; i++) for (const [x, y] of [[i, 0], [0, i], [S - 1, i]]) if (out.data[(((cy * S + y) * lay.w) + cx * S + x) * 4 + 3]) hit = true; if (hit) { bad++; console.warn('  cell touches border:', cls, 'atlas row', cy, 'col', cx); } } if (bad) console.warn(bad, 'clipped cells -> enlarge spec.cell or lower charHeight'); }
 const pack = CS.encodePack(out.data, lay.w, lay.h);
-const file = path.join(root, 'src/art/custom-data', cls + '.js');
+
+// ---- hi-res atlas for UI: big create-screen preview (3x body, one cell per facing, idle) and 48px HUD/window/card portrait (2x body, head + chest)
+const hl = CS.hiLayout(spec), hout = createCanvas(hl.w, hl.h).getContext('2d').createImageData(hl.w, hl.h), hblocks = [];
+for (const g of spec.genders) {
+  const put = (cell, kmul, pvx, pvy) => { reduceCell(hout.data, hl.w, cell.x, cell.y, cell.size, g, 'walk', cell.row ?? 0, 1, SET[g].k * kmul, pvx, pvy); hblocks.push({ dx: cell.x, dy: cell.y, size: cell.size }); };
+  spec.dirs.forEach((dir, di) => { const cell = hl.preview(g, dir); put({ ...cell, row: spec.src.walk.rowDirs.indexOf(dir) }, hl.previewMul, cell.size / 2, cell.size - 4); });
+  const pc = hl.portrait(g); put({ ...pc, row: 0 }, hl.portraitMul, pc.size / 2, 4 + Math.round(spec.charHeight * hl.portraitMul));
+}
+polish(hout.data, hl.w, hblocks); reducePalette(hout.data, PAL + 16);
+pack.hi = CS.encodePack(hout.data, hl.w, hl.h);
+const file = process.env.OUTFILE || path.join(root, 'src/art/custom-data', cls + '.js');
 fs.writeFileSync(file, `// GENERATED by tools/import-sheets.mjs from the artist's hand-made ${cls} sheets. Do not edit.\nexport default ${JSON.stringify(pack)};\n`);
 console.log('wrote', file, (fs.statSync(file).size / 1024).toFixed(1) + ' KB');

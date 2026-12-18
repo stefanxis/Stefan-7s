@@ -1,5 +1,6 @@
 // Procedural map builder: MapDef -> runtime grid (classes, solidity, props, spawns, portals). Deterministic by map seed.
 import { rng, hashStr } from '../core/rng.js';
+import { planTown } from './townplan.js';
 
 export const TS = 16;
 export const C = { FLOOR: 0, WALL: 1, WATER: 2, LAVA: 3, PATH: 4, DOOR: 5, ACCENT: 6 };
@@ -51,26 +52,11 @@ export function buildMap(def, opts = {}) {
   let start = { x: (w / 2) | 0, y: (h / 2) | 0 };
   const rooms = [];
 
+  let buildings = [];
   if (def.kind === 'city') {
-    // walled plaza town with cobbled paths, buildings, fountain, NPC spots
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) set(x, y, C.FLOOR, false);
-    const cx = (w / 2) | 0, cy = (h / 2) | 0, F = Math.max(1, w / 64), S = v => Math.round(v * F); // F: town scale vs the original 64-wide layout
-    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2) set(x, y, C.WALL, true);
-    for (let x = 2; x < w - 2; x++) { for (let k = -1; k <= 1; k++) set(x, cy + k, C.PATH, false); }
-    for (let y = 2; y < h - 2; y++) { for (let k = -1; k <= 1; k++) set(cx + k, y, C.PATH, false); }
-    for (let y = cy - S(5); y <= cy + S(5); y++) for (let x = cx - S(6); x <= cx + S(6); x++) if (Math.hypot((x - cx) / S(6), (y - cy) / S(5)) < 1) set(x, y, C.PATH, false);
-    addProp('fountain', cx, cy + 1, { solid: { w: 24, h: 12 } });
-    // outer districts: a ring of extra houses and market stalls on the avenues (only when the town is bigger than the original)
-    const extraHouses = F > 1.2 ? [[-28, -16], [-20, -17], [20, -17], [28, -16], [-28, 16], [-20, 17], [20, 17], [28, 16], [-36, -8], [36, -8], [-36, 8], [36, 8], [-14, -20], [14, -20], [-14, 20], [14, 20]].map(([dx, dy], i) => [Math.round(dx * F / 1.75), Math.round(dy * F / 1.75), 'house-' + (1 + i % 3)]) : [];
-    const houses = [[-14, -8, 'house-1'], [-6, -9, 'house-2'], [6, -9, 'house-3'], [14, -8, 'house-1'], [-14, 8, 'house-2'], [-6, 9, 'house-3'], [6, 9, 'house-1'], [14, 8, 'house-2']].map(([dx, dy, k]) => [S(dx), S(dy), k]).concat(extraHouses);
-    houses.forEach(([dx, dy, k]) => addProp(k, cx + dx, cy + dy, { solid: { w: 48, h: 28 } }));
-    [['anvil', -10, -3], ['stall', 10, -3], ['stall', -10, 3], ['stall', 10, 3], ['altar', 0, -11], ['well', 0, 12]].forEach(([k, dx, dy]) => addProp(k, cx + S(dx), cy + S(dy), { solid: { w: 14, h: 8 } }));
-    for (let i = 0, nl = Math.round(14 * F * F); i < nl; i++) { const x = R.int(4, w - 5), y = R.int(4, h - 5); if (cls[x + y * w] === C.FLOOR && !solid[x + y * w]) addProp(R.pick(['lamp', 'barrel', 'crate', 'banner']), x, y, { solid: { w: 8, h: 6 } }); }
-    start = { x: cx, y: cy - 3 };
-    // NPC slots: around the plaza; engine assigns by NPCS order
-    const slots = [[-9, -5], [9, -5], [-9, 5], [9, 5], [-4, -7], [4, -7], [-4, 7], [4, 7], [-13, 0], [13, 0], [0, -6], [0, 6], [-7, 0], [7, 0], [0, 9]];
-    slots.forEach(([dx, dy]) => npcs.push({ x: cx + S(dx), y: cy + S(dy) }));
-    def._cityCenter = { x: cx, y: cy };
+    // walled hexagonal town (see townplan.js): plaza + fountain, boulevard, lanes, building blocks, NPC doors
+    const T = planTown({ w, h, R, cls, solid, addProp, set });
+    start = T.start; T.slots.forEach(s => npcs.push({ x: s.x, y: s.y, id: s.id })); buildings = T.buildings; def._cityCenter = T.center;
   } else if (opts.dungeon) {
     // rasterize dungeon rooms/edges into a grid
     const d = opts.dungeon; solid.fill(1); cls.fill(C.WALL);
@@ -119,7 +105,7 @@ export function buildMap(def, opts = {}) {
 
   // keep only region reachable from start
   const seen = flood(solid, w, h, start.x, start.y);
-  if (!opts.dungeon) for (let i = 0; i < w * h; i++) if (!solid[i] && !seen[i]) { cls[i] = C.WALL; solid[i] = 1; }
+  if (!opts.dungeon && def.kind !== 'city') for (let i = 0; i < w * h; i++) if (!solid[i] && !seen[i]) { cls[i] = C.WALL; solid[i] = 1; }
   // ensure portals reachable (carve straight toward start if not)
   const valid = new Set(); // reachable floor list for spawns
   const floors = []; for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (!solid[x + y * w] && seen[x + y * w]) floors.push([x, y]);
@@ -148,7 +134,7 @@ export function buildMap(def, opts = {}) {
      if (!opts.dungeon) clear(wx, wy, 2); addProp('portal', wx, wy, { interactive: true, solid: { w: 10, h: 6 }, waypoint: true }); }
   // spawn points: reachable floor away from start/portals
   const spawnPoints = floors.filter(([x, y]) => !solid[x + y * w] && !occupied[x + y * w] && !near(x, y, 9) && cls[x + y * w] !== C.DOOR).map(([x, y]) => ({ x: x * TS + 8, y: y * TS + 8 }));
-  return { id: def.id, def, w, h, cls, solid, vr, props: props.filter(p => !p.hidden), portals, npcs, start: { x: start.x * TS + 8, y: start.y * TS + 8 }, spawnPoints, rooms, dungeon: opts.dungeon || null };
+  return { id: def.id, def, w, h, cls, solid, vr, props: props.filter(p => !p.hidden), portals, npcs, buildings, start: { x: start.x * TS + 8, y: start.y * TS + 8 }, spawnPoints, rooms, dungeon: opts.dungeon || null };
 }
 
 export const tileSolid = (m, tx, ty) => tx < 0 || ty < 0 || tx >= m.w || ty >= m.h || m.solid[tx + ty * m.w] === 1;

@@ -3,7 +3,7 @@ export const DEFAULT_KEYS = {
   up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', dodge: 'Space', interact: 'KeyF',
   inventory: 'KeyI', character: 'KeyC', skills: 'KeyK', sin: 'KeyN', map: 'KeyM', quests: 'KeyJ', codex: 'KeyB',
   crafting: 'KeyU', mercenary: 'KeyH', guild: 'KeyG', ascension: 'KeyP', menu: 'Escape', lock: 'Tab', chat: 'Enter', potion1: 'KeyQ', potion2: 'KeyE',
-  swap: 'KeyR', loadout: 'KeyX', lockPrio: 'KeyT', preset: 'KeyV', world: 'KeyO', ladder: 'KeyL', merccmd: 'KeyY', combatlog: 'KeyZ', hotbar: ['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0'],
+  swap: 'KeyR', loadout: 'KeyX', lockPrio: 'KeyT', preset: 'KeyV', world: 'KeyO', ladder: 'KeyL', merccmd: 'KeyY', combatlog: 'KeyZ', autofarm: 'F6', hotbar: ['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0'],
 };
 export class Input {
   constructor(target) {

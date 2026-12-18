@@ -18,6 +18,8 @@ import { installSpawn } from './game/spawn.js';
 import { installWorldPlay } from './game/worldplay.js';
 import { installBotPlay } from './game/botplay.js';
 import { installGapPlay } from './game/gapplay.js';
+import { installAutoFarm } from './game/autofarm.js';
+import { installAutoUI } from './ui/auto_ui.js';
 import { installWorldNews } from './ui/worldnews.js';
 import { versionString } from './systems/worldfx.js';
 import { installTutorial } from './ui/tutorial.js';
@@ -60,7 +62,7 @@ function boot() {
   let kit = null; try { kit = buildUIKit(); } catch (e) { console.warn('uikit', e); }
   const app = document.getElementById('app'); const canvas = h('canvas', { id: 'game', tabindex: 0 }); app.append(canvas);
   installRender(Game); installGlue(Game); installAdmin(Game); installDungeon(Game); installSinPlus(Game); installArena(Game); installSpawn(Game); installWP4(Game);
-  installWorldPlay(Game); installBotPlay(Game); installGapPlay(Game); // WP5: weather/events/raid/ambient/death/merc orders (needs render + glue installed first)
+  installWorldPlay(Game); installBotPlay(Game); installGapPlay(Game); installAutoFarm(Game); // WP5: weather/events/raid/ambient/death/merc orders (needs render + glue installed first)
   installEnding(Game); installAchFeed(Game); installAudio(Game); installPerf(Game); // WP6b: adaptive quality, interpolation, debug overlay (wraps render/step/frame/applySettings/setupAdmin)
   const g = new Game(canvas); g.i18n = t; window.__g = g; g.art = createArt(); g.hasProp = k => g.art.hasProp(k); g.setupArt(g.art);
   const ui = new UI(app, g); g.ui = ui; installWindows(ui); installWorldWindows(ui); installTown(ui); installSystem(ui); installExtra(ui); installDungeonUI(ui);
@@ -68,7 +70,7 @@ function boot() {
   installGlyphIcons(app); // procedural vector icons replace every unicode/emoji glyph in the DOM
   g.hud = new Hud(ui); g.hud.setVisible(false); installTutorial(g, ui);
   installPresentation(g, ui); // WP6a: colour-blind filter, graphics opts, HUD layout, combat log, loot rules, reticle, presets window, tabbed settings
-  installEndingUI(ui); installConcept2(ui); // concept-art pass (systems 15-28): bilingual titles + concept panels
+  installEndingUI(ui); installConcept2(ui); installAutoUI(ui); // concept-art pass (systems 15-28): bilingual titles + concept panels
   g.setupStorage(); g.setupAdmin(); g.setupAudio();
   g.sinColors = { pride: '#ffd84a', greed: '#4ade80', lust: '#ff6ab0', envy: '#3ecf8e', gluttony: '#c98a3c', wrath: '#ff3a2a', sloth: '#6a8cff' };
   // resize

@@ -68,7 +68,8 @@ export function townPlan(a, rnd, o = {}) {
 export function townPois(map, npcs, TS = 16) {
   const pois = [];
   for (const n of npcs || []) if (!n.adv && n.def) pois.push({ id: 'npc:' + (n.def.id || n.id), kind: 'npc', npc: n.def.id || n.id, x: n.x, y: n.y + 10 });
-  for (const p of map.props || []) if (['fountain', 'anvil', 'stall', 'altar', 'well'].includes(p.kind)) pois.push({ id: 'prop:' + p.kind + ':' + (p.tx ?? 0) + ',' + (p.ty ?? 0), kind: 'prop', prop: p.kind, x: p.x, y: p.y + 10 });
+  const ALIAS = { 'bld-fountain': 'fountain', 'bld-stall': 'stall' }; // town buildings (townplan.js) keep the old prop names for bot routines
+  for (const p of map.props || []) { const k = ALIAS[p.kind] || p.kind; if (['fountain', 'anvil', 'stall', 'altar', 'well'].includes(k)) pois.push({ id: 'prop:' + k + ':' + (p.tx ?? 0) + ',' + (p.ty ?? 0), kind: 'prop', prop: k, x: p.x, y: p.y + (p.kind === 'bld-fountain' ? 40 : 10) }); }
   for (const q of map.portals || []) pois.push({ id: 'gate:' + q.to, kind: 'gate', to: q.to, x: q.x * TS + TS / 2, y: q.y * TS + TS / 2 });
   return pois;
 }

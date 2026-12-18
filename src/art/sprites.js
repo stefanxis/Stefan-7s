@@ -57,7 +57,7 @@ export function frameRect(meta, dir, anim, frame = 0) {
 }
 
 /** Source rect for a small portrait (HUD, windows, class cards): the full cell, or the sheet's portrait crop. */
-export function portraitRect(meta) { const p = meta.portrait; return p ? { sx: p.x, sy: p.y, sw: p.w, sh: p.h } : { sx: 0, sy: 0, sw: meta.fw, sh: meta.fh }; }
+export function portraitRect(meta) { const p = meta.portrait; return p ? { sx: p.x, sy: p.y, sw: p.w, sh: p.h, abs: !!p.abs, cv: p.abs ? meta.uiCanvas : null } : { sx: 0, sy: 0, sw: meta.fw, sh: meta.fh }; }
 
 /** Build the 8 facings of one frame from the three natively drawn ones (down, up, side=right). */
 function eightWay(draw, post, anim, f, n, native) {

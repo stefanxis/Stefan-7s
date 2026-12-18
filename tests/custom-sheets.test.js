@@ -16,7 +16,7 @@ test('archer spec: atlas matches the embedded pack, anims reference existing sou
   for (const a of spec.anims) for (const [sheet, col] of a.cells) { assert.ok(spec.src[sheet]); assert.ok(col < spec.src[sheet].cols); }
   assert.deepEqual(spec.dirs, ['down', 'left', 'right', 'up']);
   assert.ok(!spec.anims.some((a) => a.name === 'death'));
-  assert.ok(spec.pack.rle.length < 160000, 'embedded pack stays small');
+  assert.ok(spec.pack.rle.length + spec.pack.hi.rle.length < 230000, 'embedded pack stays small');
   const px = decodePack(spec.pack); let n = 0; for (let i = 3; i < px.length; i += 4) if (px[i]) n++;
   assert.ok(n > 8000);
 });

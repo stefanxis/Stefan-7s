@@ -10,14 +10,14 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 // ramps are dark -> light
 export const BIOME_CFG = {
   city: {
-    floor: { style: 'cobble', rp: ['#2c2c36', '#3e3e4a', '#525260', '#6a6a7a', '#86869a'] },
-    path: { style: 'flag', rp: ['#40332a', '#5c4a3a', '#76624e', '#917c66', '#ae9a82'] },
+    floor: { style: 'flag', rp: ['#625240', '#7c6a56', '#948068', '#ac9880', '#c6b49a'] }, // town: warm flagstone of the building blocks
+    path: { style: 'cobble', rp: ['#6e6a62', '#8a857a', '#a8a294', '#c4beac', '#e0dac6'] }, // light cobblestone plaza and roads
     wall: { style: 'brick', rp: ['#2e1816', '#4c2822', '#6c382e', '#8e5042', '#b06c58'] },
     top: { rp: ['#22243a', '#323650', '#444a6c', '#5a6288', '#7882aa'], style: 'slate' },
     water: ['#1a3250', '#27507a', '#3a74a0', '#5a9cc4', '#a8d4ec'],
     haz: { name: 'sewer', rp: ['#14200e', '#24381a', '#3a5a22', '#5e8a30', '#a6d04a'], glow: '#9ae03a' },
     door: ['#2a1a10', '#4a2e1a', '#6a4426', '#8a5e34', '#aa7a48'],
-    accents: ['coin', 'weeds', 'pebbles', 'puddle', 'flowerRed', 'crack', 'leaf', 'rubble'],
+    accents: ['lawn', 'lawnTuft', 'lawn', 'lawnRed', 'lawn', 'lawnTuft', 'lawnYellow', 'lawn'], // town lawns (outside the walls and back yards)
     edgeRp: null,
   },
   forest: {
@@ -470,7 +470,11 @@ function stairsTile(P, cfg, s) {
 
 // ---------------------------------------------------------------- accents
 const px = (P, x, y, c) => P.set(x, y, c);
+const LAWN_RP = ['#2a5a24', '#3a7430', '#4a8e3a', '#62a84a', '#86c462'];
+const lawnBase = (P, r) => FLOOR.grass(P, LAWN_RP, r.int(1, 9999), r.int(0, 3));
 const ACC = {
+  lawn: (P, r) => lawnBase(P, r), lawnTuft: (P, r) => { lawnBase(P, r); ACC.tuft(P, r, { rp: LAWN_RP }); },
+  lawnRed: (P, r) => { lawnBase(P, r); flower(P, r, '#e03a4a', '#ffd84a'); }, lawnYellow: (P, r) => { lawnBase(P, r); flower(P, r, '#f6d23a', '#ff9a2a'); },
   flowerRed: (P, r) => flower(P, r, '#e03a4a', '#ffd84a'), flowerYellow: (P, r) => flower(P, r, '#f6d23a', '#ff9a2a'),
   flowerWhite: (P, r) => flower(P, r, '#f4f4ff', '#f6d23a'), flowerBlue: (P, r) => flower(P, r, '#4a7aff', '#fff'),
   tuft(P, r, f) { const x = r.int(3, 11), y = r.int(5, 12); for (const [dx, h] of [[-1, 3], [0, 4], [1, 3], [2, 2]]) { P.vline(x + dx, y - h, h, f.rp[3]); px(P, x + dx, y - h, f.rp[4]); } P.hline(x - 1, y, 4, f.rp[0]); },

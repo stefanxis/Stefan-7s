@@ -379,13 +379,16 @@ function frameIcon(P, rarity, framed = true) {
 }
 function shrink(P, size) {
   if (size === 32) return P;
-  if (size > 32 && size % 32 === 0) return P.resize(size, size);
+  if (size > 32) { // whole-number scale only (uneven nearest-neighbour duplication looks like blur); the remainder becomes transparent padding
+    const m = Math.floor(size / 32), big = m === 1 ? P : P.resize(32 * m, 32 * m); if (32 * m === size) return big;
+    const out = new Pix(size, size), o = (size - 32 * m) >> 1; for (let y = 0; y < 32 * m; y++) for (let x = 0; x < 32 * m; x++) { const p = big.get(x, y); if (p[3]) out.set(x + o, y + o, [p[0], p[1], p[2]], p[3]); } return out;
+  }
   const out = new Pix(size, size), k = 32 / size;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     let r = 0, g = 0, b = 0, a = 0, n = 0;
     for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) { const p = P.get(Math.floor(x * k + i), Math.floor(y * k + j)); r += p[0] * p[3]; g += p[1] * p[3]; b += p[2] * p[3]; a += p[3]; n++; }
-    if (a > 0) out.set(x, y, [r / a, g / a, b / a], Math.min(255, (a / n) * 1.15)); }
-  return size < 32 ? out : P.resize(size, size);
+    if (a > 0 && a / n >= 110) out.set(x, y, [r / a, g / a, b / a], 255); } // hard alpha: no half-transparent fringe pixels
+  return out;
 }
 
 function parseSkill(kind) {

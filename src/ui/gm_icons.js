@@ -23,5 +23,5 @@ const GOLD = '#ffd04a';
 /** gold-tinted uiicon canvas (trophy, crown, flame, cloud ...) for entries that have no sprite (titles, events, weather, achievements) */
 export const uiIcon = (name, size = 32, color = GOLD) => iconCanvas(name, size, color);
 export function classIcon(g, cls, size = 32) {
-  try { const s = g.sheet('char', cls + '|pride|sword|male', { gender: 'male', sin: 'pride', weaponType: 'sword', seed: 1 }); if (!s) return null; const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; const r = portraitRect(s.meta); x.drawImage(s.canvas, r.sx, r.sy, r.sw, r.sh, 0, 0, size, size); return c; } catch (e) { return null; }
+  try { const s = g.sheet('char', cls + '|pride|sword|male', { gender: 'male', sin: 'pride', weaponType: 'sword', seed: 1 }); if (!s) return null; const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; const r = portraitRect(s.meta); x.drawImage(r.cv || s.canvas, r.sx, r.sy, r.sw, r.sh, 0, 0, size, size); return c; } catch (e) { return null; }
 }

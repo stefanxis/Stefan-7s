@@ -67,7 +67,7 @@ export function installGlue(G) {
     if (n.type === 'npc') { if (n.npc.adv) { this.adventurerInteract(n.npc); return; } if (n.npc.caravan) { this.openCaravan(); return; } this.ui.show('npc', n.npc); return; }
     if (n.type === 'chest') { const pr = n.prop; if (pr.chest.opened) return; pr.chest.opened = true; this.fx('pickups/chest-open', pr.x, pr.y); const items = []; for (let i = 0; i < 2 + (this.rnd() * 3 | 0); i++) { try { items.push(...rollDrops({ id: 'chest', lvl: pr.chest.lvl, rank: 'champion', drops: [], family: 'chest' }, { mf: 0.3, lvl: pr.chest.lvl, data: getGameData() }, this.rnd, this.char.pity)); } catch (e) { } } if (!items.length) items.push(makeInstance(getGameData().ITEMS.find(i => i.type === 'potion')?.id, 2)); items.forEach(it => this.dropItem(it, pr.x + (this.rnd() - 0.5) * 20, pr.y + 8)); this.char.gold += pr.chest.lvl * 12; this.floatText(pr.x, pr.y - 20, '+' + pr.chest.lvl * 12 + 'g', '#ffd84a'); return; }
     if (n.type === 'altar' || n.type === 'portal' || n.type === 'waypoint') { this.ui.show('map'); return; }
-    if (n.type === 'fountain' || n.type === 'well') { this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp; this.fx('holy/heal', this.player.x, this.player.y); this.ui.toast(this.t('npc.healed')); }
+    if (n.type === 'fountain' || n.type === 'bld-fountain' || n.type === 'well') { this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp; this.fx('holy/heal', this.player.x, this.player.y); this.ui.toast(this.t('npc.healed')); }
   };
   // ----- mercenary -------------------------------------------------------------------------------------------------
   P.setMercenary = function (m) {

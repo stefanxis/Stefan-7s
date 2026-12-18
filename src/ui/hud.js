@@ -12,7 +12,7 @@ export class Hud {
     this.ui = ui; const g = ui.g; this.g = g; this.cache = {};
     const bar = (cls, label) => { const f = h('div', { class: 'ds-bar-fill ' + cls }), t = h('span', { class: 'ds-bar-text' }); return { root: h('div', { class: 'ds-bar ' + ({ sta: 'st', exp: 'xp' }[cls] || cls), 'data-label': label }, f, t), f, t }; };
     this.hp = bar('hp', 'HP'); this.mp = bar('mp', 'MP'); this.sta = bar('sta', 'ST'); this.exp = bar('exp', 'EXP'); this.sin = bar('sin', 'SIN');
-    this.portrait = h('canvas', { width: 32, height: 32, class: 'ds-portrait' }); this.nameEl = h('div', { class: 'hud-name' }); this.lvlEl = h('div', { class: 'hud-lvl' }); this.setEl = h('div', { class: 'hud-set', title: ui.t('p6.setTip') });
+    this.portrait = h('canvas', { width: 48, height: 48, class: 'ds-portrait' }); this.nameEl = h('div', { class: 'hud-name' }); this.lvlEl = h('div', { class: 'hud-lvl' }); this.setEl = h('div', { class: 'hud-set', title: ui.t('p6.setTip') });
     this.buffs = h('div', { class: 'hud-buffs' });
     this.left = h('div', { class: 'hud-left ds-panel' }, h('div', { class: 'hud-head' }, this.portrait, h('div', null, this.nameEl, this.lvlEl, this.setEl)), this.hp.root, this.mp.root, this.sta.root, this.sin.root, this.exp.root, this.buffs);
     // hotbar
@@ -82,7 +82,7 @@ export class Hud {
     this.tracker.style.display = ''; this.updateTracker();
   }
   expNeed(c) { return this.g.expNeed(c); }
-  drawPortrait() { const g = this.g, x = this.portrait.getContext('2d'); x.clearRect(0, 0, 32, 32); const s = g.charSheet(); if (s) { const r = portraitRect(s.meta); x.imageSmoothingEnabled = false; x.drawImage(s.canvas, r.sx, r.sy, r.sw, r.sh, 0, 0, 32, 32); } }
+  drawPortrait() { const g = this.g, x = this.portrait.getContext('2d'); x.clearRect(0, 0, 48, 48); const s = g.charSheet(); if (s) { const r = portraitRect(s.meta); x.imageSmoothingEnabled = false; x.drawImage(r.cv || s.canvas, r.sx, r.sy, r.sw, r.sh, 0, 0, 48, 48); } }
   updateTracker() { const g = this.g, c = g.char; const q = g.qs; if (!q) return; const act = Object.keys(q.active).slice(0, 3); const key = act.map(id => id + ':' + (q.progressOf(id)?.have ?? q.progressOf(id)) + (q.isComplete(id) ? '!' : '')).join('|') + g.lang; if (this.cache.tr === key) return; this.cache.tr = key; this.tracker.innerHTML = ''; for (const id of act) { const d = q.def(id); const pr = q.progressOf(id); this.tracker.append(h('div', { class: 'trk ds-panel' }, h('b', { text: this.ui.name(d.name) }), h('span', { text: `${Math.min(d.count || 1, typeof pr === 'object' && pr ? pr.have ?? pr.count ?? 0 : pr || 0)}/${d.count || 1}` }))); } }
   // ---------------------------------------------------------------------------------------------------------------------
   // hotbar drag and drop (HTML5 DnD + keyboard Alt+Left/Right), live key labels, loadout/preset indicator, log panel
