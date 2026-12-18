@@ -552,8 +552,16 @@ export function renderMonster(def, S, dir, anim, f, nf, boss, enrage) {
     };
     // the corpse must stay inside the cell (outline adds 1px): shrink about the feet until the alpha bbox clears the border
     const inside = (X) => bboxInside(X, 2) && (!X.nq || bboxInside(X.nq, 2));
-    let k = 1, R2 = fall(B, k);
-    while (!inside(R2) && k > 0.4) { k -= 0.04; R2 = fall(B, k); }
+    // keep the living size: first slide the corpse sideways/up into the cell, only scale down when it still cannot fit
+    const slide = (X) => {
+      if (inside(X)) return X;
+      let x0 = X.w, x1 = -1, y0 = X.h; for (let y = 0; y < X.h; y++) for (let x = 0; x < X.w; x++) if (X.d[y * X.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
+      if (x1 < x0) return X;
+      const dx = Math.round(X.w / 2 - (x0 + x1 + 1) / 2), dy = y0 < 2 ? 2 - y0 : 0;
+      return X.shifted(dx, dy);
+    };
+    let k = 1, R2 = slide(fall(B, k));
+    while (!inside(R2) && k > 0.4) { k -= 0.04; R2 = slide(fall(B, k)); }
     B = R2;
     if (p > 0.55) B.dissolve((p - 0.55) * 0.9, 7 + f);
     B.flash(p * 0.25, '#0c0818');

@@ -28,7 +28,7 @@ export function installSettingsUI(ui, hooks = {}) {
       },
       graphics(c) {
         c.append(h('h4', { class: 'set-h', text: BI('GRAPHICS & PERFORMANCE', 'กราฟิกและประสิทธิภาพ') }), row('set.quality', sel('quality', [['high', T('set.high')], ['medium', T('set.medium')], ['low', T('set.low')]])),
-          row('p6.fpsCap', sel('fpsCap', P.FPS_CAPS.map(v => [v, v ? v + ' FPS' : T('p6.off')]))), row('p6.pixelScale', sel('pixelScale', P.PIXEL_SCALES.map(v => [v, v ? v + 'x' : T('p6.auto')])), 'p6.pixelScaleNote'),
+          row('p6.fpsCap', sel('fpsCap', P.FPS_CAPS.map(v => [v, v ? v + ' FPS' : T('p6.off')]))), row('p6.pixelScale', sel('pixelScale', P.PIXEL_SCALES.map(v => [v, v ? v + 'x' : T('p6.auto')])), 'p6.pixelScaleNote'), row('p6.charDetail', sel('charDetail', [['high', T('p6.cd.high')], ['standard', T('p6.cd.std')]]), 'p6.charDetailNote'),
           row('p6.vivid', chk('vivid', () => document.body.classList.toggle('no-vivid', S().vivid === false))), row('p6.lighting', chk('lighting')), row('p6.lowEnd', chk('lowEnd', () => { g.settingsPreset(S().lowEnd ? 'lowend' : 'default'); S().lowEnd = !!S().lowEnd; render(); }), 'p6.lowEndNote'), row('set.particles', range('particles', 0, 1, 0.5)), row('set.shake', range('shake', 0, 1, 0.1)), row('set.flashes', range('flashes', 0, 1, 0.5)), row('set.fps', chk('fpsCounter')), row('set.hitbox', chk('showHitbox')), row('set.debugGrid', chk('debugGrid')));
       },
       gameplay(c) {

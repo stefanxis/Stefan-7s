@@ -15,22 +15,31 @@ export class UI {
     this.tip = h('div', { class: 'ds-tooltip', id: 'ds-tip', role: 'tooltip' }); this.tip.style.display = 'none'; this.layer.append(this.tip);
     this.toasts = h('div', { id: 'ds-toasts', 'aria-live': 'polite' }); this.layer.append(this.toasts);
     this.modalHost = h('div', { id: 'ds-modals' }); this.layer.append(this.modalHost);
-    addEventListener('mousemove', e => this.moveTip(e));
+    this.tipOwner = null; this.tipKbd = false;
+    // tooltip lifecycle: only hover (mouse really over the owner) or keyboard focus-visible keeps it alive; everything else hides it
+    addEventListener('mousemove', e => { if (this.tipOwner && !this.tipKbd && !this.tipOwner.isConnected) this.hideTip(); else if (this.tipOwner && !this.tipKbd && e.target instanceof Node && !this.tipOwner.contains(e.target)) this.hideTip(); else this.moveTip(e); }, { passive: true });
+    addEventListener('keydown', e => { if (e.key === 'Tab' || e.key === 'Shift') return; this.hideTip(); }, true);
+    addEventListener('pointerdown', () => this.hideTip(), true);
+    addEventListener('touchstart', () => this.hideTip(), { capture: true, passive: true });
+    addEventListener('blur', () => this.hideTip());
+    document.addEventListener('mouseleave', () => this.hideTip());
+    document.addEventListener('visibilitychange', () => this.hideTip());
+    setInterval(() => { if (this.tip.style.display !== 'none' && (!this.tipOwner || !this.tipOwner.isConnected)) this.hideTip(); }, 250);
   }
   t(k, v) { return this.g.t(k, v); }
   name(o) { return o ? (o[this.g.lang] || o.en || '') : ''; }
   get blocking() { return this.open.length > 0 || this.modalHost.children.length > 0; }
-  showTip(html, e) { this.tip.innerHTML = ''; if (html.nodeType) this.tip.append(html); else this.tip.innerHTML = html; this.tip.style.display = 'block'; this.moveTip(e); }
-  hideTip() { this.tip.style.display = 'none'; }
+  showTip(html, e, owner = null, kbd = false) { this.tipOwner = owner; this.tipKbd = kbd; this.tip.innerHTML = ''; if (html.nodeType) this.tip.append(html); else this.tip.innerHTML = html; this.tip.style.display = 'block'; this.moveTip(e); }
+  hideTip() { this.tip.style.display = 'none'; this.tipOwner = null; this.tipKbd = false; }
   moveTip(e) { if (this.tip.style.display === 'none' || !e) return; const w = this.tip.offsetWidth, hh = this.tip.offsetHeight; let x = e.clientX + 16, y = e.clientY + 12; if (x + w > innerWidth - 4) x = e.clientX - w - 12; if (y + hh > innerHeight - 4) y = innerHeight - hh - 4; this.tip.style.left = Math.max(4, x) + 'px'; this.tip.style.top = Math.max(4, y) + 'px'; }
-  tipOn(el, fn) { el.addEventListener('mouseenter', e => { const c = fn(); if (c) this.showTip(c, e); }); el.addEventListener('mouseleave', () => this.hideTip()); el.addEventListener('focus', () => { if (el.matches && !el.matches(':focus-visible')) return; const c = fn(); if (c) { const r = el.getBoundingClientRect(); this.showTip(c, { clientX: r.right, clientY: r.top }); } }); el.addEventListener('blur', () => this.hideTip()); }
+  tipOn(el, fn) { el.addEventListener('mouseenter', e => { const c = fn(); if (c) this.showTip(c, e, el); }); el.addEventListener('mouseleave', () => this.hideTip()); el.addEventListener('pointerleave', () => this.hideTip()); el.addEventListener('focus', () => { if (el.matches && !el.matches(':focus-visible')) return; const c = fn(); if (c) { const r = el.getBoundingClientRect(); this.showTip(c, { clientX: r.right, clientY: r.top }, el, true); } }); el.addEventListener('blur', () => this.hideTip()); }
   toast(msg, kind = '') { const e = h('div', { class: 'ds-toast ' + kind, text: msg }); this.toasts.append(e); setTimeout(() => e.classList.add('out'), 2600); setTimeout(() => e.remove(), 3100); while (this.toasts.children.length > 5) this.toasts.firstChild.remove(); }
   /** register a window: { id, title(key), build(body, ui) -> optional refresh fn, w, h } */
   register(id, def) { this.windows[id] = def; }
   toggle(id) { if (this.isOpen(id)) this.close(id); else this.show(id); }
   isOpen(id) { return this.open.includes(id); }
   show(id, arg) {
-    const def = this.windows[id]; if (!def) return; if (this.isOpen(id)) { this.refresh(id); return; }
+    const def = this.windows[id]; if (!def) return; this.hideTip(); if (this.isOpen(id)) { this.refresh(id); return; }
     if (def.exclusive) for (const o of [...this.open]) if (this.windows[o].exclusive) this.close(o);
     const win = h('section', { class: 'ds-panel ds-window', id: 'win-' + id, role: 'dialog', 'aria-label': this.t(def.title), style: { width: (def.w || 640) + 'px' } });
     const bar = h('header', { class: 'ds-title' }, h('span', { text: this.t(def.title) }), h('button', { class: 'ds-btn ds-close', 'aria-label': 'Close', onclick: () => this.close(id), text: '✕' }));

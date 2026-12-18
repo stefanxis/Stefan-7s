@@ -173,7 +173,7 @@ export function installPresentation(g, ui) {
 
   // ---- wiring ----
   const as0 = g.applySettings.bind(g);
-  g.applySettings = () => { as0(); g.input.keys = P.mergeKeys(g.input.keys); P.ensureDefaults(g.settings); applyCB(); document.body.classList.toggle('no-vivid', g.settings.vivid === false); applyHud(); g.lootRev++; g.hud.cache = {}; };
+  g.applySettings = () => { as0(); const cdKey = (g.settings.charDetail || 'high') + '|' + g.settings.quality; if (g._cdApplied !== cdKey) { g._cdApplied = cdKey; g._stickyStd = false; try { resize(); } catch (e) { } } g.input.keys = P.mergeKeys(g.input.keys); P.ensureDefaults(g.settings); applyCB(); document.body.classList.toggle('no-vivid', g.settings.vivid === false); applyHud(); g.lootRev++; g.hud.cache = {}; };
   g.settingsPreset = id => { P.applySettingsPreset(g.settings, id); g.applySettings(); save(); ui.refreshAll(); };
   wireDrag(); installSettingsUI(ui, { setEditing, applyHud, save }); g.applySettings();
 }

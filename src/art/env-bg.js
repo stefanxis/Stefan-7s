@@ -44,9 +44,9 @@ export function makeLogo(text = 'DIVINE SINS', opts = {}) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     let near = false, nearS = false;
     for (let dy = -out; dy <= out && !near; dy++) for (let dx = -out; dx <= out; dx++) { if (dx * dx + dy * dy <= out * out + 1 && solid(x + dx, y + dy)) { near = true; break; } }
-    if (near) { P.set(x, y, '#12060c'); continue; }
+    if (near) { P.set(x, y, '#060606'); continue; }
     for (let k = 1; k <= out + 3 && !nearS; k++) if (solid(x - k, y - k) || solid(x - k - 1, y - k)) nearS = true;
-    if (nearS) P.set(x, y, mix('#3a0612', '#7a0c1c', 0.5));
+    if (nearS) P.set(x, y, mix('#141414', '#2a2418', 0.5));
   }
   const gold = ['#fffbd0', '#fbe488', '#f2c030', '#d89a1c', '#a8680e', '#6a3c08'];
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
@@ -61,8 +61,8 @@ export function makeLogo(text = 'DIVINE SINS', opts = {}) {
   }
   // sin-coloured gem dots under letters + underline ornament
   const uy = oy + m.h + 10, cx = W / 2;
-  for (let x = pad; x < W - pad; x++) { const d = Math.abs(x - cx) / ((W - pad * 2) / 2); P.set(x, uy, mix('#f2c030', '#7a0c1c', d)); P.set(x, uy + 1, mix('#8a5e10', '#2a0610', d)); }
-  P.poly([[cx, uy - 5], [cx + 6, uy + 1], [cx, uy + 7], [cx - 6, uy + 1]], (x, y) => pickRamp(['#5a0c18', '#a01c2c', '#d83a4c', '#ff8a96'], 0.95 - (x - cx + 6) * 0.05 - (y - uy + 5) * 0.04));
+  for (let x = pad; x < W - pad; x++) { const d = Math.abs(x - cx) / ((W - pad * 2) / 2); P.set(x, uy, mix('#f2c030', '#4a3a10', d)); P.set(x, uy + 1, mix('#8a5e10', '#1a1406', d)); }
+  P.poly([[cx, uy - 5], [cx + 6, uy + 1], [cx, uy + 7], [cx - 6, uy + 1]], (x, y) => pickRamp(['#4a3a10', '#8a6a1c', '#d8b04a', '#fff1b0'], 0.95 - (x - cx + 6) * 0.05 - (y - uy + 5) * 0.04));
   SINS.forEach((s, i) => { const x = Math.round(cx + (i - 3) * 22 + (i < 3 ? -12 : i > 3 ? 12 : 0)); if (i !== 3) { P.set(x, uy + 1, SIN_HEX[s]); P.set(x - 1, uy + 1, shade(SIN_HEX[s], -0.3)); P.set(x + 1, uy + 1, shade(SIN_HEX[s], -0.3)); P.set(x, uy, shade(SIN_HEX[s], 0.4)); P.set(x, uy + 2, shade(SIN_HEX[s], -0.4)); } });
   return P.toCanvas();
 }
@@ -71,7 +71,7 @@ export function makeLogo(text = 'DIVINE SINS', opts = {}) {
 export function makeCursor(kind = 'arrow') {
   const P = new Pix(24, 24);
   const rows = ['#............', '##...........', '#o#..........', '#ooo#........', '#ooooo#......', '#oooooo#.....', '#ooooooo#....', '#oooooooo#...', '#ooooooooo#..', '#oooooo#####.', '#ooo#oo#.....', '#oo#.#oo#....', '#o#..#oo#....', '##....#oo#...', '#.....#oo#...', '......##.....'];
-  const pal = { '#': '#1a0a10', o: '#f0c050' };
+  const pal = { '#': '#0a0a0a', o: '#f0c050' };
   P.stamp(0, 0, rows, pal);
   for (let y = 0; y < 16; y++) for (let x = 0; x < 13; x++) if (P.get(x, y)[0] === 240 && P.get(x, y)[1] === 192) { const c = shade('#f0c050', 0.35 - (x + y) * 0.03); P.set(x, y, c); }
   P.set(3, 4, '#ffffff'); P.set(2, 3, '#fff0b0');
@@ -81,8 +81,8 @@ export function makeCursor(kind = 'arrow') {
 
 // ---- backgrounds
 const BGCFG = {
-  menu: { sky: ['#0a0614', '#1c0c2a', '#4a1430', '#8a2a38', '#d8603c'], orb: { x: 0.7, y: 0.32, r: 0.1, c: '#ff5a4a', glow: '#ff2a3a' }, stars: 0.9, ranges: [['#241230', 0.62, 0.2, 3], ['#180c22', 0.7, 0.16, 5], ['#0e0816', 0.8, 0.12, 8]], extra: 'castle', fog: '#6a2038', embers: '#ff8a3a' },
-  loading: { sky: ['#05030a', '#0c0818', '#150c28', '#1e1236', '#2a1a48'], orb: null, stars: 0.5, ranges: [['#0e0818', 0.86, 0.05, 6]], extra: 'sigil', fog: '#2a1a48', embers: '#c89aff' },
+  menu: { sky: ['#050505', '#0c0c0e', '#18171a', '#2c2820', '#5a4a24'], orb: { x: 0.7, y: 0.32, r: 0.1, c: '#f6e6a8', glow: '#c89a3a' }, stars: 0.9, ranges: [['#1a1a1c', 0.62, 0.2, 3], ['#111113', 0.7, 0.16, 5], ['#09090a', 0.8, 0.12, 8]], extra: 'castle', fog: '#4a4030', embers: '#ffd04a' },
+  loading: { sky: ['#030303', '#08080a', '#111113', '#1a1a1c', '#26231a'], orb: null, stars: 0.5, ranges: [['#0c0c0e', 0.86, 0.05, 6]], extra: 'sigil', fog: '#2a2618', embers: '#ffd04a' },
   hell: { sky: ['#1a0406', '#3a0a0c', '#6a1410', '#b02c14', '#ff6a1c'], orb: { x: 0.3, y: 0.38, r: 0.12, c: '#ffb040', glow: '#ff5a1a' }, stars: 0, ranges: [['#3a0c10', 0.6, 0.22, 3], ['#200608', 0.72, 0.16, 5]], extra: 'lava', fog: '#8a1c10', embers: '#ffb030' },
   heaven: { sky: ['#4a6ab8', '#7a9ae0', '#b4c8f4', '#f0e4c8', '#fff4c0'], orb: { x: 0.5, y: 0.35, r: 0.13, c: '#fffbe0', glow: '#fff0a0' }, stars: 0, ranges: [['#c8d4f0', 0.7, 0.1, 3]], extra: 'clouds', fog: '#ffffff', embers: '#fff0a0' },
   forest: { sky: ['#0a1a24', '#12303a', '#1e4a48', '#3a7a58', '#8ab86a'], orb: { x: 0.25, y: 0.3, r: 0.07, c: '#e8f4c0', glow: '#a8d890' }, stars: 0.3, ranges: [['#1a3a34', 0.6, 0.18, 3], ['#0e2a24', 0.7, 0.14, 5]], extra: 'trees', fog: '#4a8a6a', embers: '#d8ff7a' },
@@ -109,11 +109,11 @@ export function makeBackground(kind = 'menu', w = 640, h = 360, seed = 1) {
     for (let x = 0; x < W; x++) { const top = (base - amp * fbm2(x / (W / fq / 2) + i * 9, i * 5, 4, s + i) + 0.05 * Math.sin(x / 40 + i)) * H; for (let y = Math.max(0, Math.floor(top)); y < H; y++) { const edge = y - top; let c = mix(col, cfg.fog, Math.max(0, 0.22 - (y / H - base) * 1.2 - i * 0.07)); if (edge < 1.5) c = shade(c, 0.1); else c = shade(c, (bayer(x, y) - 0.5) * 0.05); P.set(x, y, c); } }
   });
   // extras
-  const sil = '#08040c';
+  const sil = '#060607';
   if (cfg.extra === 'castle') {
     const bx = Math.floor(W * 0.62), by = Math.floor(H * 0.74);
     const tower = (x, w2, top, c) => { P.rect(x, top, w2, by - top + 10, c); P.poly([[x - 2, top], [x + w2 / 2, top - w2 * 1.2], [x + w2 + 2, top]], c); };
-    P.poly([[bx - 50, by + 14], [bx - 34, by - 4], [bx + 60, by - 4], [bx + 90, by + 14]], '#0a050e');
+    P.poly([[bx - 50, by + 14], [bx - 34, by - 4], [bx + 60, by - 4], [bx + 90, by + 14]], '#080809');
     tower(bx - 22, 12, by - 52, sil); tower(bx + 2, 16, by - 70, sil); tower(bx + 30, 10, by - 44, sil); P.rect(bx - 22, by - 24, 62, 26, sil); tower(bx - 40, 8, by - 30, sil);
     for (let i = 0; i < 14; i++) { const x = bx - 18 + r.int(0, 56), y = by - r.int(8, 56); if (P.get(x, y)[0] < 16) { P.set(x, y, '#ffb040'); P.set(x, y + 1, '#c86a20'); } }
     for (let x = bx - 22; x < bx + 40; x += 4) P.rect(x, by - 27, 2, 3, sil);
@@ -128,9 +128,9 @@ export function makeBackground(kind = 'menu', w = 640, h = 360, seed = 1) {
     for (let i = 0; i < 18; i++) { const x = r.int(0, W), y = H - r.int(4, 30), w2 = r.int(7, 11), hh = r.int(10, 18); P.poly([[x, y], [x, y - hh + 4], [x + w2 / 2, y - hh], [x + w2, y - hh + 4], [x + w2, y]], '#07070f'); if (i % 3 === 0) { P.rect(x + w2 / 2 - 1, y - hh - 6, 2, 8, '#07070f'); P.rect(x + w2 / 2 - 3, y - hh - 3, 6, 2, '#07070f'); } }
     P.rect(0, H - 5, W, 5, '#050509');
   } else if (cfg.extra === 'sigil') {
-    const cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.34, gold = '#c89a3a', dim = '#5a3a8a';
+    const cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.34, gold = '#c89a3a', dim = '#6a6a70';
     const ring = (rad, col, step = 1, a0 = 0) => { for (let a = 0; a < 720; a += step) { const t = (a / 720) * 6.283 + a0; P.blend(cx + Math.cos(t) * rad, cy + Math.sin(t) * rad, col, 0.9); } };
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = Math.hypot(x - cx, y - cy) / R; if (d < 1.6) P.blend(x, y, '#5a2a9a', Math.pow(1 - d / 1.6, 2) * 0.35); }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = Math.hypot(x - cx, y - cy) / R; if (d < 1.6) P.blend(x, y, '#8a7020', Math.pow(1 - d / 1.6, 2) * 0.3); }
     ring(R, gold); ring(R * 0.96, dim); ring(R * 0.62, gold); ring(R * 1.12, dim, 4);
     for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283 - 1.5708, a2 = ((k + 3) / 7) * 6.283 - 1.5708; const x1 = cx + Math.cos(a) * R * 0.96, y1 = cy + Math.sin(a) * R * 0.96, x2 = cx + Math.cos(a2) * R * 0.96, y2 = cy + Math.sin(a2) * R * 0.96; P.line(x1, y1, x2, y2, gold); const sinc = SIN_HEX[SINS[k]]; P.ellipse(x1, y1, 3.5, 3.5, sinc); P.ellipse(x1, y1, 1.5, 1.5, '#ffffff'); for (let q = 0; q < 6; q++) { const t = a + (q - 3) * 0.05; P.set(cx + Math.cos(t) * R * 1.12, cy + Math.sin(t) * R * 1.12, sinc); } }
     for (let k = 0; k < 28; k++) { const t = (k / 28) * 6.283; P.line(cx + Math.cos(t) * R * 0.98, cy + Math.sin(t) * R * 0.98, cx + Math.cos(t) * R * 1.04, cy + Math.sin(t) * R * 1.04, dim); }

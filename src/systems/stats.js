@@ -109,6 +109,9 @@ export function computeStats(char, data) {
   add(t, 'hp', A.vit * 8, src, 'attr'); add(t, 'mp', A.int * 1.2, src, 'attr');
   add(t, 'def', A.vit * 0.5 + A.str * 0.2, src, 'attr'); add(t, 'mdef', A.int * 0.3 + A.vit * 0.2, src, 'attr');
   add(t, 'crit', Math.min(0.2, A.dex * 0.0005), src, 'attr'); add(t, 'eva', Math.min(0.2, A.dex * 0.0004), src, 'attr');
+  // class power tuning (data/skills.js CLASS_DEFS.powerMul): multiplies the derived atk/matk, fading in over Lv1-30 so the early game is untouched
+  const pm = cdef.powerMul, ramp = Math.min(1, (lvl - 1) / 29);
+  if (pm) for (const k of ['atk', 'matk']) if (pm[k] != null && pm[k] !== 1) { const dv = t[k] * (pm[k] - 1) * ramp; t[k] += dv; (src.class = src.class || {})[k] = dv; }
   // buffs
   const now = char.now || 0;
   const flats = {}, pcts = {};
@@ -174,6 +177,10 @@ export function damage(attacker, defender, skill = {}, ctx = {}) {
   bd.final = amount;
   return { amount, crit, element, breakdown: bd };
 }
+
+/** Mana regen per second (shared by game.js and tools/build-sim.mjs). Scales with level so every class can keep a skill rotation going; int adds a little. */
+export const MP_REGEN = { base: 2, perLvl: 0.14, perInt: 0.02 };
+export function mpRegen(stats, lvl = 1) { return MP_REGEN.base + MP_REGEN.perLvl * Math.max(1, lvl) + (stats?.int || 0) * MP_REGEN.perInt; }
 
 /** Effective cooldown in seconds given base cd and cdr (capped 50%). */
 export function effectiveCooldown(cd, cdr = 0) { return Math.max(0.1, cd * (1 - clamp(cdr, 0, 0.5))); }

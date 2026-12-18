@@ -78,6 +78,9 @@ function applyLevel(g) {
   const p = g.perf, L = levelFor(g.settings, p.ctl.offset, p.lowEnd), d = LEVELS[L]; p.level = L; p.name = d.name; p.noLight = d.noLight; p.weatherMul = d.weatherMul;
   if (g.fxm) { g.fxm.maxFx = d.maxFx; g.fxm.maxParts = d.maxParts; g.fxm.glow = d.glow && g.settings.glow !== false; }
   p.offset = p.ctl.offset;
+  // hi-res backing store: the classic pixel canvas is used for quality 'low' / low-end, and sticky once the adaptive controller has hit its floor (no flip-flopping between looks)
+  if (p.ctl.offset >= p.ctl.o.maxOffset && !g._stickyStd && g.S > 1) g._stickyStd = true;
+  if (typeof g.pickBackingScale === 'function' && g.canvas && g.W && g.S !== g.pickBackingScale(g.W, g.H, g.scale)) g.resizeView(g.W, g.H, g.scale);
 }
 
 // ---- debug overlay ---------------------------------------------------------------------------------------------------

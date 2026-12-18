@@ -2,13 +2,13 @@
 import { mkCanvas, ctx2d } from '../core/canvas.js';
 import { Buf } from './sprite-buf.js';
 import { DIRS8, LEGACY_DIR, quarterView } from './sprite-dirs.js';
-import { CUSTOM_CLASSES, isCustomClass, makeCustomSheet, resolveDir } from './custom-sheets.js';
+import { CUSTOM_CLASSES, isCustomClass, makeCustomSheet, resolveDir, drawHiPortrait, drawHiFrame, hiCrops } from './custom-sheets.js';
 import { drawMonsterFrame, drawBossFrame, drawNpcFrame, MONSTER_BODIES, monsterFrameSize, bossFrameSize } from './sprite-mon.js';
 
 export { MONSTER_BODIES };
 /** All playable classes (game order); every one uses the hand-made male/female sheets of src/art/custom-sheets.js. */
 export const CLASS_LIST = CUSTOM_CLASSES.slice();
-export { CUSTOM_CLASSES, isCustomClass, resolveDir };
+export { CUSTOM_CLASSES, isCustomClass, resolveDir, drawHiPortrait, drawHiFrame, hiCrops };
 
 export const DIRS = DIRS8;
 export { DIRS8, dirFromAngle, dirFromVec, vecFromDir } from './sprite-dirs.js';
@@ -121,9 +121,17 @@ export function makeBossSheet(def = {}) {
 }
 
 /** NPC sheet: idle 4 frames, dir down. npcDef: {id, role, seed, palette?, look?}. */
+export const NPC_SCALE = 1.5, NPC_CELL = 48;
+/** Procedural NPC frame (32px drawing, ~26px body) re-sampled with nearest-neighbour x1.5 into a 48px cell: the figure is ~39px tall like the 40px class sprites, edges stay hard (no blur). */
+function upNpc(B) {
+  const o = new Buf(NPC_CELL, NPC_CELL), k = NPC_SCALE;
+  for (let y = 0; y < NPC_CELL; y++) for (let x = 0; x < NPC_CELL; x++) o.d[y * NPC_CELL + x] = B.get(Math.floor(x / k), Math.floor(y / k));
+  return o;
+}
 export function makeNpcSheet(npcDef = {}) {
-  const meta = makeMeta(32, 32, NPC_ANIMS, ['down'], { x: 16, y: 29 });
-  const { canvas } = buildSheet(meta, NPC_ANIMS, (dir, anim, f, n) => drawNpcFrame(npcDef, f, n));
+  const meta = makeMeta(NPC_CELL, NPC_CELL, NPC_ANIMS, ['down'], { x: 24, y: 43 });
+  meta.scaleUp = NPC_SCALE;
+  const { canvas } = buildSheet(meta, NPC_ANIMS, (dir, anim, f, n) => upNpc(drawNpcFrame(npcDef, f, n)));
   return { canvas, meta };
 }
 

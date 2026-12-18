@@ -54,7 +54,7 @@ export function keyLabel(code) {
 // Settings: defaults for the new options + presets (Low-end / Default / Accessibility)
 // ---------------------------------------------------------------------------------------------------------------------
 export const PRES_DEFAULTS = {
-  lighting: true, fpsCap: 0, pixelScale: 0, colorblind: 'off', colorblindSim: false, gameSpeed: 1, minimapFog: true, minimapMode: 'full', logPanel: true,
+  lighting: true, fpsCap: 0, pixelScale: 0, charDetail: 'high', colorblind: 'off', colorblindSim: false, gameSpeed: 1, minimapFog: true, minimapMode: 'full', logPanel: true,
   reticle: true, targetPriority: 'nearest', hud: {}, lootRules: [], lootHideDim: true,
 };
 export const FPS_CAPS = [0, 30, 45, 60, 90, 120];
@@ -63,8 +63,8 @@ export const GAME_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
 export const CB_MODES = ['off', 'protanopia', 'deuteranopia', 'tritanopia'];
 
 export const SETTING_PRESETS = {
-  lowend: { quality: 'low', particles: 0.5, shake: 0.5, flashes: 0.5, lighting: false, fpsCap: 30, pixelScale: 0, showDamage: true, minimapFog: true, highContrast: false, reducedMotion: false },
-  default: { quality: 'high', particles: 1, shake: 1, flashes: 1, lighting: true, fpsCap: 0, pixelScale: 0, uiScale: 1, textScale: 1, highContrast: false, reducedMotion: false, colorblind: 'off', colorblindSim: false, gameSpeed: 1, autoTarget: true, showDamage: true, showHitbox: false, reticle: true, minimapFog: true },
+  lowend: { quality: 'low', particles: 0.5, shake: 0.5, flashes: 0.5, lighting: false, fpsCap: 30, pixelScale: 0, charDetail: 'standard', showDamage: true, minimapFog: true, highContrast: false, reducedMotion: false },
+  default: { quality: 'high', particles: 1, shake: 1, flashes: 1, lighting: true, fpsCap: 0, pixelScale: 0, charDetail: 'high', uiScale: 1, textScale: 1, highContrast: false, reducedMotion: false, colorblind: 'off', colorblindSim: false, gameSpeed: 1, autoTarget: true, showDamage: true, showHitbox: false, reticle: true, minimapFog: true },
   accessibility: { quality: 'medium', particles: 0.5, shake: 0, flashes: 0, lighting: true, highContrast: true, reducedMotion: true, uiScale: 1.2, textScale: 1.4, autoTarget: true, showDamage: true, gameSpeed: 1, reticle: true },
 };
 /** apply a named preset onto `settings` (mutates, returns it). Language, keys, loot rules and HUD layout are never touched. */

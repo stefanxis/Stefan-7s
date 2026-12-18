@@ -98,6 +98,34 @@ export function resolveDir(dirs, dir) {
   return dirs.includes(s) ? s : dirs[0];
 }
 
+// ---- hi-res atlases (smooth art, loaded asynchronously by src/art/hires.js before the game starts; absent in node/tests -> pixel pack only)
+// An atlas has the SAME layout as the pixel atlas (atlasLayout) with every cell `scale` times larger (feet pivot * scale), so one world unit = `scale` atlas px.
+const HI = new Map();
+/** src = decoded canvas / ImageBitmap / Image of the class' hi-res atlas; scale = atlas px per world unit */
+export function setHiAtlas(cls, src, scale) { HI.set(cls, { src, scale }); }
+export const hasHiAtlas = (cls) => HI.has(cls);
+export function clearHiAtlases() { HI.clear(); }
+/** hi-res source rect (atlas px) of one frame: same dir/anim/frame resolution as frameRect on the pixel sheet. null when the sheet has no hi-res atlas. */
+export function hiFrameRect(meta, dir, anim, frame = 0) {
+  const hi = meta.hi; if (!hi) return null;
+  const d = resolveDir(meta.dirs, dir), di = Math.max(0, meta.dirs.indexOf(d)), ai = typeof anim === 'number' ? anim : (meta.anims[anim] ? meta.anims[anim].index : 0), n = meta.anims[meta.animList[ai]].frames;
+  return hi.rects[di][ai][((frame % n) + n) % n];
+}
+/** Draw one hi-res frame (optionally a crop given in WORLD units relative to the cell's top-left) into the box dx,dy,dw,dh of ctx. Returns false when the sheet has no hi-res art. */
+export function drawHiFrame(ctx, meta, dir, anim, frame, dx, dy, dw, dh, crop) {
+  const r = hiFrameRect(meta, dir, anim, frame); if (!r) return false; const k = meta.hi.scale;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  if (crop) ctx.drawImage(meta.hi.src, r.sx + crop.x * k, r.sy + crop.y * k, crop.w * k, crop.h * k, dx, dy, dw, dh); else ctx.drawImage(meta.hi.src, r.sx, r.sy, r.sw, r.sh, dx, dy, dw, dh);
+  return true;
+}
+/** head-and-chest crop (world units) used for HUD / window portraits, and the create-screen preview crop (whole standing body) */
+/** HUD / window / card portrait: sets the canvas to px x px (once) and draws the head-and-chest crop from the hi-res atlas. false -> caller falls back to the pixel portrait. */
+export function drawHiPortrait(cv, meta, px = 144) {
+  if (!meta.hi) return false; if (cv.width !== px) { cv.width = cv.height = px; cv.classList?.add('hi-cv'); }
+  const x = cv.getContext('2d'); x.clearRect(0, 0, px, px); return drawHiFrame(x, meta, 'down', 'idle', 0, 0, 0, px, px, hiCrops(meta).portrait);
+}
+export const hiCrops = (meta) => { const pv = meta.pivot, bh = 40; return { portrait: { x: pv.x - 14, y: pv.y - bh - 3, w: 28, h: 28 }, preview: { x: pv.x - 24, y: pv.y - 44, w: 48, h: 48 } }; };
+
 /** Compose the game sheet for a custom class + gender: rows = dir*animCount+anim, columns = frames. */
 export function makeCustomSheet(cls, gender = 'male') {
   const spec = CUSTOM_SPECS[cls]; if (!spec) throw new Error('no custom sheet for ' + cls);
@@ -110,6 +138,11 @@ export function makeCustomSheet(cls, gender = 'male') {
   const pv = hl.portrait(g); meta.uiCanvas = ui; meta.portrait = { x: 0, y: pv.y - y0, w: pv.size, h: pv.size, abs: true };
   meta.previewAbs = {}; for (const d of spec.dirs) { const c = hl.preview(g, d); meta.previewAbs[d] = { x: 0, y: c.y - y0, w: c.size, h: c.size, abs: true }; }
   spec.anims.forEach((a, index) => { meta.anims[a.name] = { index, frames: a.cells.length, fps: a.fps, loop: a.loop }; });
+  const ha = HI.get(cls);
+  if (ha) { // hi-res frame rects [dir][anim][frame] (atlas px); drawn by render.js drawSprite at 1/scale world units
+    const k = ha.scale, rects = spec.dirs.map((dir) => spec.anims.map((a) => a.cells.map(([sheet, col]) => { const c = lay.cell(g, sheet, dir, col); return { sx: c.x * k, sy: c.y * k, sw: S * k, sh: S * k }; })));
+    meta.hi = { src: ha.src, scale: k, rects };
+  }
   const canvas = mkCanvas(cols * S, spec.dirs.length * spec.anims.length * S), ctx = ctx2d(canvas);
   spec.dirs.forEach((dir, di) => spec.anims.forEach((a, ai) => a.cells.forEach(([sheet, col], f) => {
     const c = lay.cell(g, sheet, dir, col); ctx.drawImage(atlas, c.x, c.y, S, S, f * S, (di * spec.anims.length + ai) * S, S, S);

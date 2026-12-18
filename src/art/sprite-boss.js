@@ -265,6 +265,11 @@ function pharaoh(k) {
     B.rect(cx - 2 + fo, hy + 10, 5, 1, goldR[3]); B.rect(cx - 2 + fo, hy + 13, 5, 1, goldR[3]);
   } else {
     B.line(cx, hy - 13, cx, hy + 6, goldR[3]);
+    // back: braided nemes queue with gold bands, a big gold ankh plate between the shoulder blades and beaded belt knot
+    for (let j = 0; j < 7; j++) { const y = hy + 8 + j * 3; ball(B, cx + (j % 2 ? 1 : -1) * 0.5, y, 3.2, 2.2, blue); if (j % 2 === 0) B.rect(cx - 3, y + 1, 6, 1, goldR[4]); }
+    const ay = y0 - 38; B.rect(cx - 1, ay, 3, 10, goldR[3]); B.rect(cx - 4, ay + 3, 9, 2, goldR[3]); ball(B, cx + 0.5, ay - 2, 3, 3.4, goldR); ball(B, cx + 0.5, ay - 2, 1.2, 1.6, wrap);
+    B.px(cx, ay + 4, blue[5]); B.px(cx, ay + 8, blue[5]);
+    for (const s of [-1, 1]) for (let j = 0; j < 4; j++) B.px(cx + s * (7 + j * 2) * W, y0 - 33 + (j % 2), goldR[4]);
   }
   cracks(B, cx, y0 - 30, 3, 8, 31, '#3a2e44', null, [26, 28]);
 }
@@ -374,14 +379,21 @@ function archmage(k) {
   for (let i = 0; i < 30; i++) { const a = i / 30 * TAU + ph * 0.5, x = cx + Math.cos(a) * 27, y = gy + Math.sin(a) * 4; B.px(x, y, i % 3 ? R[3] : cyan); }
   const tome = (i) => {
     const a = ph * TAU + i * TAU / 3, x = cx + Math.cos(a) * 26 * (q ? 0.9 : 1), y = gy - 32 + Math.sin(a) * 8 - hv * 0.3;
-    return { x, y, front: Math.sin(a) > 0, a };
+    return { x, y, front: Math.sin(a) > 0, a, i };
   };
   const drawTome = (t) => {
     const x = R_(t.x), y = R_(t.y);
     halo(B, x, y, 8, cyan, 0.35, 3);
-    B.rect(x - 5, y - 4, 11, 9, '#1a0a2a'); B.rect(x - 4, y - 3, 9, 7, '#6a2ab0'); B.rect(x - 4, y - 3, 4, 7, '#fff8e0'); B.rect(x + 1, y - 3, 4, 7, '#e8e0c8'); B.rect(x, y - 3, 1, 7, '#2a1408');
-    B.px(x - 3, y - 2, cyan); B.px(x - 2, y - 1, cyan); B.px(x + 2, y - 1, cyan); B.px(x + 3, y + 1, cyan); B.px(x - 2, y + 1, cyan);
-    B.px(x, y - 6 - (k.f % 2), cyan); B.px(x - 1, y - 7 - (k.f % 2), '#ffffff');
+    // open spellbook: purple leather cover with gold corners, two cream pages with ink lines, a fluttering page and a rune hovering above
+    const fl = k.f % 2;
+    B.rect(x - 7, y - 4, 15, 10, '#120620'); B.rect(x - 6, y - 3, 13, 8, '#6a2ab0'); B.rect(x - 6, y + 4, 13, 1, '#3a1070');
+    for (const cxm of [-6, 6]) { B.rect(x + cxm, y - 3, 1, 1, '#ffd23a'); B.rect(x + cxm, y + 4, 1, 1, '#ffd23a'); }
+    poly(B, [[x - 5, y - 3 - fl], [x - 1, y - 2], [x - 1, y + 4], [x - 5, y + 3]], '#fff8e0'); poly(B, [[x + 1, y - 2], [x + 5, y - 3 - (1 - fl)], [x + 5, y + 3], [x + 1, y + 4]], '#e8e0c8');
+    for (let r = 0; r < 3; r++) { B.rect(x - 4, y - 1 + r * 2 - fl * (r === 0 ? 1 : 0), 3, 1, '#7a5a8a'); B.rect(x + 2, y - 1 + r * 2, 3, 1, '#8a6a90'); }
+    B.rect(x - 1, y - 3, 2, 8, '#2a1408'); B.px(x, y + 1, '#ffd23a');
+    B.px(x - 3, y - 2, cyan); B.px(x + 3, y, cyan);
+    const gl = [[0, 0], [1, 0], [1, -1], [0, -2], [-1, -1]][(k.f + t.i) % 5];
+    B.px(x + gl[0] * 1, y - 7 - (k.f % 2) + gl[1], cyan); B.px(x - 1, y - 8 - (k.f % 2), '#ffffff'); B.px(x + 1, y - 8 - (k.f % 2), cyan); B.px(x, y - 9 - (k.f % 2), '#ffffff');
   };
   const T = [0, 1, 2].map(tome);
   for (const t of T) if (!t.front) drawTome(t);

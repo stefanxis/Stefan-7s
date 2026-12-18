@@ -16,6 +16,8 @@ export function installTutorial(g, ui) {
   const textFor = id => { if (padOn()) return ui.t('p6.tutpad.' + id); const K = g.input.keys, L = c => keyLabel(c);
     const v = { move: { k: [K.up, K.down, K.left, K.right].map(L).join(' ') }, skill: { k: L(K.hotbar[0]) + '-' + L(K.hotbar[3]) }, dodge: { k: L(K.dodge) }, potion: { k: L(K.potion1) }, interact: { k: L(K.interact) }, inventory: { k: L(K.inventory) } }[id];
     return v ? ui.t('p6.tutkb.' + id, v) : ui.t('tut.' + id); };
+  /** narrow screens: stack the popup directly above the HUD menu (never over it) and clamp to the safe area */
+  const place = () => { if (innerWidth > 560) { box.style.bottom = ''; return; } const m = ui.root.querySelector('.hud-menu'); const top = m ? m.getBoundingClientRect().top : innerHeight - 80; box.style.bottom = Math.max(8, Math.round(innerHeight - top + 6)) + 'px'; box.style.top = 'auto'; };
   let drawnPad = null;
   const draw = () => {
     box.innerHTML = ''; const s = STEPS[step]; drawnPad = padOn();
@@ -32,7 +34,7 @@ export function installTutorial(g, ui) {
   setInterval(() => {
     if (g.state !== 'play' || !g.char || !g.player) { if (active) { active = false; box.style.display = 'none'; } return; }
     if (!active) { if (flags().tutorial === 'pending' && !g.paused && !ui.open.length) { active = true; step = 0; moved = 0; clicks = 0; lx = g.player.x; ly = g.player.y; box.style.display = 'block'; draw(); } return; }
-    box.style.display = g.paused ? 'none' : 'block'; if (padOn() !== drawnPad) draw(); if (padOn() && g.input.mouse.left && !g.uiBlocking && ++padClicks >= 3) { padClicks = 0; next('attack'); }
+    box.style.display = g.paused || ui.open.length ? 'none' : 'block'; place(); if (padOn() !== drawnPad) draw(); if (padOn() && g.input.mouse.left && !g.uiBlocking && ++padClicks >= 3) { padClicks = 0; next('attack'); }
     if (STEPS[step].id === 'move') { moved += Math.hypot(g.player.x - lx, g.player.y - ly); if (moved > 60) next('move'); }
     lx = g.player.x; ly = g.player.y;
   }, 200);

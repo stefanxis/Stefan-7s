@@ -145,7 +145,8 @@ test('npc sheet', opts, () => {
   for (const id of ['blacksmith', 'potion-seller', 'guild-master', 'someone']) {
     const sh = spr.makeNpcSheet({ id });
     assert.equal(sh.meta.anims.idle.frames, 4); assert.deepEqual(sh.meta.dirs, ['down']);
-    assert.equal(sh.canvas.width, 4 * 32); assert.equal(sh.canvas.height, 32);
+    assert.equal(sh.canvas.width, 4 * 48); assert.equal(sh.canvas.height, 48); assert.equal(sh.meta.pivot.y, 43);
+    { const fd = frameData(sh, 'down', 'idle', 0); let top = 99, bot = -1; for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) if (fd[(y * 48 + x) * 4 + 3] > 0) { top = Math.min(top, y); bot = Math.max(bot, y); } assert.ok(bot - top + 1 >= 34 && bot - top + 1 <= 46, `npc height ${bot - top + 1}`); }
     for (let f = 0; f < 4; f++) assert.ok(nonEmpty(frameData(sh, 'down', 'idle', f)) > 20);
   }
 });

@@ -441,13 +441,13 @@ export function installBotPlay(G) {
     const anim = n.mode === 'dead' ? 'death' : n.anim === 'walk' && !n.moving ? 'idle' : n.anim;
     if (s) { if (n.hitT > 0) ctx.globalAlpha = 0.65; drawSprite(ctx, s, n.dir || 'down', anim, n.animT, x, y + sit, false); ctx.globalAlpha = 1; } else { ctx.fillStyle = '#9cf'; ctx.fillRect(x - 4, y - 14, 8, 14); }
     if (n.mode === 'dead') return;
-    const a = n.adv, py = Math.round(y - 33), col = a.legendary ? '#ffe9a0' : '#fff';
+    const a = n.adv, lblOn = n._lblF === this._lblFrame, hideL = lblOn && n._lblHide, py = Math.round(y - 33) + (lblOn && !hideL ? n._lblDy : 0), col = a.legendary ? '#ffe9a0' : '#fff', hy = Math.round(y - 33);
     ctx.font = '5px sans-serif'; ctx.textAlign = 'center';
-    const nm = (a.party ? '\u2691 ' : '') + a.name; ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 0.5, py - 6.5); ctx.fillStyle = col; ctx.fillText(nm, Math.round(x), py - 7);
-    const sub = 'Lv' + a.lvl + ' ' + (this.lang === 'th' ? (CLS_TH[a.cls] || a.cls) : a.cls[0].toUpperCase() + a.cls.slice(1)); ctx.fillStyle = '#000'; ctx.fillText(sub, Math.round(x) + 0.5, py + 1.5); ctx.fillStyle = '#e6e6e6'; ctx.fillText(sub, Math.round(x), py + 1);
-    if (this.mapDef.kind !== 'city' && n.hp < n.maxHp * 0.999) { const w = 22, f = Math.max(0, n.hp / n.maxHp); ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(Math.round(x - w / 2) - 1, py + 4, w + 2, 4); ctx.fillStyle = f > 0.5 ? '#5fd35f' : f > 0.25 ? '#e8c84a' : '#e0503a'; ctx.fillRect(Math.round(x - w / 2), py + 5, Math.round(w * f), 2); }
+    const nm = (a.party ? '\u2691 ' : '') + a.name; if (!hideL) { ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 0.5, py - 6.5); ctx.fillStyle = col; ctx.fillText(nm, Math.round(x), py - 7); }
+    const sub = 'Lv' + a.lvl + ' ' + (this.lang === 'th' ? (CLS_TH[a.cls] || a.cls) : a.cls[0].toUpperCase() + a.cls.slice(1)); if (!hideL) { ctx.fillStyle = '#000'; ctx.fillText(sub, Math.round(x) + 0.5, py + 1.5); ctx.fillStyle = '#e6e6e6'; ctx.fillText(sub, Math.round(x), py + 1); }
+    if (this.mapDef.kind !== 'city' && n.hp < n.maxHp * 0.999) { const w = 22, f = Math.max(0, n.hp / n.maxHp); ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(Math.round(x - w / 2) - 1, hy + 4, w + 2, 4); ctx.fillStyle = f > 0.5 ? '#5fd35f' : f > 0.25 ? '#e8c84a' : '#e0503a'; ctx.fillRect(Math.round(x - w / 2), hy + 5, Math.round(w * f), 2); }
     if (n.say) {
-      const sy = py - 14, t = n.say.t, al = Math.min(1, t * 6, (n.say.dur - t) * 4), txt = (n.say.emote ? n.say.emote + ' ' : '') + n.say.text; ctx.font = '7px sans-serif'; const w = Math.min(150, ctx.measureText(txt).width + 8);
+      const sy = py - 14 - (hideL ? 0 : 0), t = n.say.t, al = Math.min(1, t * 6, (n.say.dur - t) * 4), txt = (n.say.emote ? n.say.emote + ' ' : '') + n.say.text; ctx.font = '7px sans-serif'; const w = Math.min(150, ctx.measureText(txt).width + 8);
       ctx.globalAlpha = al * 0.95; ctx.fillStyle = '#fffbe8'; ctx.fillRect(Math.round(x - w / 2), sy - 10, w, 11); ctx.fillRect(Math.round(x - 2), sy + 1, 4, 2); ctx.fillStyle = '#2a2030'; ctx.fillText(txt, Math.round(x), sy - 2); ctx.globalAlpha = 1;
     }
     ctx.textAlign = 'left'; if (this.nearInteract?.npc === n) this.drawPrompt(ctx, x, y - 52);

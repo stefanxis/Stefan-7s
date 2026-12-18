@@ -1,0 +1,40 @@
+# Class balance pass (F21)
+
+Tool: `node tools/build-sim.mjs [--boss] [--json] [--strict]` (tests: `tests/build-sim.test.js`). Per class x sin x level (30/60/100), greedy rotation vs a fixed dummy, no gear, all attribute points in the class's primary stat. `--boss` adds a geared-build time-to-kill (TTK) per class.
+
+## Root causes
+1. **Mana model (biggest).** Mana regen was `2 + int * 0.05` and the pool grew with `int`, so int casters (mage, necromancer) kept casting skills while str/dex classes ran dry and fell back on basic attacks (skills were 75% of mage DPS, ~25% of swordsman/archer DPS at Lv60). Regen is now `mpRegen(stats, lvl) = 2 + 0.14*lvl + 0.02*int` (`src/systems/stats.js`, used by `game.js` and the sim).
+2. **Paladin skills are holy (magic) but its stat line was physical.** Basics scale with ATK, skills with MATK; paladin MATK was ~170 at Lv60 vs ~460 for casters. New per-class `powerMul` (`CLASS_DEFS`, applied in `computeStats` to the derived atk/matk, fading in over Lv1-30 so the early game is unchanged) lifts paladin MATK x2.2 and leaves ATK untouched (paladin ATK 483 vs swordsman 468 at Lv60 ungeared).
+3. **Weapon bases.** `scythe` (necromancer) gave ATK although necromancer scales on MATK (now MATK, x1.05); `shield-sword` base raised 0.9 -> 1.2 (paladin weapon was the weakest by ~20%).
+4. **Class power tuning** (`powerMul`): mage matk x0.78, archer atk x1.15, assassin matk x0.92, necromancer matk x1.12, paladin matk x2.2.
+5. **Boss HP.** `900 * lvl^1.45` ignored that geared players out-scale it: median geared Lv100 build killed Demiurge in ~110 s (sim) and far faster with divine gear/affixes. Bosses above Lv60 now get `x(1 + 1.7*(lvl-60)/40)` HP (x2.7 at Lv100, bosses <= Lv60 unchanged).
+
+Note: the "paladin ATK ~1000" figure could not be reproduced; ungeared Lv60 paladin ATK was 483 (vs 468 swordsman, 345 archer). The paladin outlier was its low MATK-vs-skill mismatch (cause 2), not inflated ATK.
+
+## Ungeared DPS relative to level median (mean of 7 sins, range in brackets)
+| Class | Lv30 before | Lv30 after | Lv60 before | Lv60 after | Lv100 before | Lv100 after |
+|---|---|---|---|---|---|---|
+| swordsman | 1.12 | 1.03 | 1.04 | 0.93 | 0.94 | 0.96 |
+| archer | 0.86 | 0.97 | 0.81 | 0.97 | 0.71 | 0.95 |
+| mage | 1.23 | 0.90 | 1.41 | 1.00 | 1.39 | 1.03 |
+| assassin | 1.33 | 1.10 | 1.23 | 1.03 | 1.06 | 0.92 |
+| paladin | 0.89 | 1.06 | 0.80 | 1.01 | 0.71 | 1.01 |
+| necromancer | 0.74 | 0.78 | 0.95 | 1.00 | 1.17 | 1.27 |
+
+After: every build is within 0.77x-1.29x of the median (test bound 0.74-1.35). Level medians (DPS): Lv30 477 -> 543, Lv60 1021 -> 1162, Lv100 1996 -> 2231.
+
+## Final boss (Demiurge, Lv100, geared: best non-divine item per slot, +10, no affixes, expected crits, 70% uptime, class-neutral resist)
+| Class | DPS before | TTK before | DPS after | TTK after |
+|---|---|---|---|---|
+| swordsman | 6292 | 114 s | 6788 | 284 s |
+| archer | 6758 | 106 s | 8628 | 224 s |
+| mage | 11021 | 65 s | 8715 | 221 s |
+| assassin | 7335 | 97 s | 7746 | 249 s |
+| paladin | 3949 | 181 s | 8499 | 227 s |
+| necromancer | 6301 | 113 s | 10853 | 178 s |
+| median | | 110 s | | 225 s |
+
+Demiurge HP 714,895 -> 1,930,218. Boss median TTK by level now rises with progression (Lv60 ~100 s, Lv72 ~130 s, Lv86 ~150 s, Lv97 ~210 s, Lv100 ~225 s). Demiurge is holy: paladin/holy skills take 0.5x and dark 1.3x in the real fight (not in the table).
+
+## Early game (Lv1-10)
+`powerMul` is 0% at Lv1 and 31% at Lv10; mana regen at Lv1 changes by -0.3..+0.05/s. Hits-to-kill on a Forest Wolf (Lv3) at Lv1/5/10 are identical for all six classes before/after; hit damage differs by at most -7% (mage Lv10) / +4% (archer Lv10).

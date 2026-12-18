@@ -49,6 +49,7 @@ import { installConcept2 } from './ui/c2_ui.js';
 import { installEnding } from './game/ending.js';
 import { installAchFeed } from './game/achfeed.js';
 import { installEndingUI } from './ui/ending_ui.js';
+import { preloadHiRes } from './art/hires.js';
 
 function boot() {
   registerPixelFont(); // code-built pixel TTF for all DOM text (canvas text uses the bitmap renderer directly)
@@ -77,7 +78,9 @@ function boot() {
   g.resize = () => { const dpr = window.devicePixelRatio || 1; const sp = Math.max(2, Math.round(innerWidth * dpr / 430)); /* integer device-pixel scale => every game pixel is exactly sp x sp device pixels (no uneven/blurry pixels) */ const s = sp / dpr; const w = Math.ceil(innerWidth / s), hh = Math.ceil(innerHeight / s); g.resizeView(w, hh, s); if (g.map) g.clampCam(); };
   addEventListener('resize', () => g.resize()); g.resize();
   // settings
-  g.saves.loadSettings().then(s => { if (s && typeof s === 'object') { Object.assign(g.settings, s); if (s.keys) g.input.keys = s.keys; } g.applySettings(); ui.showScreen('menu'); }).catch(() => { g.applySettings(); ui.showScreen('menu'); });
+  // hi-res class art is decoded BEFORE the first screen (no sprite is ever built without it); a failure just keeps the pixel pack
+  const hiReady = window.__hiReady = preloadHiRes().catch(() => []);
+  g.saves.loadSettings().then(s => { if (s && typeof s === 'object') { Object.assign(g.settings, s); if (s.keys) g.input.keys = s.keys; } }).catch(() => { }).then(() => hiReady).then(() => { g.applySettings(); ui.showScreen('menu'); });
   // key dispatch (windows & console), independent from game input
   const WIN = { world: 'world', merccmd: 'merccmd', inventory: 'inventory', character: 'character', skills: 'skills', sin: 'sin', map: 'map', quests: 'quests', codex: 'codex', crafting: 'crafting', mercenary: 'mercenary', guild: 'guild', ascension: 'ascension', ladder: 'ladder' };
   addEventListener('keydown', e => {

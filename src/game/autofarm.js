@@ -13,7 +13,7 @@ import { makeInstance, itemPower, durPct, isEquipType } from '../systems/loot.js
 import { lootVerdict } from '../ui/prefs.js';
 import { townPois, intentDest } from '../systems/botlogic.js';
 import { WEAPON_RANGED, canCast, skillMp } from './combat.js';
-import { TS, hasLOS } from './worldgen.js';
+import { TS, hasLOS, blocked } from './worldgen.js';
 import { findPath } from './nav.js';
 import * as L from '../systems/autofarm_logic.js';
 import * as AS from '../systems/autoskill.js';
@@ -28,6 +28,8 @@ const T = (g, en, th) => (g.lang === 'th' ? th : en);
 export function installAutoFarm(G) {
   const P = G.prototype;
   P.afCfg = function () { const s = this.settings; return (s.autofarm = L.normalizeCfg(s.autofarm)); };
+  /** settings as the hunt logic sees them: while we are being chased by something slightly above our level and cannot shake it, self-defence relaxes the elite rule for a while */
+  P.afCfgE = function () { const c = this.afCfg(), af = this.af; return af && (af.forceUntil || 0) > this.time ? { ...c, maxEliteOver: Math.max(c.maxEliteOver, 4), maxLvlOver: Math.max(c.maxLvlOver, 6) } : c; };
   P.afInit = function () {
     if (this.af) return this.af;
     const af = this.af = { on: false, state: 'idle', pause: null, farmMap: null, sess: new L.Session(0), last: null, stopReason: '', nav: { x: 0, y: 0 }, held: new Set(), visited: new Set(), drops: new Map(), rnd: rng(1), tgt: null, tgtT: 0, flee: 0, chores: [], real: false, lvlSeen: 0, expSeen: 0, goldSeen: 0 };
@@ -37,7 +39,7 @@ export function installAutoFarm(G) {
     this.on('levelup', () => { af.lvlUp = true; });
     this.on('kill', () => { if (af.on) af.sess.kills++; });
     this.on('pickup', () => { if (af.on) af.sess.drops++; });
-    this.on('death', () => { if (!af.on) return; af.sess.deaths++; setTimeout(() => { if (this.player?.dead && af.on) { if (this.afCfg().autoRespawn && af.sess.deaths <= this.afCfg().maxDeaths) { this.respawn('town'); this.ui.close('death'); af.state = 'town'; af.chores = null; af.pause = null; } else this.afStop('deaths'); } }, 1400); });
+    this.on('death', () => { if (!af.on) return; af.sess.deaths++; this.later(1.4, () => { if (this.player?.dead && af.on) { if (this.afCfg().autoRespawn && af.sess.deaths <= this.afCfg().maxDeaths) { this.respawn('town'); this.ui.close('death'); af.state = 'town'; af.chores = null; af.pause = null; } else this.afStop('deaths'); } }); });
     return af;
   };
   // ---- start / stop --------------------------------------------------------------------------------------------------
@@ -48,11 +50,20 @@ export function installAutoFarm(G) {
     if (this.mapDef?.kind === 'dungeon' && !cfg.allowDungeon) { this.ui.toast(T(this, 'Auto-farm does not run inside dungeons (enable it in settings)', 'ออโต้ฟาร์มไม่ทำงานในดันเจี้ยน (เปิดได้ในตั้งค่า)'), 'bad'); return false; }
     af.on = true; af.real = false; af.rnd = rng(hashStr(this.char.name || 'x') ^ 0xaf); af.visited.clear(); af.tgt = null; af.state = 'init'; af.chores = null; af.stopReason = ''; af.deathCd = 0;
     const s = af.sess; s.reset(this.char.playtime || 0); s.startLvl = this.char.lvl; s.exp = 0; af.expSeen = totalExp(this.char); af.goldSeen = this.char.gold; af.goldStart = this.char.gold; af.statsStart = { kills: this.stats.kills, drops: this.stats.drops };
-    this.afPickMap(); if (cfg.autoBuild) this.afBuild(true);
+    af.prevBar = null; if (cfg.usePreset) { const f = this.char.flags || {}; af.prevBar = { hotbar: this.char.hotbar.map(e => e && { ...e }), preset: f.presetActive || null }; }
+    this.afPickMap(); if (cfg.autoBuild) this.afBuild(true); else this.afApplyPreset();
     this.emit('autofarm', { on: true }); this.ui?.toast(T(this, 'AUTO-FARM started', 'เริ่มออโต้ฟาร์ม')); this.hud && (this.hud.cache = {}); return true;
   };
+  /** wear the Farm preset made by Auto Build (the previous bar comes back when auto-farm stops) */
+  P.afApplyPreset = function () {
+    const c = this.char, f = c.flags || (c.flags = {}), pr = f.presets && f.presets.farming; if (!pr || !pr.hotbar || !this.afCfg().usePreset) return false;
+    c.hotbar = pr.hotbar.map(e => e && { ...e }); f.presetActive = 'farming'; this.hud && (this.hud.cache = {}); this.ui?.refreshAll?.(); return true;
+  };
+  P.afRestoreBar = function () {
+    const af = this.af, c = this.char; if (!af.prevBar || !c) return; const f = c.flags || (c.flags = {}); if (f.presetActive === 'farming' || f.presetActive === af.prevBar.preset) { c.hotbar = af.prevBar.hotbar; f.presetActive = af.prevBar.preset; this.hud && (this.hud.cache = {}); this.ui?.refreshAll?.(); } af.prevBar = null;
+  };
   P.afStop = function (reason = 'manual') {
-    const af = this.af; if (!af || !af.on) return; af.on = false; af.stopReason = reason; this.afRelease(); af.sess.endLvl = this.char.lvl; af.sess.tick(this.char.playtime || 0);
+    const af = this.af; if (!af || !af.on) return; af.on = false; af.stopReason = reason; this.afRelease(); this.afRestoreBar(); af.sess.endLvl = this.char.lvl; af.sess.tick(this.char.playtime || 0);
     af.last = { ...af.sess.toJSON(), reason, startLvl: af.sess.startLvl, endLvl: this.char.lvl, goldNet: this.char.gold - af.goldStart, map: this.mapDef?.id };
     const why = { input: ['you took control', 'คุณควบคุมเอง'], manual: ['stopped', 'หยุดแล้ว'], level: ['target level reached', 'ถึงเลเวลเป้าหมายแล้ว'], deaths: ['too many deaths', 'ตายเกินกำหนด'], pvp: ['PvP / arena', 'อยู่ใน PvP / สนามประลอง'], bag: ['bag is full and no town access', 'กระเป๋าเต็มและเข้าเมืองไม่ได้'], nomap: ['no suitable map', 'ไม่มีแมพที่เหมาะสม'], danger: ['danger', 'อันตราย'] }[reason] || [reason, reason];
     this.ui?.toast(T(this, 'AUTO-FARM off: ', 'ปิดออโต้ฟาร์ม: ') + T(this, why[0], why[1]), reason === 'manual' || reason === 'input' ? '' : 'bad'); this.emit('autofarm', { on: false, reason });
@@ -103,17 +114,19 @@ export function installAutoFarm(G) {
   // ---- movement helpers -------------------------------------------------------------------------------------------------------
   /** steer toward a point with A*; returns true when closer than `arrive` px. Direction is stored in af.mv */
   P.afGo = function (tx, ty, arrive = 8) {
-    const af = this.af, p = this.player, m = this.map, d = Math.hypot(tx - p.x, ty - p.y); if (d <= arrive) { af.mv = null; return true; }
+    const af = this.af, p = this.player, m = this.map, d = Math.hypot(tx - p.x, ty - p.y); af.goal = { x: tx, y: ty, t: this.time }; if (d <= arrive) { af.mv = null; return true; }
     let wx = tx, wy = ty;
     if (!hasLOS(m, p.x, p.y, tx, ty)) {
       const key = ((tx / TS) | 0) + ',' + ((ty / TS) | 0);
       if (!af.path || af.pathGoal !== key || this.time >= af.pathT) { const pa = findPath(m, p.x, p.y, tx, ty, this.time, { maxNodes: 14000 }); af.pathT = this.time + 1.2; if (pa !== undefined) { af.path = pa; af.pathGoal = key; } }
       if (af.path && af.path.length) { while (af.path.length && Math.hypot(af.path[0].x - p.x, af.path[0].y - p.y) < 6) af.path.shift(); if (af.path.length) { wx = af.path[0].x; wy = af.path[0].y; } }
     } else af.path = null;
-    // stuck recovery: sidestep + repath
-    if (af.lastPos && Math.hypot(af.lastPos.x - p.x, af.lastPos.y - p.y) < 0.15) af.stuck = (af.stuck || 0) + 1 / 60; else af.stuck = 0; af.lastPos = { x: p.x, y: p.y };
-    let a = Math.atan2(wy - p.y, wx - p.x); if (af.stuck > 0.6) { a += (Math.floor(af.stuck * 2) % 2 ? 1 : -1) * 1.2; if (af.stuck > 2.5) { af.path = null; af.pathT = 0; af.stuck = 0; } }
-    af.mv = { x: Math.cos(a), y: Math.sin(a) }; return false;
+    // stuck recovery: sample displacement every 0.5 s; sidestep, repath, and drop the avoid-steering for a while
+    af.stuckT = (af.stuckT || 0) + 1 / 60; if (af.stuckT >= 0.5) { af.stuckT = 0; const moved = af.lastPos ? Math.hypot(af.lastPos.x - p.x, af.lastPos.y - p.y) : 99; af.lastPos = { x: p.x, y: p.y }; af.stuck = moved < 5 ? (af.stuck || 0) + 0.5 : 0; if (af.stuck >= 1) { af.path = null; af.pathT = 0; af.noAvoidT = this.time + 3; } }
+    let a = Math.atan2(wy - p.y, wx - p.x); if (af.stuck >= 0.5) a += (Math.floor(af.stuck * 2) % 2 ? 1 : -1) * Math.min(1.9, 0.6 + af.stuck * 0.5);
+    let mv = { x: Math.cos(a), y: Math.sin(a) }; const av = (af.noAvoidT || 0) > this.time ? [] : this.afAvoidList().filter(z => Math.hypot(z.x - tx, z.y - ty) > z.r && Math.hypot(z.x - p.x, z.y - p.y) > 10);
+    if (av.length) { const m2 = L.steerAvoid(mv, p, av); if (this.afFree(p.x + m2.x * 22, p.y + m2.y * 22) && this.afFree(p.x + m2.x * 10, p.y + m2.y * 10)) mv = m2; }
+    af.mv = mv; return false;
   };
   P.afApply = function () {
     const af = this.af, inp = this.input, K = inp.keys; for (const c of af.held) inp.down.delete(c); af.held.clear();
@@ -131,7 +144,7 @@ export function installAutoFarm(G) {
   const up0 = P.updatePlayer;
   P.updatePlayer = function (dt) { if (this.af && this.af.on) { holdAim(this); this.afTick(dt); } return up0.call(this, dt); };
   P.afTick = function (dt) {
-    const af = this.af, p = this.player, c = this.char, cfg = this.afCfg(), sess = af.sess; af.mv = null; af.attack = false; af.press = null;
+    const af = this.af, p = this.player, c = this.char, cfg = this.afCfg(), sess = af.sess; af.mv = null; af.attack = false; af.press = null; af.aimLock = false;
     if (!af.on) return; if (af.real) { this.afStop(af.real); return; }
     sess.tick(c.playtime); const te = totalExp(c); if (te > af.expSeen) { sess.exp += te - af.expSeen; } af.expSeen = te; if (c.lvl > (sess.endLvl ?? sess.startLvl)) { sess.levels = c.lvl - sess.startLvl; } sess.endLvl = c.lvl;
     if (p.dead || this.travelling) { this.afApply(); return; }
@@ -144,19 +157,20 @@ export function installAutoFarm(G) {
     if (af.lvlUp) { af.lvlUp = false; this.afBuild(true); if (cfg.mapMode !== 'lock') { const old = af.farmMap; this.afPickMap(); if (af.farmMap !== old && af.state === 'hunt') af.state = 'toTown2'; } if (!af.on) return; }
     if (af.state === 'init') af.state = kind === 'city' ? 'town' : (this.mapDef.id === af.farmMap ? 'hunt' : (kind === 'field' ? 'toTown2' : 'toTown'));
     const st = this.afStatus();
+    af.cat = 'other'; this.afWatchdog(dt, kind);
     switch (af.state) {
       case 'toTown': case 'toTown2': this.afToTown(dt, st); break;
       case 'town': this.afTown(dt, st); break;
       case 'toMap': this.afToMap(dt, st); break;
       default: this.afHunt(dt, st); break;
     }
-    this.afApply();
+    this.afDpsTrack(dt); sess.acct(p.dead ? 'dead' : af.cat, dt); this.afApply();
   };
   P.afStatus = function () {
     const c = this.char, D = getGameData(); let heal = 0, mana = 0, price = 1e9; for (const s of c.inv.slots) { if (!s) continue; const b = D.ITEM_BY_ID[s.id]; if (b?.type === 'potion' && b.use) { if (b.use.heal) heal += s.qty || 1; else if (b.use.mana) mana += s.qty || 1; } }
     let minDur = 1; for (const sl of ['weapon', 'helmet', 'armor', 'gloves', 'boots', 'belt', 'ring1', 'ring2', 'amulet']) { const it = c.equip.get(sl); if (it) minDur = Math.min(minDur, durPct(it)); }
     const bp = this.afBestPotion('heal'); if (bp) price = this.afPotionPrice(bp);
-    return { freeSlots: c.inv.freeSlots(), healPots: heal, manaPots: mana, gold: c.gold, minDur, potionPrice: price, canTown: this.mapDef.kind !== 'dungeon' || true };
+    return { freeSlots: c.inv.freeSlots(), healPots: heal, manaPots: mana, gold: c.gold, minDur, potionPrice: price, canTown: this.mapDef.kind !== 'dungeon' || true, sinceTown: this.time - (this.af.lastTownT ?? -1e9) };
   };
   P.afBestPotion = function (kind) { const D = getGameData(), lvl = this.char.lvl; let best = null; for (const b of D.ITEMS) { if (b.type !== 'potion' || !b.use || !(kind === 'heal' ? b.use.heal : b.use.mana) || (kind === 'heal' && b.use.mana) || b.lvl > lvl) continue; if (!best || b.lvl > best.lvl || (b.lvl === best.lvl && b.id < best.id)) best = b; } return best; };
   P.afPotionPrice = b => Math.round(Shop.buyPrice(b, {}) * (1 + (b.rarity || 0) * 0.15));
@@ -165,26 +179,34 @@ export function installAutoFarm(G) {
   P.afAggroNear = function (r = 200) { const p = this.player, ig = this.af && this.af.ignore; return this.monsters.filter(m => !m.dead && !m.ally && m.aggro && dist(m, p) < r && !(ig && ig.get(m) > this.time)); };
   P.afToTown = function (dt, st) {
     const af = this.af, kind = this.mapDef.kind; if (kind === 'city') { af.state = 'town'; af.chores = null; return; }
-    if (this.afAggroNear(this.atWaypoint() ? 220 : 95).length && this.afFight(dt, st, true)) return;
-    if (this.atWaypoint()) { if (!this.travelling && this.time >= (af.warpCd || 0)) { af.warpCd = this.time + 2; this.warpTo('town'); } return; }
-    const wp = this.mapDef.waypoint; if (wp) this.afGo(wp.x * TS + 8, wp.y * TS + 8, 24);
-    else { const q = this.map.portals.find(q => q.to === L.routeHop(getGameData().MAPS, this.mapDef.id, 'town', true)) || this.map.portals[0]; if (q) this.afGo(q.x * TS + 8, q.y * TS + 8, 4); }
+    af.cat = 'travel'; if (this.afAggroNear(this.atWaypoint() ? 220 : 160).length && this.afFight(dt, st, true)) { af.cat = 'flee'; return; }
+    const useW = this.afCfg().useWaypoints; if (useW && this.atWaypoint()) { if (this.inCombat?.()) { af.cat = 'fight'; this.afFight(dt, st, false); return; } if (!this.travelling && this.time >= (af.warpCd || 0)) { af.warpCd = this.time + 2; this.warpTo('town'); } return; }
+    const wp = this.mapDef.waypoint, q = this.map.portals.find(q => q.to === L.routeHop(getGameData().MAPS, this.mapDef.id, 'town', true)), P0 = this.player;
+    const dw = wp ? dist({ x: wp.x * TS + 8, y: wp.y * TS + 8 }, P0) : 1e9, dp = q ? dist({ x: q.x * TS + 8, y: q.y * TS + 8 }, P0) : 1e9;
+    // the waypoint jumps straight to town, a portal only one map closer: take whichever is nearer (the portal when it is clearly closer and leads to town itself)
+    const direct = q && q.to === 'town';
+    if (useW && wp && (!q || dw <= dp * 1.15 || (!direct && dw < dp * 3))) this.afGo(wp.x * TS + 8, wp.y * TS + 8, 24); else if (q) this.afGo(q.x * TS + 8, q.y * TS + 8, 4); else if (wp) this.afGo(wp.x * TS + 8, wp.y * TS + 8, 24);
   };
   P.afToMap = function (dt, st) {
-    const af = this.af, here = this.mapDef.id, to = af.farmMap; if (here === to) { af.state = 'hunt'; return; }
-    if (this.afAggroNear(95).length && !this.safe && this.afFight(dt, st, true)) return;
-    if (this.safe && this.char.waypoints.includes(to)) { if (!this.travelling && this.time >= (af.warpCd || 0)) { af.warpCd = this.time + 2; this.warpTo(to); } return; }
-    const hop = L.routeHop(getGameData().MAPS, here, to, this.afCfg().allowDungeon); if (!hop) { if (!this.safe) af.state = 'toTown'; else this.afStop('nomap'); return; }
+    const af = this.af, here = this.mapDef.id, to = af.farmMap, cfg = this.afCfg(); if (here === to) { af.state = 'hunt'; return; }
+    af.cat = 'travel'; if (this.afAggroNear(160).length && !this.safe && this.afFight(dt, st, true)) { af.cat = 'flee'; return; }
+    const MAPS = getGameData().MAPS;
+    // fast travel: from a waypoint (town counts) jump to the known waypoint with the fewest portal hops left to the destination
+    if (cfg.useWaypoints && this.atWaypoint() && !this.travelling && !this.safe && this.inCombat?.()) { af.cat = 'fight'; this.afFight(dt, st, false); return; }
+    if (cfg.useWaypoints && this.atWaypoint() && !this.travelling && this.time >= (af.warpCd || 0)) { const wp = L.warpPlan(MAPS, this.char.waypoints, here, to, cfg.allowDungeon); if (wp) { af.warpCd = this.time + 2; this.warpTo(wp); return; } }
+    const hop = L.routeHop(MAPS, here, to, cfg.allowDungeon); if (!hop) { if (!this.safe) af.state = 'toTown'; else this.afStop('nomap'); return; }
     const q = this.map.portals.find(q => q.to === hop); if (!q) { af.state = 'toTown'; return; }
+    // on a long road, the waypoint in the middle of a map is worth a detour only when it is nearly on the way and a jump exists
+    const wpd = this.mapDef.waypoint; if (cfg.useWaypoints && wpd && !this.safe) { const wx = wpd.x * TS + 8, wy = wpd.y * TS + 8, jump = L.warpPlan(MAPS, this.char.waypoints, here, to, cfg.allowDungeon); if (jump && dist({ x: wx, y: wy }, this.player) + dist({ x: wx, y: wy }, { x: q.x * TS, y: q.y * TS }) < dist(this.player, { x: q.x * TS, y: q.y * TS }) * 1.25) { this.afGo(wx, wy, 24); return; } }
     this.afGo(q.x * TS + 8, q.y * TS + 8, 2);
   };
   // ---- town chores --------------------------------------------------------------------------------------------------------------------------
   P.afTown = function (dt, st) {
-    const af = this.af, cfg = this.afCfg(), c = this.char; if (this.mapDef.kind !== 'city') { af.state = 'toTown'; return; }
-    if (!af.chores) { af.chores = this.afNeededChores(); af.sess.trips++; af.choreT = 0; af.cur = null; this.afBuild(true); }
+    const af = this.af, cfg = this.afCfg(), c = this.char; af.cat = 'town'; if (this.mapDef.kind !== 'city') { af.state = 'toTown'; return; }
+    if (!af.chores) { af.chores = this.afNeededChores(); af.sess.trips++; { const r = af.townReason || 'start'; af.sess.reasons[r] = (af.sess.reasons[r] || 0) + 1; af.townReason = null; } af.choreT = 0; af.cur = null; this.afBuild(true); }
     const pois = this.botPois ? this.botPois() : townPois(this.map, this.npcs.filter(n => !n.adv));
     if (!af.cur || !af.chores.includes(af.cur)) af.cur = af.chores.map(k => ({ k, d: (() => { const q = intentDest(k, pois, 0); return q ? dist(q, this.player) : 0; })() })).sort((a, b) => a.d - b.d)[0]?.k;
-    const intent = af.cur; if (!intent) { af.chores = null; this.afPickMap(); af.state = 'toMap'; return; }
+    const intent = af.cur; if (!intent) { af.chores = null; af.lastTownT = this.time; this.afPickMap(); af.state = 'toMap'; return; }
     const dest = intentDest(intent, pois, 0);
     af.choreT += dt; const near = dest ? this.afGo(dest.x, dest.y, 34) : true;
     if (near || af.choreT > 25) { this.afChore(intent); af.chores = af.chores.filter(k => k !== intent); af.cur = null; af.choreT = 0; }
@@ -240,46 +262,118 @@ export function installAutoFarm(G) {
     const reason = L.needTown(st, cfg); if (reason && !this.afAggroNear().length) { af.townReason = reason; af.state = 'toTown'; return; }
     this.afFight(dt, st, false);
   };
+
+  /** nothing happens for a while (standoff between "keep away" and "go there", stuck in a corner, nothing to hunt): walk to a far, quiet spot and start over */
+  P.afWatchdog = function (dt, kind) {
+    const af = this.af, p = this.player; if (kind === 'city' || af.state !== 'hunt') { af.wdT = 0; af.wdPos = null; return; }
+    af.wdT = (af.wdT || 0) + dt; if (!af.wdPos) { af.wdPos = { x: p.x, y: p.y }; af.wdKills = af.sess.kills; af.wdT = 0; }
+    if (af.wdT >= 9) { const moved = dist(af.wdPos, p), k = af.sess.kills - af.wdKills; af.wdPos = { x: p.x, y: p.y }; af.wdKills = af.sess.kills; af.wdT = 0;
+      if (k === 0 && moved < 90 && !p.dead) { const pts = this.map.spawnPoints || [], bad = this.afAvoidList().filter(z => z.r > 100); let best = null, n = 0;
+        for (let i = 0; i < 60 && pts.length; i++) { const q = pts[af.rnd.int(0, pts.length - 1)], d = dist(q, p); if (d < 500 || d > 1400 || bad.some(z => dist(z, q) < z.r + 140)) continue; best = q; if (++n >= 1) break; }
+        if (best) { af.relocate = { x: best.x, y: best.y, until: this.time + 14 }; af.tgt = null; af.sess.relocations = (af.sess.relocations || 0) + 1; } } }
+  };
+  /** things the character must not walk into: dangerous monsters (aggro radius + margin) and hazard zones */
+  P.afAvoidList = function () {
+    const af = this.af, cfg = this.afCfgE(), p = this.player, c = this.char; if (af.avoidT > this.time) return af.avoid; af.avoidT = this.time + 0.25; const out = [];
+    for (const m of this.monsters) { if (m.dead || m.ally || dist(m, p) > 700) continue; if (L.isDangerous(m, c.lvl, cfg)) out.push({ x: m.x, y: m.y, m: 1, r: ((m.def && m.def.aggro) || 120) * (m.rank === 'normal' ? 1 : 1.3) + 40 }); }
+    for (const z of this.hz || []) if (dist(z, p) < 500) out.push({ x: z.x, y: z.y, r: z.r + 14 });
+    return (af.avoid = out);
+  };
+  P.afFree = function (x, y) { return !blocked(this.map, x, y, 7); };
+  /** damage per second the character really deals (rolling, from Game.totalDamage while fighting) */
+  P.afDpsTrack = function (dt) {
+    const af = this.af, c = this.char; if (af.dmgSeen == null) { af.dmgSeen = this.totalDamage; af.dpsEma = 14 + c.lvl * 5; af.dmgAcc = 0; af.fightAcc = 0; }
+    const d = this.totalDamage - af.dmgSeen; af.dmgSeen = this.totalDamage; if (af.cat === 'fight') { af.dmgAcc += d; af.fightAcc += dt; if (af.fightAcc >= 4) { af.dpsEma = af.dpsEma * 0.6 + (af.dmgAcc / af.fightAcc) * 0.4; af.dmgAcc = 0; af.fightAcc = 0; } }
+  };
+
+  /** Danger handling. Returns true when it took over this tick (movement / potion / waypoint bail-out). */
+  P.afDanger = function (dt, st, emergency, nearAll) {
+    const af = this.af, cfg = this.afCfgE(), p = this.player, c = this.char, K = this.input.keys, hpf = p.hp / p.maxHp, sess = af.sess;
+    const dz = nearAll.filter(m => L.isDangerous(m, c.lvl, cfg)); if (!dz.length) { if (af.flee > 0) af.flee = Math.max(0, af.flee - dt); return false; }
+    const hot = dz.filter(m => m.aggro && dist(m, p) < 300), warm = dz.filter(m => !m.aggro && dist(m, p) < ((m.def && m.def.aggro) || 120) * (m.rank === 'normal' ? 1 : 1.3) + 55);
+    // bail out: a crowd of them around the waypoint we stand on -> jump to town now (the map is re-rolled when we come back)
+    if (cfg.useWaypoints && this.atWaypoint() && !this.safe && dz.filter(m => dist(m, p) < 430).length >= 3 && !this.inCombat() && !this.travelling) { af.townReason = 'danger'; af.state = 'toTown'; af.warpCd = 0; af.cat = 'flee'; af.tgt = null; this.warpTo('town'); return true; }
+    if (!hot.length && !warm.length) return false;
+    af.cat = 'flee'; if (hot.length) af.flee += dt; else af.flee = Math.max(0, af.flee - dt * 0.5);
+    // chased and cannot shake it: after a few seconds of running with healthy hp, fight back against anything up to an elite a few levels above (never bosses / champions)
+    af.hotT = hot.length ? (af.hotT || 0) + dt : 0; if (af.hotT > 7 && hpf > 0.55 && !emergency && (af.forceUntil || 0) <= this.time && hot.length <= 3 && hot.every(m => !m.boss && (m.rank === 'normal' || m.rank === 'elite') && (m.lvl || 1) <= c.lvl + 4)) { af.forceUntil = this.time + 25; af.hotT = 0; af.avoidT = 0; sess.selfDefence = (sess.selfDefence || 0) + 1; return false; }
+    if (af.flee > 12 && af.state === 'hunt') { af.townReason = 'danger'; af.state = 'toTown'; af.flee = 0; return true; }
+    const thr = [...hot, ...warm].map(m => ({ x: m.x, y: m.y, w: (m.aggro ? 1.6 : 1) * (m.rank === 'normal' ? 1 : 1.25) })); const near0 = hot.concat(warm).sort((a, b) => dist(a, p) - dist(b, p))[0];
+    const gl = af.state !== 'hunt' && af.goal && this.time - af.goal.t < 0.5 ? { x: af.goal.x - p.x, y: af.goal.y - p.y } : null, gl1 = gl ? Math.hypot(gl.x, gl.y) || 1 : 1;
+    let kd = af.kd && this.time < af.kdT && this.afFree(p.x + af.kd.x * 30, p.y + af.kd.y * 30) ? af.kd : null;   // keep a chosen escape heading for a moment (no flip-flopping)
+    if (!kd) { kd = L.kiteDir(p, thr, (x, y) => this.afFree(x, y), { step: 70, bias: gl ? { x: gl.x / gl1 * (gl1 < 500 ? 2.2 : 1), y: gl.y / gl1 * (gl1 < 500 ? 2.2 : 1) } : null }); af.kd = kd; af.kdT = this.time + 0.8; } if (kd) af.mv = kd; af.mvLock = true; af.aim = { x: near0.x, y: near0.y };
+    if (!kd) { af.mvLock = false; return false; }                                   // cornered: stand and fight
+    if (hot.length) {
+      sess.retreats += af.retreating ? 0 : 1; af.retreating = true; let used = false;
+      if (hpf < cfg.hpPotAt + 0.1 && st.healPots && (this.potCd?.potion || 0) <= this.time) { af.press = (af.press || []).concat(K.potion1); sess.potionsUsed++; used = true; }
+      if (!used && hpf < 0.6 && p.castLock <= 0 && p.animLock <= 0.05) { const gs = this.afSkills().find(k => (k.role === 'heal' || (k.role === 'shield' && !k.active)) && k.ready && p.mp >= k.mp); if (gs) { af.press = (af.press || []).concat(K.hotbar[gs.slot]); used = true; } }
+      if (!used) this.afMobility(kd, near0);
+    } else af.retreating = false;
+    return true;
+  };
   /** one combat / explore decision. emergency = travelling and only defending */
   P.afFight = function (dt, st, emergency) { return this.afFight0(dt, st, emergency) !== false; };
   P.afFight0 = function (dt, st, emergency) {
-    const af = this.af, cfg = this.afCfg(), p = this.player, c = this.char, hpf = p.hp / p.maxHp, mpf = p.mp / Math.max(1, p.maxMp), ranged = WEAPON_RANGED.has(this.weaponType), D = getGameData();
-    const live = this.monsters.filter(m => !m.dead && !m.ally && dist(m, p) < 900 && (!emergency || (m.aggro && dist(m, p) < 230)));
-    // danger: bosses / strong monsters we do not want. Move away while they are close; leave if it keeps happening.
-    const danger = live.filter(m => L.isDangerous(m, c.lvl, cfg) && dist(m, p) < 190 && (m.aggro || dist(m, p) < 130));
-    if (danger.length && !emergency) { af.flee += dt; const a = danger[0]; if (af.flee > 6) { af.townReason = 'danger'; af.state = 'toTown'; af.flee = 0; return; } const ang = Math.atan2(p.y - a.y, p.x - a.x); af.mv = { x: Math.cos(ang), y: Math.sin(ang) }; af.aim = { x: a.x, y: a.y }; if (hpf < cfg.hpPotAt && st.healPots && !this.potCd?.potion) af.press = [this.input.keys.potion1]; return; } else if (af.flee > 0) af.flee = Math.max(0, af.flee - dt);
-    const aggro = live.filter(m => m.aggro && dist(m, p) < 260);
-    // target
-    af.tgtT -= dt; if (!af.tgt || af.tgt.dead || af.tgtT <= 0 || !this.monsters.includes(af.tgt)) { af.tgt = L.pickTarget({ x: p.x, y: p.y, lvl: c.lvl, hpf, monsters: live.filter(m => !(af.ignore && af.ignore.get(m) > this.time)), cfg, current: af.tgt, range: emergency ? 260 : 700, avoid: live.filter(m => L.isDangerous(m, c.lvl, cfg)) }); af.tgtT = 0.35; }
-    const t = af.tgt; const near = live.filter(m => dist(m, p) < 220);
-    const act0 = {};
-    // potions / rotation
+    const af = this.af, cfg = this.afCfg(), p = this.player, c = this.char, hpf = p.hp / p.maxHp, mpf = p.mp / Math.max(1, p.maxMp), ranged = WEAPON_RANGED.has(this.weaponType), K = this.input.keys, sess = af.sess;
+    const live = this.monsters.filter(m => !m.dead && !m.ally && (emergency ? (m.aggro && dist(m, p) < 230) : dist(m, p) < 2600));
+    const nearAll = live.filter(m => dist(m, p) < 900);
+    // 1. danger: bosses / above-level elites / alphas. Keep away before they notice us, break away when they chase, jump out through the waypoint.
+    if (this.afDanger(dt, st, emergency, nearAll)) return;
+    const aggro = nearAll.filter(m => m.aggro && dist(m, p) < 260);
+    if (af.relocate && !emergency) { const rl = af.relocate; if (this.time > rl.until || dist(rl, p) < 60) af.relocate = null; else if (!aggro.length) { af.cat = 'roam'; af.tgt = null; this.afGo(rl.x, rl.y, 50); return; } }
+    af.dodgeCd = Math.max(0, (af.dodgeCd || 0) - dt); af.mvLock = false;
+    // 2. telegraphs: step out of the shape at once, roll (dodge / dash skill) when it is about to land
+    const th = L.mostUrgentThreat(aggro.filter(m => m.tele), p, 8);
+    if (th) {
+      const esc = th.a, ok = (a, d = 34) => this.afFree(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d); let ea = esc; if (!ok(ea)) ea = ok(esc + Math.PI) ? esc + Math.PI : (ok(esc + 0.8) ? esc + 0.8 : esc - 0.8);
+      af.mv = { x: Math.cos(ea), y: Math.sin(ea) }; af.mvLock = true; af.cat = 'fight';
+      if (cfg.useDash && af.dodgeCd <= 0 && th.t < 0.34 && !p.status?.root) { if (p.sta >= 25 && p.dodgeT <= 0) { af.press = (af.press || []).concat(K.dodge); af.dodgeCd = 0.9; sess.dodges++; } else if (this.afMobility(af.mv, th.m)) af.dodgeCd = 0.9; }
+    }
+    // 3. what to hunt: value per second over clusters, path penalty near dangerous packs; sticky while the target lives
+    af.tgtT -= dt; if (!af.tgt || af.tgt.dead || af.tgtT <= 0 || !this.monsters.includes(af.tgt) || (af.ignore && af.ignore.get(af.tgt) > this.time)) {
+      const pool = live.filter(m => !(af.ignore && af.ignore.get(m) > this.time)); const hub = this.mapDef.waypoint ? { x: this.mapDef.waypoint.x * TS, y: this.mapDef.waypoint.y * TS } : null;
+      const h = L.pickHunt({ x: p.x, y: p.y, lvl: c.lvl, hpf, monsters: pool, cfg: this.afCfgE(), block: this.afAvoidList().filter(z => z.r > 100 && z.m), dps: af.dpsEma, speed: 66 * (p.stats.mspd || 1) * 1.15, current: af.tgt, hub, range: emergency ? 260 : 2400 });
+      af.tgt = h ? h.target : null; af.hunt = h; af.tgtT = 0.4;
+    }
+    const t = af.tgt; const near = nearAll.filter(m => dist(m, p) < 220); if (t) af.cat = dist(t, p) < 230 ? 'fight' : 'approach';
+    // 4. rotation + potions
     const sk = this.afSkills(); const td = t ? dist(t, p) - (t.r || 6) : 999; const tpack = t ? live.filter(o => o !== t && dist(o, t) < 70).length : 0;
     const a = L.chooseAction({ hpf, mpf, mp: p.mp, maxMp: p.maxMp, enemies: near.length, tgtD: td, tgtRank: t ? (t.rank || 'normal') : 'normal', tgtPack: tpack, canAct: p.castLock <= 0 && p.castT <= 0 && p.animLock <= 0.05 && !this.travelling, ranged, potions: { heal: st.healPots, mana: st.manaPots }, potCd: (this.potCd?.potion || 0) > this.time, sta: p.sta, skills: sk, cfg });
-    const K = this.input.keys;
-    if (a.a === 'potion-heal') { af.press = [K.potion1]; af.sess.potionsUsed++; } else if (a.a === 'potion-mana') { af.press = [K.potion2]; af.sess.potionsUsed++; }
-    else if (a.a === 'skill' && t && hasLOS(this.map, p.x, p.y, t.x, t.y)) af.press = [K.hotbar[a.slot]];
-    // flee when nearly dead and without potions
+    if (a.a === 'potion-heal') { af.press = (af.press || []).concat(K.potion1); sess.potionsUsed++; } else if (a.a === 'potion-mana') { af.press = (af.press || []).concat(K.potion2); sess.potionsUsed++; }
+    else if (a.a === 'skill' && t && hasLOS(this.map, p.x, p.y, t.x, t.y) && !(af.press && af.press.length)) { af.press = [K.hotbar[a.slot]]; const sid = sk.find(k => k.slot === a.slot)?.id; if (sid) sess.casts[sid] = (sess.casts[sid] || 0) + 1; }
+    // 5. retreat: low hp and the potion is not an option -> get out of melee, use the mobility skill, leave for town when empty
+    if (!emergency && aggro.length && hpf < cfg.retreatAt && (!st.healPots || (this.potCd?.potion || 0) > this.time)) {
+      if (hpf < cfg.fleeAt && !st.healPots) { af.townReason = 'lowhp'; af.state = 'toTown'; return; }
+      const kd = L.kiteDir(p, aggro.map(m => ({ x: m.x, y: m.y, w: 1 })), (x, y) => this.afFree(x, y)); if (kd && !af.mvLock) { af.mv = kd; af.mvLock = true; sess.retreats++; af.cat = 'flee'; this.afMobility(kd, aggro[0]); }
+    }
     if (hpf < cfg.fleeAt && !st.healPots && aggro.length && !emergency) { af.townReason = 'lowhp'; af.state = 'toTown'; return; }
-    // dodge telegraphs
-    af.dodgeCd = Math.max(0, (af.dodgeCd || 0) - dt);
-    if (af.dodgeCd <= 0 && p.sta >= 25 && p.dodgeT <= 0) { const thr = aggro.find(m => m.tele && m.tele.t / Math.max(0.05, m.tele.dur) > 0.55 && dist(m, p) < (m.tele.r || 70) + 30); if (thr) { const ang = Math.atan2(p.y - thr.y, p.x - thr.x) + 1.4; af.mv = { x: Math.cos(ang), y: Math.sin(ang) }; af.press = (af.press || []).concat(K.dodge); af.dodgeCd = 1.1; return; } }
     if (t && emergency && (td > 70 || !hasLOS(this.map, p.x, p.y, t.x, t.y))) { af.tgt = null; (af.ignore || (af.ignore = new Map())).set(t, this.time + 8); return false; }
     if (t) {
       if (af.tgtLast !== t) { af.tgtLast = t; af.tgtHp = t.hp; af.tgtStall = 0; } else if (t.hp < af.tgtHp - 0.5) { af.tgtHp = t.hp; af.tgtStall = 0; } else af.tgtStall += dt;
       if (af.tgtStall > (t.aggro ? 14 : 9)) { (af.ignore || (af.ignore = new Map())).set(t, this.time + 25); af.tgt = null; af.tgtStall = 0; af.tgtLast = null; return; }
-      af.aim = { x: t.x, y: t.y - 4 }; const los = hasLOS(this.map, p.x, p.y, t.x, t.y); const reach = ranged ? Math.min(150, (WRANGE[this.weaponType] || 170) * 0.55) : (REACH[this.weaponType] || 38) * 0.78 + (t.r || 6);
-      if (td > reach || !los) { this.afGo(t.x, t.y, los ? reach - 4 : 14); } else if (ranged && td < 46 && hpf < 0.9) { const ang = Math.atan2(p.y - t.y, p.x - t.x); af.mv = { x: Math.cos(ang), y: Math.sin(ang) }; }
+      if (!af.aimLock) af.aim = { x: t.x, y: t.y - 4 }; const los = hasLOS(this.map, p.x, p.y, t.x, t.y); const reach = ranged ? Math.min(150, (WRANGE[this.weaponType] || 170) * 0.55) : (REACH[this.weaponType] || 38) * 0.78 + (t.r || 6);
+      if (!af.mvLock) {
+        // ranged: keep a gap from whatever is closing in (kite), melee: close the distance
+        const close = ranged && cfg.kite ? aggro.filter(m => dist(m, p) < 70 + (m.r || 6) && !(m.def && m.def.ranged)) : [];
+        if (close.length && hpf < 0.97) { const kd = L.kiteDir(p, close.map(m => ({ x: m.x, y: m.y, w: 1 })), (x, y) => this.afFree(x, y), { bias: { x: t.x - p.x, y: t.y - p.y } }); if (kd) { af.mv = kd; sess.kites += af.kiting ? 0 : 1; af.kiting = true; } }
+        else { af.kiting = false; if (td > reach || !los) this.afGo(t.x, t.y, los ? reach - 4 : 14); }
+      }
       if (los && (td <= reach + 14 || a.a === 'basic' && td < (ranged ? 230 : reach + 20))) af.attack = !this.safe;
       return;
     }
     if (emergency) return false;
     // no target: pick up loot, rest, or roam
     if (!aggro.length) {
-      const drop = this.afNextDrop(cfg); if (drop) { af.aim = { x: drop.x, y: drop.y }; if (this.afGo(drop.x, drop.y, 6) || (af.dropT = (af.dropT || 0) + dt) > 7) { if (af.dropT > 7) af.bad.add(drop.inst.uid); af.dropT = 0; } return; }
-      if (hpf < cfg.restAt && (af.restT = (af.restT || 0) + dt) < 12) return; af.restT = 0;
+      const drop = this.afNextDrop(cfg); if (drop) { af.cat = 'loot'; af.aim = { x: drop.x, y: drop.y }; if (this.afGo(drop.x, drop.y, 6) || (af.dropT = (af.dropT || 0) + dt) > 7) { if (af.dropT > 7) af.bad.add(drop.inst.uid); af.dropT = 0; } return; }
+      if (hpf < cfg.restAt) { if (st.healPots > cfg.townPotions + 3 && !this.potCd?.potion && hpf < cfg.restAt * 0.7) { af.press = [K.potion1]; sess.potionsUsed++; } else if ((af.restT = (af.restT || 0) + dt) < 5) { af.cat = 'rest'; return; } } af.restT = 0;
     }
-    this.afRoam(dt);
+    af.cat = 'roam'; this.afRoam(dt);
+  };
+  /** use the mobility (dash) skill toward `dir` if one is equipped and ready. Returns true when a key was queued. */
+  P.afMobility = function (dir, from) {
+    const af = this.af, cfg = this.afCfg(), p = this.player; if (!cfg.useDash || (af.mobCd || 0) > this.time) return false; const K = this.input.keys;
+    const sk = this.afSkills().find(k => k.role === 'mobility' && k.ready && k.kind === 'dash' && p.mp >= k.mp); if (!sk) return false;
+    af.aim = { x: p.x + dir.x * 120, y: p.y + dir.y * 120 }; af.aimLock = true; af.press = (af.press || []).concat(K.hotbar[sk.slot]); af.mobCd = this.time + 1.2; af.sess.dodges++; return true;
   };
   P.afNextDrop = function (cfg) {
     const af = this.af, p = this.player, D = getGameData(); af.bad = af.bad || new Set(); let best = null, bd = 1e9;
@@ -291,7 +385,7 @@ export function installAutoFarm(G) {
     if (!af.roam || dist(af.roam, p) < 70 || (af.roamT = (af.roamT || 0) + dt) > 25) {
       for (let i = 0; i < pts.length; i++) if (dist(pts[i], p) < 90) af.visited.add(i);
       if (af.visited.size >= pts.length) af.visited.clear();
-      let best = -1, bd = 1e9; for (let i = 0; i < pts.length; i++) { if (af.visited.has(i)) continue; const d = dist(pts[i], p) + af.rnd() * 60; if (d < bd) { bd = d; best = i; } }
+      const bad = this.afAvoidList().filter(z => z.r > 100); let best = -1, bd = 1e9; for (let i = 0; i < pts.length; i++) { if (af.visited.has(i) || bad.some(z => dist(z, pts[i]) < z.r + 120)) continue; const d = dist(pts[i], p) + af.rnd() * 60; if (d < bd) { bd = d; best = i; } }
       af.roam = best >= 0 ? pts[best] : pts[af.rnd.int(0, pts.length - 1)]; af.roamT = 0;
     }
     this.afGo(af.roam.x, af.roam.y, 40);

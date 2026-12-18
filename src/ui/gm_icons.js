@@ -1,5 +1,5 @@
 // Icon helpers for the GM menu: real game icons (items, skills, monsters, sin, class), map thumbnails, uiicons fallbacks.
-import { portraitRect, frameRect } from '../art/sprites.js';
+import { portraitRect, frameRect, drawHiFrame, hiCrops } from '../art/sprites.js';
 import { iconCanvas } from '../art/uiicons.js';
 
 const BIOME_COL = { city: ['#8a7a5a', '#5a4a30', '#e8d9a0'], forest: ['#3f7a38', '#265224', '#7bc86c'], coast: ['#3a7fa8', '#1f4f70', '#e0d090'], cave: ['#5a5470', '#332e48', '#8ad0e8'], desert: ['#c9a45a', '#8a6a30', '#e8d08a'], swamp: ['#4f6a3a', '#2d4a35', '#9ad05a'], snow: ['#c8dcec', '#8aa8c8', '#ffffff'], volcano: ['#7a3a2a', '#3a1a14', '#ff7a3a'], ruins: ['#8a8070', '#5a5448', '#d8c8a0'], crypt: ['#4a4058', '#26202e', '#a070d0'], hell: ['#7a1f1f', '#3a0c0c', '#ff4a2a'], heaven: ['#e8e0b0', '#b8a870', '#ffffff'], mountain: ['#7a7a82', '#4a4a52', '#c8c8d0'] };
@@ -23,5 +23,5 @@ const GOLD = '#ffd04a';
 /** gold-tinted uiicon canvas (trophy, crown, flame, cloud ...) for entries that have no sprite (titles, events, weather, achievements) */
 export const uiIcon = (name, size = 32, color = GOLD) => iconCanvas(name, size, color);
 export function classIcon(g, cls, size = 32) {
-  try { const s = g.sheet('char', cls + '|pride|sword|male', { gender: 'male', sin: 'pride', weaponType: 'sword', seed: 1 }); if (!s) return null; const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; const r = portraitRect(s.meta); x.drawImage(r.cv || s.canvas, r.sx, r.sy, r.sw, r.sh, 0, 0, size, size); return c; } catch (e) { return null; }
+  try { const s = g.sheet('char', cls + '|pride|sword|male', { gender: 'male', sin: 'pride', weaponType: 'sword', seed: 1 }); if (!s) return null; const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; if (s.meta.hi && drawHiFrame(x, s.meta, 'down', 'idle', 0, 0, 0, size, size, hiCrops(s.meta).portrait)) return c; const r = portraitRect(s.meta); x.drawImage(r.cv || s.canvas, r.sx, r.sy, r.sw, r.sh, 0, 0, size, size); return c; } catch (e) { return null; }
 }

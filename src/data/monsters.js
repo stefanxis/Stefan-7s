@@ -111,7 +111,8 @@ function bossPhases(id, element, r) {
 export const BOSSES = BOSS_ROWS.map(([id, en, th, family, body, biome, lvl, element, size, pa, pb, wp, tr, food]) => {
   const hue = HUE[element] ?? 0;
   const sp = SET_BOSS[id];
-  const hpv = Math.round(900 * Math.pow(lvl, 1.45));
+  // late-game bosses get extra HP (up to 2.7x at Lv100): geared players out-scale the base curve, and the final boss should take minutes, not seconds (docs/BALANCE.md)
+  const hpv = Math.round(900 * Math.pow(lvl, 1.45) * (1 + 1.7 * Math.max(0, (lvl - 60) / 40)));
   return {
     id, name: L(en, th), family, biome, lvl, hp: hpv, atk: Math.round(lvl * 3.4 + 12), def: Math.round(lvl * 1.9 + 6), spd: 70, ai: 'tank', rank: 'miniboss', boss: true, size,
     look: { body, palette: palette5(hue, 0.55), seed: hashStr(id) % 100000, feature: FEATURES[body] || 'crown' },

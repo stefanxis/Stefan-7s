@@ -20,7 +20,7 @@ const browser = await chromium.launch(); const results = []; let failed = false;
 const settled = new Set();
 for (const [ci, cls] of Array.from({ length: ATTEMPTS }, () => CLASSES.entries()).flatMap(it => [...it])) {
   if (settled.has(cls)) continue;
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); const errs = [];
+  const page = await browser.newPage({ viewport: { width: +arg('w', 1280), height: +arg('h', 720) }, deviceScaleFactor: +arg('dpr', 1) }); const errs = [];
   page.on('pageerror', e => errs.push(e.message.slice(0, 200)));
   await page.goto('file://' + root + '/dist/index.html'); await page.waitForFunction(() => window.__g && window.__g.hud && window.__ui, null, { timeout: 30000 }); await page.waitForTimeout(500);
   await page.evaluate(([cls, sin]) => window.__g.startNew({ name: 'B', cls, sin, slot: 0 }), [cls, SINS[ci % 7]]); await page.waitForTimeout(300);

@@ -88,3 +88,80 @@ test('Session tracks time, kills and exp/hour', () => {
   const s = new L.Session(100); s.kills = 30; s.exp = 600; s.tick(160); assert.equal(s.elapsed, 60); assert.equal(s.expPerHour, 36000); assert.equal(s.killsPerMin, 30); assert.equal(L.fmtTime(3725), '1:02:05'); assert.equal(L.fmtTime(75), '1:15');
   assert.equal(new L.Session(0).expPerHour, 0); assert.equal(JSON.parse(JSON.stringify(s.toJSON())).kills, 30);
 });
+
+// ---- v2: hunting value, clusters, telegraph geometry, kiting, steering, fast travel --------------------------------
+const mon = (x, y, o = {}) => ({ x, y, hp: 40, maxHp: 40, lvl: 3, rank: 'normal', def: { exp: 20 }, ...o });
+test('expValue follows the kill formula (rank, level penalty, mutation)', () => {
+  assert.equal(L.expValue(mon(0, 0), 3), 20); assert.equal(L.expValue(mon(0, 0, { rank: 'elite' }), 3), 60);
+  assert.equal(L.expValue(mon(0, 0, { rank: 'elite', mutation: { expMult: 1.4 } }), 3), 84);
+  assert.ok(L.expValue(mon(0, 0), 30) < L.expValue(mon(0, 0), 3) * 0.5, 'grey monsters are worth much less'); assert.ok(L.expValue(mon(0, 0), 99) >= 4, 'never below 20%');
+});
+test('makeClusters links by pack id and by distance', () => {
+  const ms = [mon(0, 0, { pack: 1 }), mon(300, 0, { pack: 1 }), mon(60, 10), mon(900, 900), mon(940, 900)];
+  const cl = L.makeClusters(ms); assert.equal(cl.length, 2); assert.equal(Math.max(...cl.map(c => c.mem.length)), 3);
+});
+test('pickHunt: prefers a rewarding close pack over a far single, skips packs next to dangerous monsters', () => {
+  const base = { x: 0, y: 0, lvl: 3, hpf: 1, cfg: cfg(), dps: 40, speed: 80 };
+  const far = mon(1500, 0), pack = [mon(250, 0), mon(270, 20), mon(240, -20)];
+  const h = L.pickHunt({ ...base, monsters: [far, ...pack] }); assert.ok(pack.includes(h.target)); assert.equal(h.n, 3);
+  const boss = mon(260, 40, { rank: 'boss', boss: true, lvl: 20 }); const h2 = L.pickHunt({ ...base, monsters: [far, ...pack, boss] }); assert.equal(h2.target, far, 'the pack with a boss beside it is never pulled');
+  assert.equal(L.pickHunt({ ...base, monsters: [boss] }), null);
+});
+test('pickHunt: a monster already on us is fought first; elites are worth hunting; path penalty', () => {
+  const base = { x: 0, y: 0, lvl: 5, hpf: 1, cfg: cfg(), dps: 60, speed: 80 };
+  const chaser = mon(60, 0, { aggro: true, def: { exp: 5 } }), rich = [mon(300, 0), mon(320, 10)];
+  assert.equal(L.pickHunt({ ...base, monsters: [chaser, ...rich] }).target, chaser);
+  const elite = mon(400, 0, { rank: 'elite', hp: 90, mutation: { expMult: 1.4 }, lvl: 5 }), norm = mon(0, 400); const hh = L.pickHunt({ ...base, monsters: [elite, norm] }); assert.equal(hh.target, elite, 'elite = 3x exp for 2.2x hp');
+  const guard = mon(200, 0, { lvl: 40, rank: 'miniboss' }), a = mon(0, 380), b = mon(380, 0); const hp = L.pickHunt({ ...base, monsters: [guard, a, b] }); assert.equal(hp.target, a, 'the pack behind a dangerous monster is penalised');
+});
+test('pickHunt is deterministic and never returns a dead / ally / invulnerable target', () => {
+  const ms = [mon(100, 0, { dead: true }), mon(120, 0, { ally: true }), mon(140, 0, { invuln: true }), mon(500, 500)]; const a = L.pickHunt({ x: 0, y: 0, lvl: 3, hpf: 1, cfg: cfg(), monsters: ms });
+  assert.equal(a.target, ms[3]); assert.deepEqual(L.pickHunt({ x: 0, y: 0, lvl: 3, hpf: 1, cfg: cfg(), monsters: ms }).target, a.target);
+});
+test('isDangerous: above-level elites / alphas are skipped, same-level elites are allowed, bosses need the switch', () => {
+  const c = cfg(); assert.equal(L.isDangerous(mon(0, 0, { lvl: 6, rank: 'elite' }), 5, c), true); assert.equal(L.isDangerous(mon(0, 0, { lvl: 5, rank: 'elite' }), 5, c), false);
+  assert.equal(L.isDangerous(mon(0, 0, { lvl: 10 }), 5, c), false, 'normal monsters: up to maxLvlOver'); assert.equal(L.isDangerous(mon(0, 0, { lvl: 11 }), 5, c), true);
+  assert.equal(L.isDangerous(mon(0, 0, { lvl: 6, alpha: true }), 5, c), true); assert.equal(L.isDangerous(mon(0, 0, { boss: true, rank: 'boss' }), 99, c), true); assert.equal(L.isDangerous(mon(0, 0, { boss: true, rank: 'boss' }), 99, cfg({ allowBoss: true, maxRank: 'boss' })), false);
+  assert.equal(L.isDangerous(mon(0, 0, { lvl: 8, rank: 'elite' }), 5, cfg({ maxEliteOver: 3 })), false, 'configurable');
+});
+test('telegraphThreat: cone / ring / line / dash shapes and the way out', () => {
+  const p = { x: 0, y: 0, r: 5 }, m = { x: 40, y: 0 };
+  const cone = { kind: 'cone', a: Math.PI, r: 60, arc: 1.2, t: 0.1, dur: 0.6, x: 40, y: 0 }; const th = L.telegraphThreat(cone, m, p); assert.ok(th, 'player in front of the cone'); assert.ok(Math.abs(Math.abs(Math.sin(th.a)) - 1) < 0.01, 'escape is sideways'); assert.ok(Math.abs(th.t - 0.5) < 1e-9);
+  assert.equal(L.telegraphThreat({ ...cone, a: 0 }, m, p), null, 'cone pointing away is harmless'); assert.equal(L.telegraphThreat({ ...cone, r: 10 }, m, p), null, 'out of reach');
+  const ring = { kind: 'circle', x: 10, y: 0, r: 30, t: 0, dur: 0.8 }; const tr = L.telegraphThreat(ring, m, p); assert.ok(tr && Math.cos(tr.a) < 0, 'radial escape away from the ring centre');
+  assert.equal(L.telegraphThreat({ ...ring, x: 200 }, m, p), null); assert.ok(L.telegraphThreat({ kind: 'nova', r: 50, t: 0, dur: 0.5 }, m, p));
+  const line = { kind: 'line', a: Math.PI, len: 100, w: 8, t: 0, dur: 0.5 }; assert.ok(L.telegraphThreat(line, m, p)); assert.equal(L.telegraphThreat(line, m, { x: 0, y: 40, r: 5 }), null);
+  assert.ok(L.telegraphThreat({ kind: 'dash', a: Math.PI, len: 120, w: 10, t: 0.2, dur: 0.4 }, m, p)); assert.equal(L.telegraphThreat(null, m, p), null);
+  const u = L.mostUrgentThreat([{ ...m, tele: { ...cone, t: 0.1 } }, { ...m, tele: { ...cone, t: 0.5 } }], p); assert.ok(Math.abs(u.t - 0.1) < 1e-9, 'soonest-landing attack first');
+});
+test('kiteDir moves away from threats, avoids walls and reports "cornered"', () => {
+  const free = () => true; const k = L.kiteDir({ x: 0, y: 0 }, [{ x: 40, y: 0 }], free); assert.ok(k.x < -0.5, 'away from the threat');
+  const wall = (x) => x > -30; const k2 = L.kiteDir({ x: 0, y: 0 }, [{ x: 40, y: 0 }], (x, y) => wall(x)); assert.ok(k2 && k2.x > -0.9, 'wall behind: slides along it'); assert.equal(L.kiteDir({ x: 0, y: 0 }, [{ x: 40, y: 0 }], () => false), null);
+  const ks = L.kiteDir({ x: 0, y: 0 }, [{ x: 40, y: 0 }], free, { bias: { x: 0, y: 1 } }); assert.ok(ks.y > 0.3, 'bias toward the target keeps us near it');
+});
+test('steerAvoid bends the heading around keep-out zones and leaves clear headings alone', () => {
+  const p = { x: 0, y: 0 }; const a = L.steerAvoid({ x: 1, y: 0 }, p, [{ x: 100, y: 4, r: 100 }]); assert.ok(Math.abs(a.y) > 0.4, 'sidestep'); assert.ok(Math.abs(Math.hypot(a.x, a.y) - 1) < 1e-9);
+  assert.deepEqual(L.steerAvoid({ x: 1, y: 0 }, p, [{ x: -100, y: 0, r: 100 }]), { x: 1, y: 0 }, 'behind us does not matter'); assert.deepEqual(L.steerAvoid({ x: 1, y: 0 }, p, [{ x: 900, y: 0, r: 100 }]), { x: 1, y: 0 });
+});
+test('warpPlan jumps to the known waypoint nearest to the destination, never when walking is as short', () => {
+  assert.equal(L.warpPlan(MAPS, ['town'], 'town', 'emerald_edge'), null, 'nothing known: walk');
+  assert.equal(L.warpPlan(MAPS, ['town', 'emerald_edge'], 'town', 'emerald_edge'), 'emerald_edge');
+  assert.equal(L.warpPlan(MAPS, ['town', 'emerald_edge', 'whispering_woods'], 'town', 'hollow_oak_grove'), 'whispering_woods', 'closest known waypoint on the route');
+  assert.equal(L.warpPlan(MAPS, ['town'], 'emerald_edge', 'emerald_edge'), null); assert.equal(L.warpPlan(MAPS, ['town', 'whispering_woods'], 'emerald_edge', 'whispering_woods'), 'whispering_woods');
+});
+test('normalizeCfg v2 keys and Session time accounting', () => {
+  const c = cfg({ retreatAt: 3, kite: 0, useDash: 1, maxEliteOver: -2 }); assert.equal(c.retreatAt, 0.95); assert.equal(c.kite, false); assert.equal(c.useDash, true); assert.equal(c.maxEliteOver, 0); assert.equal(cfg().useWaypoints, true); assert.equal(cfg().usePreset, true);
+  const s = new L.Session(0); s.acct('fight', 30); s.acct('travel', 10); s.acct('fight', 5); s.tick(60); s.exp = 600; const j = s.toJSON(); assert.equal(j.time.fight, 35); assert.equal(j.time.travel, 10); assert.equal(j.expPerMin, 600); assert.deepEqual(j.casts, {});
+});
+test('needTown: potion restock needs a worthwhile purse and is not repeated right after a visit', () => {
+  const c = cfg(), s = { freeSlots: 30, healPots: 2, gold: 100, minDur: 1, potionPrice: 10, canTown: true };
+  assert.equal(L.needTown(s, c), 'potions'); assert.equal(L.needTown({ ...s, gold: 25 }, c), null, 'cannot buy more than two: not worth the walk');
+  assert.equal(L.needTown({ ...s, sinceTown: 30 }, c), null, 'just came back'); assert.equal(L.needTown({ ...s, sinceTown: 200 }, c), 'potions');
+  assert.equal(L.needTown({ ...s, healPots: 0, sinceTown: 60, gold: 25 }, c), 'potions', 'completely out: go sooner'); assert.equal(L.needTown({ ...s, healPots: 0, sinceTown: 20 }, c), null);
+  assert.equal(L.needTown({ ...s, freeSlots: 2, sinceTown: 5 }, c), 'bag', 'bag trips are never delayed');
+});
+test('Session JSON carries the v2 counters (reasons, relocations, self-defence, dodges)', () => {
+  const s = new L.Session(0); s.reasons.potions = 2; s.relocations = 3; s.selfDefence = 1; s.dodges = 9; s.kites = 4; s.retreats = 2; s.casts.x = 5; s.drops = 7;
+  const j = JSON.parse(JSON.stringify(s.toJSON())); assert.deepEqual(j.reasons, { potions: 2 }); assert.equal(j.relocations, 3); assert.equal(j.selfDefence, 1); assert.equal(j.dodges, 9); assert.equal(j.kites, 4); assert.equal(j.retreats, 2); assert.equal(j.casts.x, 5); assert.equal(j.pickups, 7);
+  s.reset(10); assert.deepEqual(s.toJSON().reasons, {}); assert.equal(s.toJSON().relocations, 0);
+});

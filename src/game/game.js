@@ -1,7 +1,7 @@
 // Game core: state, update loop (fixed timestep), player control, entities, loot, map transitions.
 import { rng, hashStr } from '../core/rng.js';
 import { getGameData } from '../systems/data.js';
-import { computeStats, addExp, expToLevel, LEVEL_CAP } from '../systems/stats.js';
+import { computeStats, addExp, expToLevel, LEVEL_CAP, mpRegen } from '../systems/stats.js';
 import { Inventory, Equipment } from '../systems/inventory.js';
 import { rollDrops, rollItem, newPityState, makeInstance } from '../systems/loot.js';
 import { buildMap, tryMove, blocked, TS, C } from './worldgen.js';
@@ -253,7 +253,7 @@ export class Game {
     if (p.comboT > 0) { p.comboT -= dt; if (p.comboT <= 0) p.combo = 0; } if (p.shieldT > 0) { p.shieldT -= dt; if (p.shieldT <= 0) p.shield = 0; }
     tickStatus(this, p, dt);
     // regen
-    p.mp = Math.min(p.maxMp, p.mp + (2 + st.int * 0.05) * dt * (this.safe ? 4 : 1)); p.sta = Math.min(p.maxSta, p.sta + (p.dodgeT > 0 ? 0 : 32) * dt);
+    p.mp = Math.min(p.maxMp, p.mp + mpRegen(st, this.char.lvl) * dt * (this.safe ? 4 : 1)); p.sta = Math.min(p.maxSta, p.sta + (p.dodgeT > 0 ? 0 : 32) * dt);
     if (this.safe) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.05 * dt); else p.hp = Math.min(p.maxHp, p.hp + (st.regen || 0.4) * dt * (1 + st.vit * 0.01) * (this.wmods?.hpRegen || 1));
     if (p.transformT > 0) { p.transformT -= dt; if (p.transformT <= 0) { this.recalc(); this.announce(this.t('hud.transformEnd') || 'Transformation ended', '#aaa'); } }
     if (p.buffExpireCheck === undefined || this.time - p.buffExpireCheck > 1) { p.buffExpireCheck = this.time; const n0 = this.char.buffs.length; this.char.buffs = this.char.buffs.filter(b => b.until > this.time); if (n0 !== this.char.buffs.length) this.recalc(); }

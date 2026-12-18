@@ -6,9 +6,11 @@ import { rng, hashStr } from '../core/rng.js';
 import { TS, C, blocked } from './worldgen.js';
 import { findPath } from './nav.js';
 import { frameRect } from '../art/sprites.js';
+import { hiFrameRect } from '../art/custom-sheets.js';
 import { genderOf } from '../art/gender.js';
 import { EL_COLOR, STATUS_COLORS } from './combat.js';
 import { getGameData } from '../systems/data.js';
+import { placeLabels, labelPrio } from '../systems/labelstack.js';
 import * as PF from '../art/pixfont.js';
 
 const AMBIENT = { city: 0, forest: 0, desert: 0, snow: 0, swamp: 0.1, volcano: 0.08, ruins: 0.08, crypt: 0.28, hell: 0.2, heaven: 0, cave: 0.26, coast: 0 };
@@ -18,10 +20,22 @@ export function frameIndex(meta, anim, t) {
   const a = meta.anims[anim] || meta.anims.idle; const f = Math.floor(t * a.fps);
   return { a, f: a.loop ? f % a.frames : Math.min(a.frames - 1, f) };
 }
+// Hi-res class art: when the main canvas backing store is S x the world size (resizeView) and a sheet carries meta.hi, its frames are drawn from the smooth
+// atlas (destination in world units, smoothing on, feet pivot unchanged) instead of the 64px pixel cell. Everything else keeps nearest-neighbour pixels.
+let HI_ON = false, HI_S = 1;
+export function setHiDraw(on, S) { HI_ON = !!on; HI_S = S || 1; }
+function hiWhite(meta) { const h = meta.hi; if (h._white) return h._white; const w = h.src.width, hh = h.src.height, c = mkCanvas(w, hh), x = c.getContext('2d'); x.drawImage(h.src, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = '#fff'; x.fillRect(0, 0, w, hh); return (h._white = c); }
 export function drawSprite(ctx, sheet, dir, anim, t, x, y, flip, o = {}) {
-  const meta = sheet.meta; const { f } = frameIndex(meta, anim, t); const r = frameRect(meta, dir, anim, f); const pv = meta.pivot || { x: meta.fw / 2, y: meta.fh - 3 };
+  const meta = sheet.meta; const { f } = frameIndex(meta, anim, t); const pv = meta.pivot || { x: meta.fw / 2, y: meta.fh - 3 };
+  if (HI_ON && meta.hi && !o.tint) {
+    const r = hiFrameRect(meta, dir, anim, f), S = HI_S;
+    ctx.save(); ctx.translate(Math.round(x * S) / S, Math.round(y * S) / S); if (flip) ctx.scale(-1, 1); if (o.alpha != null) ctx.globalAlpha = o.alpha;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = S >= 3 ? 'low' : 'high'; // atlas is 3 px per world unit: 1:1 or upscale needs only bilinear, a real downscale (S<3) gets the high-quality filter
+    ctx.drawImage(o.white ? hiWhite(meta) : meta.hi.src, r.sx, r.sy, r.sw, r.sh, -pv.x, -pv.y, meta.fw, meta.fh); ctx.restore(); return;
+  }
+  const r = frameRect(meta, dir, anim, f);
   ctx.save(); ctx.translate(Math.round(x), Math.round(y)); if (flip) ctx.scale(-1, 1); if (o.alpha != null) ctx.globalAlpha = o.alpha;
-  const src = o.tint ? sheet.tinted(o.tint) : sheet.canvas;
+  const src = o.white ? whiteVariant(sheet) : o.tint ? sheet.tinted(o.tint) : sheet.canvas;
   ctx.drawImage(src, r.sx, r.sy, r.sw, r.sh, Math.round(-pv.x), Math.round(-pv.y), r.sw, r.sh); ctx.restore();
 }
 function whiteVariant(sheet) { // lazily built hit-flash silhouette
@@ -75,7 +89,22 @@ export function installRender(G) {
     this.ambient = AMBIENT[def.biome] ?? 0; this.weatherKind = def.weather || WEATHER[def.biome] || null; this.wx = []; const WR = rng(7); for (let i = 0; i < 70; i++) this.wx.push({ x: WR() * 500, y: WR() * 300, s: 0.5 + WR(), p: WR() * 6.28 });
     this.lightCv = mkCanvas(this.W, this.H);
   };
-  P.resizeView = function (w, h, scale) { this.W = w; this.H = h; this.scale = scale; this.canvas.width = w; this.canvas.height = h; this.canvas.style.width = (w * scale) + 'px'; this.canvas.style.height = (h * scale) + 'px'; this.fxm.resize(w, h); this.lightCv = mkCanvas(w, h); this.ctx = this.canvas.getContext('2d'); this.ctx.imageSmoothingEnabled = false; this.setupCrispText(); this.canvasRect = this.canvas.getBoundingClientRect(); };
+  /** Backing-store scale S (device px per world px). S = 1 is the classic low-res canvas CSS-upscaled with nearest neighbour; with S > 1 the canvas is S x larger, render() applies
+   *  setTransform(S,0,0,S,0,0) so all world-unit drawing is unchanged (pixel assets stay crisp: smoothing off, integer positions) while hi-res class sprites show their full detail. */
+  P.pickBackingScale = function (w, h, scale) {
+    if (this.settings?.charDetail === 'standard' || this.settings?.quality === 'low' || this.lowEnd || this._stickyStd || (typeof window === 'undefined')) return 1; // low quality / low-end / adaptive emergency => classic pixel canvas
+    // device px per world px (sp) is an integer (see presentation.js resize). S = sp makes the canvas device-resolution (every world pixel stays an exact sp x sp block); otherwise the largest
+    // divisor of sp that fits the pixel budget (~6.2 Mpx), so CSS upscaling stays an integer factor and pixel art never gets uneven rows/columns.
+    const dpr = window.devicePixelRatio || 1, sp = Math.max(1, Math.round(scale * dpr)); let S = sp;
+    while (S > 1 && (sp % S !== 0 || w * h * S * S > 6.2e6)) S--;
+    return S;
+  };
+  P.resizeView = function (w, h, scale) {
+    this.W = w; this.H = h; this.scale = scale; const S = this.S = this.pickBackingScale(w, h, scale);
+    this.canvas.width = Math.round(w * S); this.canvas.height = Math.round(h * S); this.canvas.style.width = (w * scale) + 'px'; this.canvas.style.height = (h * scale) + 'px';
+    this.fxm.resize(w, h); this.lightCv = mkCanvas(w, h); this.ctx = this.canvas.getContext('2d'); this.ctx.imageSmoothingEnabled = false; setHiDraw(S > 1, S);
+    this.setupCrispText(); this.canvasRect = this.canvas.getBoundingClientRect();
+  };
   // Text is drawn on a second canvas at full device resolution so labels/damage numbers stay sharp (the pixel canvas is upscaled).
   P.setupCrispText = function () {
     const ctx = this.ctx, dpr = window.devicePixelRatio || 1;
@@ -104,6 +133,7 @@ export function installRender(G) {
   P.render = function () {
     const ctx = this.ctx, cam = this.cam, W = this.W, H = this.H; if (!this.map || !this.ground) return;
     const cx = Math.round(cam.x + cam.sx), cy = Math.round(cam.y + cam.sy);
+    const S = this.S || 1; ctx.setTransform(S, 0, 0, S, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#07050b'; ctx.fillRect(0, 0, W, H);
     this.drawGround(ctx, cx, cy, W, H);
     // animated tiles (cheap 2-frame shimmer)
@@ -160,6 +190,7 @@ export function installRender(G) {
     add(this.player.y, 'player', this.player);
     list.length = n; list.sort((a, b) => a.y - b.y);
     for (const g of this._gh || []) { const s = this.charSheet(); if (s) drawSprite(ctx, s, g.dir, 'dodge', g.f, g.x - cx, g.y - cy, g.flip, { alpha: g.t * 1.4 }); }
+    this.placeOverheadLabels(list, ctx, cx, cy);
     for (const e of list) {
       if (e.k === 'prop') this.drawProp(ctx, e.o, cx, cy);
       else if (e.k === 'mon') this.drawMonster(ctx, e.o, cx, cy);
@@ -168,6 +199,24 @@ export function installRender(G) {
       else if (e.k === 'merc') this.drawMerc(ctx, e.o, cx, cy);
       else this.drawPlayer(ctx, e.o, cx, cy);
     }
+  };
+  /** one pass per frame: every overhead label (bots, NPCs, elite/mutated monster tags) gets a row offset / hide flag from the shared deterministic stack (systems/labelstack.js) */
+  P.monTag = function (m) { const rk = m.rank && m.rank !== 'normal' ? String(m.rank).toUpperCase() : ''; return [rk && '[' + rk + ']', m.lvl ? 'Lv' + m.lvl : '', m.mutation ? this.ui.name(m.mutation.name) : ''].filter(Boolean).join(' '); };
+  P.placeOverheadLabels = function (list, ctx, cx, cy) {
+    this._lblFrame = (this._lblFrame | 0) + 1; const F = this._lblFrame, W = this.W, H = this.H, p = this.player, C = []; ctx.save(); ctx.font = '5px sans-serif';
+    const tw = (o, str) => { if (o._lblS !== str) { o._lblS = str; o._lblW = ctx.measureText(str).width; } return o._lblW; };
+    const tgt = new Set([this.nearMonster, this.aimTarget, this.nearInteract?.npc].filter(Boolean));
+    for (const e of list) {
+      const o = e.o; let c = null;
+      if (e.k === 'mon') { if (o.dead || o.boss || o.ally || !(o.rank === 'elite' || o.rank === 'champion' || o.rank === 'ancient' || o.mutation)) continue; const x = o.x - cx, y = o.y - cy - o.h - 15; c = { x, y: y - 2.5, w: tw(o, this.monTag(o)) + 3, h: 8, bias: 0.3 }; }
+      else if (e.k === 'npc') {
+        const x = o.x - cx, y = o.y - cy; if (o.adv) { if (o.mode === 'dead') continue; const a = o.adv, nm = (a.party ? '\u2691 ' : '') + a.name; c = { x, y: y - 38, w: Math.max(tw(o, nm), 38) + 3, h: 16, party: !!a.party, bias: 0 }; }
+        else c = { x, y: y - 46.5, w: tw(o, o.def.name?.[this.lang] || o.def.name?.en || o.id) + 4, h: 8, bias: -1.2, force: false };
+      } else continue;
+      if (c.x < -60 || c.x > W + 60 || c.y < -50 || c.y > H + 90) { o._lblF = 0; continue; }
+      c.o = o; c.key = String(o.id ?? o.adv?.id ?? ''); c.targeted = tgt.has(o); c.dist = Math.hypot(o.x - p.x, o.y - p.y); c.prio = labelPrio(c); c.force = c.force || c.party || c.targeted; C.push(c); o._lblF = F;
+    }
+    ctx.restore(); placeLabels(C, this.time);
   };
   P.drawProp = function (ctx, p, cx, cy) {
     if (p.dg) return;
@@ -187,7 +236,7 @@ export function installRender(G) {
   };
   /** debug overlay (J09): tile grid, collision tiles and the A* path from the nearest awake monster to the player */
   P.drawDebugGrid = function (ctx, cx, cy) {
-    const m = this.map; if (!m) return; const W = ctx.canvas.width, H = ctx.canvas.height; const x0 = Math.max(0, Math.floor(cx / TS)), y0 = Math.max(0, Math.floor(cy / TS)), x1 = Math.min(m.w - 1, Math.ceil((cx + W) / TS)), y1 = Math.min(m.h - 1, Math.ceil((cy + H) / TS));
+    const m = this.map; if (!m) return; const W = this.W, H = this.H; const x0 = Math.max(0, Math.floor(cx / TS)), y0 = Math.max(0, Math.floor(cy / TS)), x1 = Math.min(m.w - 1, Math.ceil((cx + W) / TS)), y1 = Math.min(m.h - 1, Math.ceil((cy + H) / TS));
     ctx.save(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath();
     for (let x = x0; x <= x1 + 1; x++) { const px = Math.round(x * TS - cx) + 0.5; ctx.moveTo(px, 0); ctx.lineTo(px, H); } for (let y = y0; y <= y1 + 1; y++) { const py = Math.round(y * TS - cy) + 0.5; ctx.moveTo(0, py); ctx.lineTo(W, py); } ctx.stroke();
     ctx.fillStyle = 'rgba(255,40,40,0.4)'; for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (blocked(m, tx * TS + TS / 2, ty * TS + TS / 2, 0.5)) ctx.fillRect(Math.round(tx * TS - cx), Math.round(ty * TS - cy), TS, TS);
@@ -203,7 +252,7 @@ export function installRender(G) {
     if (p.transformT > 0) { const sc = EL_COLOR[this.char.sin === 'wrath' ? 'fire' : 'dark']; ctx.fillStyle = this.sinColor(); ctx.globalAlpha = 0.25 + Math.sin(this.time * 8) * 0.1; pxEll(ctx, x, y - 10, 14, 18, true); ctx.globalAlpha = 1; }
     const blink = p.iframes > 0 && Math.floor(this.time * 20) % 2 === 0 && p.dodgeT <= 0 && !(p.dashT > 0);
     drawSprite(ctx, s, p.dir, anim, t, x, y, p.flip, { alpha: blink ? 0.5 : 1 });
-    if (p.hitT > 0) { ctx.globalAlpha = 0.7; drawSprite(ctx, { ...s, canvas: whiteVariant(s), tinted: s.tinted, meta: s.meta }, p.dir, anim, t, x, y, p.flip); ctx.globalAlpha = 1; }
+    if (p.hitT > 0) { ctx.globalAlpha = 0.7; drawSprite(ctx, s, p.dir, anim, t, x, y, p.flip, { white: true }); ctx.globalAlpha = 1; }
     if (p.shield > 0) { ctx.strokeStyle = 'rgba(160,220,255,0.8)'; pxEll(ctx, x, y - 11, 11, 15, false); }
     if (p.counterBuff > 0) { ctx.fillStyle = '#9ef'; ctx.globalAlpha = 0.6; ctx.fillRect(x - 1, y - 30 + Math.sin(this.time * 12) * 1.5, 2, 2); ctx.globalAlpha = 1; }
     if (p.iframes > 0 && !p.dead) { ctx.save(); ctx.strokeStyle = 'rgba(120,220,255,0.85)'; pxEll(ctx, x, y - 10, 13, 17, false, 3); ctx.font = '7px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#9ef'; ctx.fillText('I-FRAME', Math.round(x), Math.round(y - 34)); ctx.restore(); }
@@ -230,7 +279,7 @@ export function installRender(G) {
     if (m.rank !== 'normal' && !m.dead && !m.ally) { const col = m.rank === 'elite' ? '#4a90ff' : m.rank === 'champion' ? '#ff9a2e' : '#ff4d6a'; ctx.strokeStyle = col; ctx.globalAlpha = 0.5 + Math.sin(this.time * 5) * 0.2; pxEll(ctx, x, y, Math.max(7, m.h / 3), Math.max(3, m.h / 7), false); ctx.globalAlpha = 1; }
     if (m.shield > 0) { ctx.strokeStyle = '#9cf'; pxEll(ctx, x, y - m.h / 2, m.h / 2, m.h / 2, false); }
     if (!m.dead && !m.boss && (m.hp < m.maxHp || m.rank !== 'normal' || m.ally)) { const w = Math.max(14, Math.min(26, m.h)), bx = Math.round(x - w / 2), by = Math.round(y - m.h - 5); ctx.fillStyle = '#100'; ctx.fillRect(bx - 1, by - 1, w + 2, 4); ctx.fillStyle = m.ally ? '#5ac8ff' : (m.rank === 'normal' ? '#d33' : m.rank === 'elite' ? '#6ab0ff' : '#ffa030'); ctx.fillRect(bx, by, Math.max(0, w * m.hp / m.maxHp), 2); }
-    if (!m.dead && !m.boss && !m.ally && (m.rank === 'elite' || m.rank === 'champion' || m.rank === 'ancient' || m.mutation)) { const rk = m.rank && m.rank !== 'normal' ? String(m.rank).toUpperCase() : ''; const col = m.mutation?.tint || (m.rank === 'elite' ? '#6ab0ff' : m.rank === 'champion' ? '#ffa030' : '#ff6a8a'); const tag = [rk && '[' + rk + ']', m.lvl ? 'Lv' + m.lvl : '', m.mutation ? this.ui.name(m.mutation.name) : ''].filter(Boolean).join(' '); ctx.save(); ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; const bx0 = Math.round(x), by0 = Math.round(y - m.h - 15); if (this._tagT !== this.time) { this._tagT = this.time; this._tagB = null; } if (!this._tagB) { this._tagB = []; const L = []; for (const q of this.monsters) { if (q.dead || q.boss || q.ally || !(q.rank === 'elite' || q.rank === 'champion' || q.rank === 'ancient' || q.mutation)) continue; if (Math.abs(q.x - m.x) > 260 || Math.abs(q.y - m.y) > 200) continue; L.push(q); } L.sort((a, b) => (a.id > b.id ? 1 : a.id < b.id ? -1 : 0)); const placed = []; for (const q of L) { const qx = Math.round(q.x - cx), qy = Math.round(q.y - cy - q.h - 15), qw = 24; let r = 0; while (r < 4 && placed.some(b => Math.abs(b.x - qx) < b.w + qw && Math.abs(b.y - (qy - r * 8)) < 8)) r++; const prev = q._tagRow | 0; if (r < prev && this.time < (q._tagRowT || 0)) r = prev; else if (r !== prev) q._tagRowT = this.time + 0.5; q._tagRow = r; placed.push({ x: qx, y: qy - r * 8, w: qw }); } } const tries = m._tagRow | 0; const ty = by0 - tries * 8; if (tries < 4) { this._tagB.push({ x: bx0, y: ty, w: 24 }); ctx.fillStyle = '#000'; ctx.fillText(tag, bx0 + 0.5, ty + 0.5); ctx.fillStyle = '#fff'; ctx.fillText(tag, bx0, ty); } ctx.restore(); }
+    if (!m.dead && !m.boss && !m.ally && (m.rank === 'elite' || m.rank === 'champion' || m.rank === 'ancient' || m.mutation)) { const rk = m.rank && m.rank !== 'normal' ? String(m.rank).toUpperCase() : ''; const col = m.mutation?.tint || (m.rank === 'elite' ? '#6ab0ff' : m.rank === 'champion' ? '#ffa030' : '#ff6a8a'); const tag = [rk && '[' + rk + ']', m.lvl ? 'Lv' + m.lvl : '', m.mutation ? this.ui.name(m.mutation.name) : ''].filter(Boolean).join(' '); ctx.save(); ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; const bx0 = Math.round(x), ty = Math.round(y - m.h - 15) + (m._lblF === this._lblFrame ? m._lblDy : 0); if (!(m._lblF === this._lblFrame && m._lblHide)) { ctx.fillStyle = '#000'; ctx.fillText(tag, bx0 + 0.5, ty + 0.5); ctx.fillStyle = '#fff'; ctx.fillText(tag, bx0, ty); } ctx.restore(); }
     if (!m.dead) this.drawStatusIcons(ctx, m, x, y - m.h - 8);
     if (m.doppel && !m.dead) { ctx.save(); ctx.globalAlpha = 0.25 + Math.sin(this.time * 5) * 0.1; ctx.fillStyle = '#9fb4ff'; pxEll(ctx, x, y, Math.max(7, m.h / 2.6), Math.max(3, m.h / 6), true); ctx.globalAlpha = 1; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(this.t('mut.doppelName') || 'Doppelganger', Math.round(x), Math.round(y - m.h - 13)); ctx.textAlign = 'left'; ctx.restore(); }
     if (m.mutation && !m.dead && m.mutation.tint) { const col = m.mutation.tint; ctx.save(); ctx.globalAlpha = 0.35 + Math.sin(this.time * 4 + m.x) * 0.15; ctx.fillStyle = col; pxEll(ctx, x, y, Math.max(6, m.h / 2.6), Math.max(3, m.h / 6), true); ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.fillRect(Math.round(x) - 1, Math.round(y - m.h - 10), 3, 3); ctx.restore();
@@ -239,8 +288,8 @@ export function installRender(G) {
   P.drawNpc = function (ctx, n, cx, cy) {
     const x = n.x - cx, y = n.y - cy; this.shadow(ctx, x, y, 6); const s = this.sheet('npc', n.id, n.def);
     if (s) drawSprite(ctx, s, 'down', 'idle', n.animT + this.time, x, y, false); else { ctx.fillStyle = '#c9a'; ctx.fillRect(x - 4, y - 14, 8, 14); }
-    const nm = n.def.name?.[this.lang] || n.def.name?.en || n.id; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; const nw = ctx.measureText(nm).width + 4; let ny = y - 30; const NL = this._dropLbl || (this._dropLbl = []); for (let k = 0, o; k < 6 && (o = NL.find(q => Math.abs(q.x - x) < (q.w + nw) / 2 && Math.abs(q.y - (ny - 7)) < 9)); k++) ny = o.y + 7 - 9; NL.push({ x, y: ny - 7, w: nw }); ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 0.5, Math.round(ny) + 0.5); ctx.fillStyle = '#fff'; ctx.fillText(nm, Math.round(x), Math.round(ny)); ctx.textAlign = 'left';
-    if (this.nearInteract?.npc === n) this.drawPrompt(ctx, x, y - 36);
+    const nm = n.def.name?.[this.lang] || n.def.name?.en || n.id; if (n._lblF === this._lblFrame && n._lblHide) { if (this.nearInteract?.npc === n) this.drawPrompt(ctx, x, y - 52); return; } ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; const nw = ctx.measureText(nm).width + 4; let ny = y - 44 + (n._lblF === this._lblFrame ? n._lblDy : 0); const NL = this._dropLbl || (this._dropLbl = []); for (let k = 0, o; k < 6 && (o = NL.find(q => Math.abs(q.x - x) < (q.w + nw) / 2 && Math.abs(q.y - (ny - 7)) < 9)); k++) ny = o.y + 7 - 9; NL.push({ x, y: ny - 7, w: nw }); ctx.fillStyle = '#000'; ctx.fillText(nm, Math.round(x) + 0.5, Math.round(ny) + 0.5); ctx.fillStyle = '#fff'; ctx.fillText(nm, Math.round(x), Math.round(ny)); ctx.textAlign = 'left';
+    if (this.nearInteract?.npc === n) this.drawPrompt(ctx, x, y - 52);
   };
   P.drawMerc = function (ctx, e, cx, cy) { const gd = genderOf(e), s = this.sheet('char', e.cls + '|' + e.sin + '||' + gd, { sin: e.sin, weaponType: e.weaponType, seed: 5, gender: gd }); const x = e.x - cx, y = e.y - cy; this.shadow(ctx, x, y, 6); if (s) drawSprite(ctx, s, e.dir || 'down', e.anim || 'idle', e.animT || this.time, x, y, e.flip); ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(e.name || 'Merc', Math.round(x), Math.round(y - 28)); ctx.textAlign = 'left'; };
   P.drawDrop = function (ctx, d, cx, cy) {
@@ -280,7 +329,7 @@ export function installRender(G) {
     glow(this.player.x - cx, this.player.y - cy - 8, 320 + Math.sin(this.time * 3) * 4, 1);
     for (const p of this.map.props) if (p.kind === 'torch' || p.kind === 'campfire' || p.kind === 'lamp' || p.kind === 'crystal' || p.kind === 'portal') { const x = p.x - cx, y = p.y - cy - 8; if (x > -80 && x < this.W + 80 && y > -80 && y < this.H + 80) glow(x, y, 70 + Math.sin(this.time * 7 + p.x) * 3, 0.95); }
     for (const f of this.fxm.list) { const o = f.options; if (!o) continue; const x = (o.x || 0) - cx, y = (o.y || 0) - cy; if (x < -40 || y < -40 || x > this.W + 40 || y > this.H + 40) continue; glow(x, y, 40, 0.5); }
-    l.globalAlpha = 1; l.globalCompositeOperation = 'source-over'; ctx.drawImage(L, 0, 0);
+    l.globalAlpha = 1; l.globalCompositeOperation = 'source-over'; if (this.S > 1) { ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(L, 0, 0); ctx.restore(); } else ctx.drawImage(L, 0, 0);
   };
   P.drawWeather = function (ctx, cx, cy) {
     if (!this.weatherKind || this.settings.particles <= 0 || this.settings.reducedMotion) return; const W = this.W, H = this.H, k = this.weatherKind, n = Math.round((this.settings.particles >= 1 ? 70 : 30) * (this.perf?.weatherMul ?? 1)); if (n <= 0) return;

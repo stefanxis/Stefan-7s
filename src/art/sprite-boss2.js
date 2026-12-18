@@ -346,7 +346,9 @@ function seraph(k) {
     // fringe
     for (let i = -2; i <= 2; i++) cap(B, cx + fo + i * 2.8 * W, hy - 6, cx + fo + i * 3 * W, hy - 2 + Math.abs(i) * 0.6, 1.8, 0.6, ash);
   } else {
-    ball(B, cx, hy, 7.6, 7.6, ash); cap(B, cx, hy, cx + 1, hy + 18, 4, 1.5, ash);
+    ball(B, cx, hy, 7.6, 7.6, ash, { dither: 0.1 }); cap(B, cx, hy, cx + 1, hy + 18, 4, 1.5, ash);
+    for (let i = -3; i <= 3; i++) B.line(cx + i * 2, hy - 6, cx + i * 2.4 + (i > 0 ? 1 : 0), hy + 6 + (i % 2 ? 3 : 0), i % 2 ? ash[4] : ash[1]);
+    B.line(cx, hy - 7, cx, hy + 14, ash[0]); B.rect(cx - 3, hy + 4, 6, 2, goldR[3]); B.px(cx, hy + 4, goldR[5]);
   }
   // shattered halo
   const hh = by - 62, sh = R_(Math.sin(ph * TAU));
@@ -383,7 +385,7 @@ function demiurge(k) {
   // lower body: void robe
   poly(B, [[cx + qo - 14 * W, gy - 52], [cx + qo + 14 * W, gy - 52], [cx + qo + 22 * W, gy - 18], [cx + qo + 12 * W, gy - 4 + R_(br)], [cx + qo, gy - 12], [cx + qo - 12 * W, gy - 4 - R_(br)], [cx + qo - 22 * W, gy - 18]], void_, { base: 2, fn: star });
   // arms: three articulated pairs (shoulder, upper arm, elbow, forearm, bracer, hand with fingers), veined with light
-  const armV = [[[13, -8], [8, -14]], [[16, 2], [14, -6]], [[12, 8], [8, 12]]];
+  const armV = [[[14, -9], [9, -16]], [[18, 2], [16, -6]], [[13, 9], [9, 14]]];
   const glowC = ['#f0e0ff', '#c8a8ff'];
   const limbFn = (x, y, i) => { const h = hash2(x, y, 7); return h < 0.05 ? 5 : (h < 0.16 ? Math.min(5, i + 1) : i); };
   for (const s of k.q ? [-1, 1] : [1]) void s;
@@ -398,17 +400,17 @@ function demiurge(k) {
     const ex = sx + s * u[0] * W, ey = sy + u[1] + sway;
     const lift = row === 0 ? P.raise * 9 : row === 1 ? P.raise * 4 : 0;
     const hx = ex + s * f[0] * W, hy = ey + f[1] - lift + P.lunge * 3 + sway;
-    chain(B, [[sx, sy, 6.4], [ex, ey, 5.2]], void_, { fn: limbFn });
-    chain(B, [[ex, ey, 4.8], [hx, hy, 3.6]], void_, { fn: limbFn });
+    chain(B, [[sx, sy, 5.6], [ex, ey, 4.4]], void_, { fn: limbFn, bias: 0.12 });
+    chain(B, [[ex, ey, 4.0], [hx, hy, 3.0]], void_, { fn: limbFn, bias: 0.12 });
     B.line(sx, sy - 2, ex, ey - 2, void_[3]); B.line(ex, ey - 2, hx, hy - 2, void_[3]);
     // glowing vein along the arm
     B.line(sx, sy, ex, ey, void_[4]); B.line(ex, ey, hx, hy, void_[4]);
     B.px((sx + ex) / 2, (sy + ey) / 2, '#ffffff'); B.px((ex + hx) / 2, (ey + hy) / 2, glowC[(k.f + row) % 2]);
     // joints + bracer
     ball(B, sx, sy, 5.4, 5, gold); ball(B, sx - s, sy - 3, 3.2, 2.2, gold, { bias: 0.15 });
-    ball(B, ex, ey, 3.6, 3.6, gold); B.px(ex - 1, ey - 1, '#ffffff');
+    ball(B, ex, ey, 3.2, 3.2, gold); B.px(ex - 1, ey - 1, '#ffffff');
     const wx = hx + (ex - hx) * 0.3, wy = hy + (ey - hy) * 0.3;
-    cap(B, wx, wy, wx + (ex - wx) * 0.35, wy + (ey - wy) * 0.35, 4.3, 4.3, gold);
+    cap(B, wx, wy, wx + (ex - wx) * 0.3, wy + (ey - wy) * 0.3, 3.6, 3.6, gold);
     // hand: palm + 4 fingers fanned along the forearm direction
     const ang = Math.atan2(hy - ey, (hx - ex) * s);
     ball(B, hx, hy, 3.8, 3.5, gold);
@@ -550,7 +552,14 @@ function pride(k) {
     B.rect(cx - 3.5 * W + fo, fy - 1, 3, 1, goldR[4]); if (!side) B.rect(cx + 1 + fo, fy - 1, 3, 1, goldR[4]); B.rect(cx - 1 + fo, fy + 3, 3, 1, '#a07068');
     B.px(cx - 2 * W + fo, fy, '#ff6070'); if (!side) B.px(cx + 2 + fo, fy, '#ff6070');
     B.rect(cx - 5 * W + fo, fy - 5, 10 * W, 1, goldR[1]);
-  } else ball(B, cx, fy + 1, 6.6, 6.6, goldR);
+  } else {
+    // back of the head: swept-back pale hair with strand highlights, a gold nape clasp and the crown's rear band
+    const hair = rampOf('#c8b8d8');
+    ball(B, cx + fo, fy + 1, 6.4 * W + 0.8, 7, hair, { dither: 0.12 });
+    for (let i = -2; i <= 2; i++) B.line(cx + fo + i * 2 * W, fy - 4, cx + fo + i * 2.6 * W, fy + 6, i % 2 ? hair[4] : hair[1]);
+    cap(B, cx + fo, fy + 4, cx + fo + 1, fy + 12, 3.2, 1.2, hair);
+    B.rect(cx + fo - 2, fy + 5, 4, 2, goldR[3]); B.px(cx + fo, fy + 5, '#ff6070');
+  }
   // crown: tall regal spikes
   box(B, cx - 7 * W + fo, fy - 7, 14 * W, 2, goldR, { base: 2 });
   for (let i = -2; i <= 2; i++) poly(B, [[cx + i * 3.2 * W + fo - 1.6, fy - 7], [cx + i * 3.2 * W + fo, fy - 13 - (2 - Math.abs(i)) * 1.5], [cx + i * 3.2 * W + fo + 1.6, fy - 7]], goldR, { base: 3 });
