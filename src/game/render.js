@@ -48,18 +48,28 @@ function glowSprite() {
   g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return (_glow = c);
 }
 
+// Colour grading baked ONCE into sprite sheets / tilesets / props (instead of the per-frame CSS filter on #game, which is costly on phone GPUs/WebViews):
+// same saturate/brightness/contrast as the `vivid` CSS look. Only phones with vivid off use it (g.gradeOn()); WebViews without canvas filter simply skip it.
+const GRADE = 'saturate(1.32) brightness(1.1) contrast(1.05)', gradeMemo = new WeakMap();
+function gradeCanvas(src) {
+  if (!src || !src.width) return src; let c = gradeMemo.get(src); if (c) return c;
+  try { c = mkCanvas(src.width, src.height); const x = c.getContext('2d'); if (!('filter' in x)) return src; x.filter = GRADE; x.drawImage(src, 0, 0); x.filter = 'none'; } catch (e) { c = src; }
+  gradeMemo.set(src, c); return c;
+}
 export function installRender(G) {
   const P = G.prototype;
+  P.gradeOn = function () { return !!(this.mob?.mobile && this.settings?.vivid === false && this.settings?.grade !== false); };
   P.setupArt = function (art) { this.art = art; this.sheets = {}; this.propCache = {}; this.hasProp = k => art.hasProp ? art.hasProp(k) : true; };
   P.sheet = function (kind, key, def) {
     const k = kind + ':' + key; if (this.sheets[k]) return this.sheets[k];
     let s; try { s = kind === 'char' ? this.art.char(key.split('|')[0], def) : kind === 'boss' ? this.art.boss(def) : kind === 'npc' ? this.art.npc(def) : this.art.monster(def); } catch (e) { console.warn('sheet fail', k, e); s = null; }
+    if (s && kind !== 'boss' && this.gradeOn() && s.canvas && !s._graded) { s = { ...s, canvas: gradeCanvas(s.canvas), _graded: true, _white: undefined, _t: undefined }; }
     if (s) { s.tinted = col => { s._t = s._t || {}; if (!s._t[col]) { const c = mkCanvas(s.canvas.width, s.canvas.height), x = c.getContext('2d'); x.drawImage(s.canvas, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); s._t[col] = c; } return s._t[col]; }; }
     return (this.sheets[k] = s);
   };
   P.charSheet = function () { const c = this.char; const gd = genderOf(c), key = c.cls + '|' + c.sin + '|' + (this.weaponType || '') + '|' + gd; if (this._csKey !== key) { this._csKey = key; this._cs = this.sheet('char', key, { sin: c.sin, weaponType: this.weaponType, gender: gd, seed: hashStr(c.name || 'x') }); } return this._cs; };
   P.buildMapArt = function () {
-    const m = this.map, def = this.mapDef; const ts = this.tileset = this.art.tileset(def.biome, def.seed || hashStr(def.id)); this.tsInfo = ts;
+    const m = this.map, def = this.mapDef; let ts = this.art.tileset(def.biome, def.seed || hashStr(def.id)); if (this.gradeOn() && ts && ts.canvas) ts = { ...ts, canvas: gradeCanvas(ts.canvas) }; this.tileset = ts; this.tsInfo = ts;
     // ground is painted lazily in 32x32-tile chunks (512px canvases, LRU-capped) so a 400x300-tile field never allocates a 6400x4800 canvas
     const idx = ts.index || {}; const cols = ts.cols || 16; const tsz = ts.tileSize || 16, CH = 32;
     const pick = (arr, v) => (arr && arr.length ? arr[v % arr.length] : null);
@@ -96,7 +106,8 @@ export function installRender(G) {
     // device px per world px (sp) is an integer (see presentation.js resize). S = sp makes the canvas device-resolution (every world pixel stays an exact sp x sp block); otherwise the largest
     // divisor of sp that fits the pixel budget (~6.2 Mpx), so CSS upscaling stays an integer factor and pixel art never gets uneven rows/columns.
     const dpr = window.devicePixelRatio || 1, sp = Math.max(1, Math.round(scale * dpr)); let S = sp;
-    while (S > 1 && (sp % S !== 0 || w * h * S * S > 6.2e6)) S--;
+    const cap = this._sCap ? Math.max(1, Math.floor(sp * this._sCap)) : sp; // adaptive step-down: _sCap = fraction of device scale (perf.js)
+    while (S > 1 && (sp % S !== 0 || S > cap || w * h * S * S > (this.bkBudget || 6.2e6))) S--;
     return S;
   };
   P.resizeView = function (w, h, scale) {
@@ -109,7 +120,8 @@ export function installRender(G) {
   P.setupCrispText = function () {
     const ctx = this.ctx, dpr = window.devicePixelRatio || 1;
     if (!this.tcv) { this.tcv = document.createElement('canvas'); this.tcv.id = 'gtext'; this.tcv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;display:block'; this.canvas.parentNode?.insertBefore(this.tcv, this.canvas.nextSibling); }
-    this.tcv.width = Math.round(this.W * this.scale * dpr); this.tcv.height = Math.round(this.H * this.scale * dpr); this.tcv.style.width = (this.W * this.scale) + 'px'; this.tcv.style.height = (this.H * this.scale) + 'px';
+    // mobile: the text layer is capped (this.textK = text px per world px, an integer divisor of the device scale) and CSS-upscaled with nearest neighbour: 4x fewer pixels to clear/composite at dpr 3
+    const tdpr = this.textK ? this.textK / this.scale : dpr; this.tcv.width = Math.round(this.W * this.scale * tdpr); this.tcv.height = Math.round(this.H * this.scale * tdpr); this.tcv.style.width = (this.W * this.scale) + 'px'; this.tcv.style.height = (this.H * this.scale) + 'px'; this.tcv.style.imageRendering = this.textK && tdpr < dpr - 0.01 ? 'pixelated' : '';
     this.tq = []; this.tqN = 0; const self = this, q = this.tq; ctx.fillText = (t, x, y) => { const e = q[self.tqN] || (q[self.tqN] = {}); self.tqN++; e.t = String(t); e.x = x; e.y = y; e.font = ctx.font; e.fill = ctx.fillStyle; e.al = ctx.textAlign; e.ga = ctx.globalAlpha; };
     // text metrics follow the pixel font (integer unit per device scale) so boxes sized from measureText fit the bitmap glyphs
     if (!ctx.__om) ctx.__om = ctx.measureText.bind(ctx); const om = ctx.__om; this.tk = this.tcv.width / this.W;
@@ -117,7 +129,7 @@ export function installRender(G) {
   };
   const pixUnit = (font, k) => { const m = /(\d+(?:\.\d+)?)px/.exec(font); return Math.max(1, Math.round((m ? +m[1] : 8) * k / PF.UNITS - 0.1)); };
   P.flushText = function () {
-    const tc = this.tcv; if (!tc) { this.tqN = 0; return; } const x = tc.getContext('2d'), k = tc.width / this.W; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, tc.width, tc.height); x.textBaseline = 'alphabetic'; x.imageSmoothingEnabled = false;
+    const tc = this.tcv; if (!tc) { this.tqN = 0; return; } if (!this.tqN && !this._tDirty) return; this._tDirty = this.tqN > 0; const x = tc.getContext('2d'), k = tc.width / this.W; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, tc.width, tc.height); x.textBaseline = 'alphabetic'; x.imageSmoothingEnabled = false;
     const fc = this._fontCache || (this._fontCache = new Map()); if (fc.k !== k) { fc.clear(); fc.k = k; } let lf = '', sf = '', un = 1;
     for (let i = 0, n = this.tqN; i < n; i++) {
       const q = this.tq[i]; x.globalAlpha = q.ga; if (q.font !== lf) { lf = q.font; sf = fc.get(lf); if (sf === undefined) { sf = { u: pixUnit(lf, k), f: lf.replace(/(\d+(?:\.\d+)?)px/, (m, n2) => Math.max(1, Math.round(n2 * k)) + 'px') }; fc.set(lf, sf); } }
@@ -128,7 +140,7 @@ export function installRender(G) {
     }
     x.globalAlpha = 1; this.tqN = 0;
   };
-  P.propSprite = function (p) { const k = p.kind + ':' + (p.seed % 4); let s = this.propCache[k]; if (!s) { try { s = this.art.prop(p.kind, p.seed % 4 + 1); } catch (e) { s = { canvas: null }; } this.propCache[k] = s; } return s; };
+  P.propSprite = function (p) { const k = p.kind + ':' + (p.seed % 4); let s = this.propCache[k]; if (!s) { try { s = this.art.prop(p.kind, p.seed % 4 + 1); if (s && s.canvas && this.gradeOn()) s = { ...s, canvas: gradeCanvas(s.canvas) }; } catch (e) { s = { canvas: null }; } this.propCache[k] = s; } return s; };
 
   P.render = function () {
     const ctx = this.ctx, cam = this.cam, W = this.W, H = this.H; if (!this.map || !this.ground) return;
@@ -176,7 +188,14 @@ export function installRender(G) {
     }
   };
   P.pxEll = pxEll;
-  P.shadow = function (ctx, x, y, r) { ctx.fillStyle = 'rgba(0,0,0,0.32)'; pxEll(ctx, x, y, r, r * 0.42, true); };
+  // shadows: the pixel-exact ellipse is rasterised once per radius and blitted (1 drawImage instead of ~2*ry fillRects per entity; identical pixels)
+  const shCache = new Map();
+  P.shadow = function (ctx, x, y, r) {
+    const rx = Math.max(1, Math.round(r)), ry = Math.max(1, Math.round(r * 0.42)), k = rx * 64 + ry; let c = shCache.get(k);
+    if (c === undefined) { try { c = mkCanvas(rx * 2 + 1, ry * 2 + 1); const cx = c.getContext('2d'); cx.fillStyle = 'rgba(0,0,0,0.32)'; pxEll(cx, rx, ry, rx, ry, true); } catch (e) { c = null; } if (shCache.size > 200) shCache.clear(); shCache.set(k, c); }
+    if (c) { ctx.drawImage(c, Math.round(x) - rx, Math.round(y) - ry); return; }
+    ctx.fillStyle = 'rgba(0,0,0,0.32)'; pxEll(ctx, x, y, r, r * 0.42, true);
+  };
 
   P.drawEntities = function (ctx, cx, cy) {
     const W = this.W, H = this.H; const pool = this._elPool || (this._elPool = []); let n = 0; const list = this._elList || (this._elList = []);
@@ -343,7 +362,7 @@ export function installRender(G) {
     if (k === 'fog') { ctx.fillStyle = 'rgba(80,110,90,0.10)'; ctx.fillRect(0, 0, W, H); }
   };
   P.drawFloats = function (ctx, cx, cy) {
-    ctx.textAlign = 'center'; for (const f of this.floats) { const a = Math.min(1, (1.1 - f.t) * 3), sz = Math.round(8 * f.size * (f.t < 0.1 ? 1.3 : 1)); ctx.font = `bold ${sz}px sans-serif`; ctx.globalAlpha = a; const x = Math.round(f.x - cx), y = Math.round(f.y - cy); ctx.fillStyle = '#000'; ctx.fillText(f.text, x + 1, y + 1); ctx.fillStyle = f.color; ctx.fillText(f.text, x, y); }
+    ctx.textAlign = 'center'; const fl = this.floats, nf = fl.length, cheap = !!this.floatCap; for (let fi = 0; fi < nf; fi++) { const f = fl[fi]; if (cheap && (f.x - cx < -30 || f.x - cx > this.W + 30 || f.y - cy < -20 || f.y - cy > this.H + 20)) continue; const a = Math.min(1, (1.1 - f.t) * 3), sz = Math.round(8 * f.size * (f.t < 0.1 ? 1.3 : 1)); ctx.font = `bold ${sz}px sans-serif`; ctx.globalAlpha = a; const x = Math.round(f.x - cx), y = Math.round(f.y - cy); if (!cheap || fi >= nf - 12) { ctx.fillStyle = '#000'; ctx.fillText(f.text, x + 1, y + 1); } ctx.fillStyle = f.color; ctx.fillText(f.text, x, y); }
     ctx.globalAlpha = 1; ctx.textAlign = 'left';
   };
 }

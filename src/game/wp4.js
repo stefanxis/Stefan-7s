@@ -126,7 +126,7 @@ export function installWP4(Game) {
 
   // ---------------- listeners ----------------
   const hook = g => {
-    g.on('map', ev => { g.qs.curMap = ev.id; if (!g._wp4Login) { g._wp4Login = true; let tries = 0; const poll = () => { try { if (g.state !== 'play' || !g.char) return; if (g.char.flags?.tutorial === 'pending' || (g.ui.open.length && tries++ < 90) || g.mapDef?.kind === 'dungeon' || g.arena || g.run || (g.boss && !g.boss.dead) || g.inCombat?.()) { setTimeout(poll, 2000); return; } const st = R.loginStatus(meta(g), nowMs(g), g.char.lvl); if (st.canClaim || st.tampered) g.ui.show('login'); } catch (e) { } }; setTimeout(poll, 1600); } });
+    g.on('map', ev => { g.qs.curMap = ev.id; if (!g._wp4Login) { g._wp4Login = true; g.ui.autoLogin?.(); } });
     g.on('arenaEnd', ev => { const me = meta(g); const n = R.arenaTokens(ev.mode, ev.win, ev.wave, 1, g.char.lvl); R.applyRewardMeta(me, { arena: n }); g.ui.toast('◈ ' + g.t('wp.arenaTokens') + ' +' + n, 'good'); if (ev.win) feed(g, { type: 'arena_win', target: ev.mode }); });
     g.on('enhance', () => feed(g, { type: 'enhance', target: '*' }));
     g.on('use', ev => feed(g, { type: 'use', target: ev.id }));

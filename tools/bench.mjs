@@ -41,10 +41,10 @@ for (const [ci, cls] of Array.from({ length: ATTEMPTS }, () => CLASSES.entries()
       if (g.player.dead) { g.player.dead = false; g.player.hp = g.player.maxHp; }
     }
     const s = ft.slice().sort((a, b) => a - b), q = p => s[Math.min(s.length - 1, Math.floor(s.length * p))], avg = ft.reduce((a, b) => a + b, 0) / ft.length;
-    return { frames: ft.length, avgMs: avg, p50: q(0.5), p95: q(0.95), p99: q(0.99), maxMs: s[s.length - 1], particlesAvg: parts.reduce((a, b) => a + b, 0) / parts.length, particlesMax: Math.max(...parts), fxMax: Math.max(...fxs), monsters: g.monsters.length, skillsCast: cast, skillsUsed: used.size, skillsAvailable: mine.length, perfLevel: g.perf?.level ?? null };
+    return { frames: ft.length, avgMs: avg, p50: q(0.5), p95: q(0.95), p99: q(0.99), maxMs: s[s.length - 1], particlesAvg: parts.reduce((a, b) => a + b, 0) / parts.length, particlesMax: Math.max(...parts), fxMax: Math.max(...fxs), monsters: g.monsters.length, skillsCast: cast, skillsUsed: used.size, skillsAvailable: mine.length, perfLevel: g.perf?.level ?? null, S: g.S };
   }, { cls, frames: FRAMES, mons: MONS, every: EVERY, quality: QUALITY, adapt: ADAPT, interp: INTERP });
   r.cls = cls; r.errors = errs.slice(0, 3); r.calibMs = +calib.toFixed(1); r.budgetScale = +scale.toFixed(2); r.pass = r.p95 <= BUDGET_P95 * scale && r.avgMs <= BUDGET_AVG * scale && !errs.length; if (r.pass) settled.add(cls); const prev = results.findIndex(x => x.cls === cls); if (prev < 0) results.push(r); else if (r.p95 < results[prev].p95) results[prev] = r;
-  console.log(`${cls.padEnd(12)} [cpu x${scale.toFixed(2)}] avg ${r.avgMs.toFixed(2)}ms p50 ${r.p50.toFixed(2)} p95 ${r.p95.toFixed(2)} p99 ${r.p99.toFixed(2)} max ${r.maxMs.toFixed(1)} | particles avg ${r.particlesAvg | 0} max ${r.particlesMax} fx<=${r.fxMax} | skills ${r.skillsUsed}/${r.skillsAvailable} | mons ${r.monsters} | level ${r.perfLevel} | ${r.pass ? 'PASS' : 'FAIL'}${errs.length ? ' errors: ' + errs[0] : ''}`);
+  console.log(`${cls.padEnd(12)} [cpu x${scale.toFixed(2)}] avg ${r.avgMs.toFixed(2)}ms p50 ${r.p50.toFixed(2)} p95 ${r.p95.toFixed(2)} p99 ${r.p99.toFixed(2)} max ${r.maxMs.toFixed(1)} | particles avg ${r.particlesAvg | 0} max ${r.particlesMax} fx<=${r.fxMax} | skills ${r.skillsUsed}/${r.skillsAvailable} | mons ${r.monsters} | level ${r.perfLevel} S${r.S} | ${r.pass ? 'PASS' : 'FAIL'}${errs.length ? ' errors: ' + errs[0] : ''}`);
   await page.close();
 }
 await browser.close();

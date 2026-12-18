@@ -43,3 +43,21 @@ Demiurge HP 714,895 -> 1,930,218. Boss median TTK by level now rises with progre
 - **%-max-HP DoT (burn/poison/bleed/devoured).** A 3 s bleed used to remove ~12.5% of *every* target's max HP, bosses included. `combat.js` `DOT_CAP` now limits a tick (0.5 s) to 0.25% of max HP for bosses (plus 3% per rolling 5 s window) and 1% for elites/champions; normal monsters and the player are unchanged. A 3 s bleed on a boss now costs <= 3% (was 12.5%), on an elite ~6%, on a normal monster still ~12.5%.
 - **Boss TTK table above is unchanged** (re-run `node tools/build-sim.mjs --boss`: median 225 s at Lv100 Demiurge; the sim models direct damage only, so the DoT cap removes an unmodelled shortcut rather than moving the table).
 - **Sin transformations** are bounded buffs (`applyTransformBonus` in `game.js`): atk/matk x1.30-1.40 (data value as percent, min 30%), def/mdef x(1 + 2v%), max HP x(1 + v/1000) (Gluttony x1.6, was x600), other stats add their data value. Test `tests/fixc.test.js` asserts every sin/class/level stays within x1.8.
+
+## Early-game pace (Lv1-15), auto-farm and manual
+Problem: auto-farm from Lv1 reached only Lv3-7 in 10 sim-minutes (15.5k exp needed for Lv9, 11-45 exp/kill, 15-25 kills/min, 30-40% of the time walking or fleeing, 100-260 s/10 min spent in "flee" from above-level alphas/elites in Emerald Edge). Measured with `node tools/autofarm-sim.mjs --minutes=10` (Lv1 start, 0 deaths all runs).
+- **Curve** (`src/systems/stats.js`): `expToLevel(l)` is multiplied by `earlyExpFactor(l)`: 0.42 at Lv1 smoothstep-blended to exactly 1.0 at Lv19 (Lv20+ untouched). Total exp to reach Lv9 22.9k -> 12.6k (x0.55), Lv20 x0.89, Lv30 x0.97 (later pace essentially unchanged). Cumulative: Lv5 1.5k, Lv8 4.9k, Lv9 8.1k, Lv10 12.6k... Lv11 18.8k.
+- **Kill exp** (`earlyKillExpMul`, used in `Game.killMonster`): x1.9 at Lv1 falling linearly to x1.0 at Lv15 (none from Lv15).
+- **Early fields** (map level start <= 5, i.e. Emerald Edge): density x1.5 and population cap x1.35 (`populate`), 4 packs placed 110-420 px from the entrance, respawn delay x0.4, monster level capped at `player lvl + 2` (never below the map minimum), alpha packs 15% instead of 70% while the player is below the map's top level (`spawn.js`).
+- **Auto-farm**: elites/alphas up to 2 levels above are fought (not fled from) while Lv <= 12 (`isDangerous`); the town trip for durability is skipped at Lv <= 10 until durability < 6% (it cost ~100 s per run).
+
+Result (autofarm-sim, 10 sim-min from Lv1, 3 runs x 6 classes, 0 deaths in all 18 runs; end level / kills):
+| Class | before (1 run) | after run1 | run2 | run3 |
+|---|---|---|---|---|
+| swordsman | 4 / 92 (270 exp/min) | 8 / 182 | 8 / 184 | 8 / 170 |
+| archer | 4 / 63 (249) | 8 / 155 | 8 / 195 | 8 / 134 |
+| mage | 5 / 139 (551) | 10 / 294 | 8 / 188 | 10 / 299 |
+| assassin | 5 / 168 (585) | 10 / 248 | 10 / 242 | 9 / 204 |
+| paladin | 5 / 170 (588) | 8 / 138 | 8 / 191 | 4 / 22 (stuck outlier) |
+| necromancer | 5 / 69 (344) | 8 / 156 | 10 / 233 | 9 / 231 |
+After exp/min is 860-2700 (was 250-590). Remaining outlier: one paladin run spent 580 s in travel/flee near the town exit (pre-existing pathing/chase issue, also seen at baseline as 412 s flee). Manual play (tools/playtest.mjs): Lv3 after 7 kills.

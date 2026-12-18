@@ -57,7 +57,8 @@ add('', [
  ['mode.duel','Duel','ดวล'],['mode.tournament','Tournament','ทัวร์นาเมนต์'],['mode.team','Team','ทีม'],
  ['mut.doppelAppears','A Doppelganger appears!','ร่างเลียนแบบปรากฏตัว!']]);
 add('', [
- ['win.world','World News & History','ข่าวโลกและประวัติศาสตร์'],['win.adventurer','Adventurer','นักผจญภัย'],['win.travelmerchant','Traveling Merchant','พ่อค้าเร่'],['win.merccmd','Mercenary Orders','คำสั่งทหารรับจ้าง'],
+ ['win.party','Party','ปาร์ตี้'],
+ ['win.world','World News & History','ข่าวโลกและประวัติศาสตร์'],['win.adventurer','Adventurer','นักผจญภัย'],['win.trade','Trade','แลกเปลี่ยน'],['win.travelmerchant','Traveling Merchant','พ่อค้าเร่'],['win.merccmd','Mercenary Orders','คำสั่งทหารรับจ้าง'],
  ['ui.checkpoint','Checkpoint reached','ถึงเช็คพอยต์'],['ui.checkpointSub','You will respawn here if you fall','ถ้าล้มจะเกิดใหม่ที่นี่'],
  ['ui.raidActive','WORLD BOSS RAID','เรดบอสโลก'],['ui.raidSub','AI adventurers are attacking the boss. Your damage share sets your reward.','นักผจญภัย AI กำลังโจมตีบอส ส่วนแบ่งดาเมจของคุณกำหนดรางวัล'],['ui.raidGrade','Raid grade','เกรดเรด'],['ui.raidWon','Raid won','เรดสำเร็จ'],['ui.raidLost','Raid failed','เรดล้มเหลว'],
  ['ui.invasionWave','INVASION WAVE','กองทัพบุก ระลอก'],['ui.invasionSub','Defeat them all for a bonus','ปราบให้หมดเพื่อรับโบนัส'],['ui.waveClear','Wave cleared','ปราบระลอกสำเร็จ'],

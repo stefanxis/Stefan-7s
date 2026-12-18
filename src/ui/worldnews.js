@@ -55,7 +55,7 @@ export function installWorldNews(ui) {
   const bar = (v, max, col = '#d4a84a') => h('div', { style: { background: '#1c1c1c', border: '1px solid #3d3d3d', height: '9px', width: '100%' } }, h('div', { style: { background: col, height: '100%', width: Math.max(0, Math.min(100, v / Math.max(1, max) * 100)) + '%' } }));
   const sec = t => h('h4', { style: { margin: '10px 0 4px', color: '#e8c050' }, text: t });
   const line = (txt, o = {}) => h('div', { class: 'tip-line', style: { padding: '2px 0', ...(o.style || {}) }, text: txt });
-  const btn = (txt, fn, o = {}) => h('button', { class: 'ds-btn sm' + (o.danger ? ' danger' : ''), text: txt, disabled: o.disabled, onclick: fn });
+  const btn = (txt, fn, o = {}) => h('button', { class: 'ds-btn sm' + (o.danger ? ' danger' : ''), text: txt, disabled: o.disabled, id: o.id, onclick: fn });
 
   // ---------------- world window ----------------
   ui.register('world', { title: 'win.world', w: 760, build(body, _, arg) {
@@ -105,7 +105,22 @@ export function installWorldNews(ui) {
       body.append(sec(tx('Personality', 'นิสัย'))); for (const k in p.pers) body.append(h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, h('span', { style: { width: '130px' }, text: lbl(PERS_L, k) }), h('div', { style: { flex: 1 } }, bar(p.pers[k], 1, '#7a9cff'))));
       if (p.party.length) body.append(line(tx('Party: ', 'ปาร์ตี้: ') + p.party.join(', '))); if (p.friends.length) body.append(line(tx('Friends: ', 'เพื่อน: ') + p.friends.join(', '))); if (p.rivals.length) body.append(line(tx('Rivals: ', 'คู่แข่ง: ') + p.rivals.join(', ')));
       body.append(sec(tx('Memories', 'ความทรงจำ'))); for (const m of p.mem.slice().reverse()) body.append(line(when(m.t) + '  ' + memText(m.e))); if (!p.mem.length) body.append(line('—'));
-      if (p.merchant) { const mt = MERCHANT_TYPES[p.merchant]; body.append(sec(tx('Merchant', 'พ่อค้า') + ': ' + nm(mt.name)), btn(tx('Trade', 'ค้าขาย'), () => { ui.close('adventurer'); ui.show('travelmerchant', { merchantId: p.id }); })); } };
+      body.append(sec(tx('Barter', 'แลกเปลี่ยน')), btn(tx('Trade items', 'แลกเปลี่ยนไอเทม'), () => { ui.close('adventurer'); ui.show('trade', p.id); })); if (p.merchant) { const mt = MERCHANT_TYPES[p.merchant]; body.append(sec(tx('Merchant', 'พ่อค้า') + ': ' + nm(mt.name)), btn(tx('Trade', 'ค้าขาย'), () => { ui.close('adventurer'); ui.show('travelmerchant', { merchantId: p.id }); })); } };
+    render(); return render; } });
+
+  // ---------------- player <-> bot barter (offer items from the bag, bot pays market gold; Confirm / Cancel) ----------------
+  ui.register('trade', { title: 'win.trade', w: 560, build(body, _, id) {
+    const offer = new Set(); const adv = () => g.sim?.adventurers?.find(x => x.id === id);
+    const unit = (a, inst) => { const b = D().ITEM_BY_ID[inst.id] || {}; const q = g.market?.quote ? g.market.quote(inst.id) : (b.price || 1); return Math.max(1, Math.round(q * (0.55 + 0.25 * (1 - (a.pers?.greed ?? 0.5))) * (1 + (inst.enh || 0) * 0.12))); };
+    const render = () => { body.innerHTML = ''; const a = adv(); const inv = g.char.inv; if (!a) { body.append(line(tx('This adventurer has left.', 'นักผจญภัยคนนี้จากไปแล้ว'))); return; }
+      let total = 0; for (const i of offer) { const it = inv.slots[i]; if (it) total += unit(a, it) * (it.qty || 1); }
+      const afford = total <= (a.gold || 0);
+      body.append(h('b', { text: tx('Trading with ', 'แลกเปลี่ยนกับ ') + a.name + ' Lv ' + a.lvl }), line(tx('Their gold: ', 'เงินของเขา: ') + '◈ ' + a.gold + ' · ' + tx('Your gold: ', 'เงินของคุณ: ') + '◈ ' + g.char.gold), line(tx('Click bag items to offer or take back. The buyer pays market price.', 'คลิกไอเทมในกระเป๋าเพื่อเสนอหรือเอาคืน ผู้ซื้อจ่ายตามราคาตลาด')));
+      const list = h('div', { class: 'shop-list sm', id: 'trade-list' }); inv.slots.forEach((it, i) => { if (!it || inv.isLocked?.(i)) return; const b = D().ITEM_BY_ID[it.id] || {}; if (b.type === 'key' || b.type === 'quest') return; const on = offer.has(i);
+        list.append(h('div', { class: 'shop-row', 'data-slot': i }, h('div', { class: 'grow' }, h('b', { style: { color: RCOL[it.rarity | 0] }, text: nm(b.name) + (it.enh ? ' +' + it.enh : '') + (it.qty > 1 ? ' x' + it.qty : '') }), line('◈ ' + unit(a, it) * (it.qty || 1))), btn(on ? tx('Withdraw', 'เอาคืน') : tx('Offer', 'เสนอ'), () => { if (on) offer.delete(i); else offer.add(i); render(); }))); });
+      if (!list.children.length) list.append(line(tx('Nothing to offer.', 'ไม่มีของให้เสนอ'))); body.append(list);
+      body.append(h('div', { class: 'ds-meter gold', id: 'trade-total', text: tx('Offer value: ', 'มูลค่าที่เสนอ: ') + '◈ ' + total + (afford ? '' : ' (' + tx('they cannot afford it', 'เขาจ่ายไม่ไหว') + ')') }),
+        h('div', { class: 'ds-row' }, btn(tx('Confirm', 'ยืนยัน'), () => { if (!offer.size || !afford) return; const idx = [...offer]; for (const i of idx) { const it = inv.slots[i]; if (!it) continue; inv.slots[i] = null; } a.gold -= total; g.char.gold += total; ui.toast(':check: ' + tx('Trade complete: +◈', 'แลกเปลี่ยนสำเร็จ +◈') + total, 'good'); g.botReact?.('congrats', 0.4, 200); g.recalc(); ui.refreshAll(); ui.close('trade'); }, { disabled: !offer.size || !afford, id: 'trade-confirm' }), btn(tx('Cancel', 'ยกเลิก'), () => ui.close('trade'), { id: 'trade-cancel' }))); };
     render(); return render; } });
 
   // ---------------- traveling merchant / caravan ----------------

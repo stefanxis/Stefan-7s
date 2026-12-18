@@ -15,9 +15,25 @@ class Draw extends Fx {
   constructor(o, dur, render, init) { super(o, dur); this.render = render; if (init) init(this); }
   draw(ctx, ox, oy) { ctx.save(); this.render(ctx, this.options.x - ox, this.options.y - oy, this); ctx.restore(); ctx.globalAlpha = 1; }
 }
-const eye = (ctx, x, y, w, open, rp) => { const h = Math.max(0, Math.round(open * w * 0.5)); ctx.fillStyle = rc(rp, 0.2); ctx.fillRect(Math.round(x - w), Math.round(y - h), w * 2 + 1, h * 2 + 1); ctx.fillStyle = rc(rp, 0.95); ctx.fillRect(Math.round(x - w + 1), Math.round(y - h + 1), w * 2 - 1, Math.max(0, h * 2 - 1)); if (h > 1) { ctx.fillStyle = rc(rp, 0.05); ctx.fillRect(Math.round(x - 1), Math.round(y - 1), 3, 3); } };
+const eye = (ctx, x, y, w, open, rp) => { // almond eye: dark lid outline, pale sclera, green iris with pupil + glint (open 0..1)
+  const cx = Math.round(x), cy = Math.round(y), H = Math.max(0, open * w * 0.55); if (H < 0.6) { ctx.fillStyle = rc(rp, 0.2); ctx.fillRect(cx - w, cy, w * 2 + 1, 1); return; }
+  for (let dx = -w; dx <= w; dx++) { const hh = Math.round(H * Math.sqrt(1 - (dx * dx) / ((w + 0.5) * (w + 0.5)))); if (hh < 0) continue;
+    ctx.fillStyle = rc(rp, 0.1); ctx.fillRect(cx + dx, cy - hh - 1, 1, hh * 2 + 3); ctx.fillStyle = rc(rp, 0.97); ctx.fillRect(cx + dx, cy - hh, 1, hh * 2 + 1);
+    if (Math.abs(dx) <= 2 && hh >= 1) { const ih = Math.min(hh, 3 - (Math.abs(dx) >> 1)); ctx.fillStyle = rc(rp, 0.55); ctx.fillRect(cx + dx, cy - ih, 1, ih * 2 + 1); } }
+  if (H >= 2) { ctx.fillStyle = rc(rp, 0.02); ctx.fillRect(cx, cy - 1, 1, 3); ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - 1, cy - 2, 1, 1); } };
 const heart = (ctx, x, y, s, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x - s), Math.round(y - s), s, s); ctx.fillRect(Math.round(x + 1), Math.round(y - s), s, s); ctx.fillRect(Math.round(x - s), Math.round(y), s * 2 + 1, s); ctx.fillRect(Math.round(x - s + 1), Math.round(y + s), s * 2 - 1, 1); ctx.fillRect(Math.round(x), Math.round(y + s + 1), 1, 1); };
-const coin = (ctx, x, y, t, rp) => { const w = Math.max(1, Math.round(Math.abs(Math.cos(t)) * 3)); ctx.fillStyle = rc(rp, 0.35); ctx.fillRect(Math.round(x - w), Math.round(y - 3), w * 2 + 1, 6); ctx.fillStyle = rc(rp, 0.8); ctx.fillRect(Math.round(x - w + 1), Math.round(y - 2), Math.max(1, w * 2 - 1), 4); };
+// pixel-exact spinning gold coin: ellipse rows (half-width = r*|cos|), gradient body, bright rim, dark centre groove / "$" mark, glint
+const coin = (ctx, x, y, ph, r, rp) => {
+  const cs = Math.cos(ph), w = r * Math.abs(cs), cx = Math.round(x), cy = Math.round(y), face = w >= r * 0.45;
+  for (let j = -r; j <= r; j++) {
+    const hw = Math.max(0, Math.round(w * Math.sqrt(1 - (j * j) / ((r + 0.5) * (r + 0.5))))), top = j < 0, yy = cy + j, e = Math.abs(j) >= r - 0;
+    ctx.fillStyle = rc(rp, top ? 0.95 : 0.2); ctx.fillRect(cx - hw, yy, hw * 2 + 1, 1);                 // rim (lit top, shaded bottom)
+    if (hw >= 2 && !e) { ctx.fillStyle = rc(rp, 0.78 - (j + r) / (2 * r) * 0.42); ctx.fillRect(cx - hw + 1, yy, hw * 2 - 1, 1); } // gold gradient body
+  }
+  if (face && w >= 3) { ctx.fillStyle = rc(rp, 0.08); const m = Math.max(1, Math.round(w * 0.3)); ctx.fillRect(cx, cy - 2, 1, 5); ctx.fillRect(cx - m, cy - 1, m, 1); ctx.fillRect(cx + 1, cy + 1, m, 1); } // "S" mark
+  else if (w < 3) { ctx.fillStyle = rc(rp, 0.08); ctx.fillRect(cx, cy - r + 1, 1, r * 2 - 1); }          // edge-on groove
+  if (face && cs > 0.55) { ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - Math.round(w * 0.55), cy - r + 1, 1, 1); }                          // glint
+};
 
 const BUILD = {
   pride(m, o) { // radiant pillar, a crown of spikes snaps on above the head, light motes fall away
@@ -32,8 +48,13 @@ const BUILD = {
   greed(m, o) { // gold erupts upward as coins that tumble and rain back down, glints on the ground ring
     const { x, y } = o, rp = RP.greed;
     m.add(new Flash(m, { x, y: y - 8, ramp: rp, r: 18, dur: 0.25 })); m.add(new Ring(m, { x, y: y + 4, ramp: rp, r: 46, flat: 0.5, n: 2, dur: 0.7 }));
-    m.add(new Draw({ x, y }, 1.9, (ctx, sx, sy, s) => { for (const c of s.coins) { const t = s.t - c.d; if (t <= 0) continue; const yy = sy - 8 + c.vy * t + 150 * t * t, xx = sx + c.vx * t; if (yy > sy + 6 && t > 0.3) continue; ctx.globalAlpha = clamp(1 - (s.t - 1.5) / 0.4); coin(ctx, xx, yy, t * 14 + c.ph, rp); } },
-      s => { s.coins = []; for (let i = 0; i < 26; i++) s.coins.push({ d: s.R() * 0.4, vx: (s.R() - 0.5) * 110, vy: -(90 + s.R() * 90), ph: s.R() * 6 }); }));
+    m.add(new Draw({ x, y }, 2.1, (ctx, sx, sy, s) => { const gy = 8, T = s.t; for (let i = 0; i < s.coins.length; i++) { const c = s.coins[i], t = T - c.d; if (t <= 0) continue;
+        let yy = -8 + c.vy * t + 170 * t * t, rest = false;
+        if (yy > gy) { const tl = (-c.vy + Math.sqrt(c.vy * c.vy + 2720)) / 340, v1 = -(c.vy + 340 * tl) * 0.4, tb = -v1 / 170, u = t - tl; // landing, then two damped bounces
+          if (u < tb) yy = gy + v1 * u + 170 * u * u; else { const v2 = v1 * 0.45, u2 = u - tb; if (u2 < -v2 / 170) yy = gy + v2 * u2 + 170 * u2 * u2; else { yy = gy; rest = true; } } }
+        const fade = clamp((2.1 - T) / 0.5); if (fade <= 0) continue; ctx.globalAlpha = fade; coin(ctx, sx + c.vx * Math.min(t, 1.1), sy + yy, rest ? c.ph : t * c.sp + c.ph, c.r, rp); if (yy > gy - 14) { ctx.globalAlpha = fade * 0.35; ctx.fillStyle = rc(rp, 0.05); ctx.fillRect(Math.round(sx + c.vx * Math.min(t, 1.1)) - c.r, Math.round(sy + gy + c.r + 1), c.r * 2 + 1, 1); } }
+      for (let i = 0; i < 10; i++) { const q = s.gl[i], u = ((T * 1.4 + q.p) % 1); if (u > 0.5) continue; const k = Math.sin(u * 2 * Math.PI) ; ctx.globalAlpha = Math.abs(k); const gx = Math.round(sx + q.x), gyy = Math.round(sy + 2 + q.y); ctx.fillStyle = '#fff6c0'; ctx.fillRect(gx, gyy - 2, 1, 5); ctx.fillRect(gx - 2, gyy, 5, 1); } },
+      s => { s.coins = []; for (let i = 0; i < 22; i++) s.coins.push({ d: s.R() * 0.6, vx: (s.R() - 0.5) * 150, vy: -(110 + s.R() * 100), ph: s.R() * 6, sp: 12 + s.R() * 8, r: s.R() < 0.35 ? 4 : 5 }); s.gl = []; for (let i = 0; i < 10; i++) s.gl.push({ x: (s.R() - 0.5) * 70, y: -10 + s.R() * 20, p: s.R() }); }));
     m.burst({ x, y: y - 8, n: 24, speed: 110, up: 60, ramp: rp, shape: 'star', life: 0.9, glow: 0.4 });
   },
   lust(m, o) { // twin spirals of hearts and petals wind upward around the body
@@ -46,7 +67,7 @@ const BUILD = {
   envy(m, o) { // eyes blink open in a ring, glassy shards shear off, a pale green echo of the caster peels away
     const { x, y } = o, rp = RP.envy;
     m.add(new Ring(m, { x, y: y + 4, ramp: rp, r: 44, flat: 0.5, n: 2, dur: 0.7 }));
-    m.add(new Draw({ x, y }, 1.6, (ctx, sx, sy, s) => { for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.5, r = 28, st = i * 0.07, op = Math.sin(clamp((s.t - st) / 0.9) * Math.PI); if (op > 0.05) { ctx.globalAlpha = 1; eye(ctx, sx + Math.cos(a) * r, sy - 8 + Math.sin(a) * r * 0.5, 4, op, rp); } }
+    m.add(new Draw({ x, y }, 1.6, (ctx, sx, sy, s) => { for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.5, r = 28, st = i * 0.07, op = Math.sin(clamp((s.t - st) / 0.9) * Math.PI); if (op > 0.05) { ctx.globalAlpha = 1; eye(ctx, sx + Math.cos(a) * r, sy - 8 + Math.sin(a) * r * 0.5, 6, op, rp); } }
       for (const q of s.sh) { const t = s.t - 0.15; if (t <= 0) continue; ctx.globalAlpha = clamp(1 - t / 1.1); ctx.fillStyle = rc(rp, q.c); const xx = sx + q.vx * t, yy = sy - 10 + q.vy * t + 40 * t * t; for (let j = 0; j < q.l; j++) ctx.fillRect(Math.round(xx + j * q.dx), Math.round(yy + j), 1, 1); }
       const g = clamp((s.t - 0.1) / 0.9); if (g > 0 && g < 1) { ctx.globalAlpha = 0.5 * (1 - g); const gx = sx + 18 * ease.out(g); ctx.fillStyle = rc(rp, 0.6); ctx.fillRect(Math.round(gx - 5), Math.round(sy - 24), 11, 18); ctx.fillStyle = rc(rp, 0.95); ctx.fillRect(Math.round(gx - 3), Math.round(sy - 20), 2, 2); ctx.fillRect(Math.round(gx + 2), Math.round(sy - 20), 2, 2); } },
       s => { s.sh = []; for (let i = 0; i < 16; i++) s.sh.push({ vx: (s.R() - 0.5) * 120, vy: -s.R() * 70, c: 0.5 + s.R() * 0.5, l: 3 + (s.R() * 4 | 0), dx: s.R() < 0.5 ? 1 : -1 }); }));

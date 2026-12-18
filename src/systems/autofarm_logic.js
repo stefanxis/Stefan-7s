@@ -115,7 +115,7 @@ export function isDangerous(m, plvl, cfg) {
   if (!m || m.dead || m.ally) return false;
   if (m.boss || m.rank === 'boss') return !cfg.allowBoss; if (m.doppel) return true;
   if (!rankAllowed(m.rank || 'normal', cfg)) return true;
-  const over = (m.rank && m.rank !== 'normal' || m.alpha) ? Math.min(cfg.maxLvlOver, cfg.maxEliteOver ?? 0) : cfg.maxLvlOver;   // above-level elites / alphas are never pulled
+  const over = (m.rank && m.rank !== 'normal' || m.alpha) ? Math.min(cfg.maxLvlOver, plvl <= 12 ? Math.max(2, cfg.maxEliteOver ?? 0) : (cfg.maxEliteOver ?? 0)) : cfg.maxLvlOver;   // early game: elites up to 2 levels above are fine   // above-level elites / alphas are never pulled
   return (m.lvl || 1) > plvl + over;
 }
 /** choose a monster to attack: nearest allowed one, preferring ones already fighting us and small packs; skips packs larger than maxPack

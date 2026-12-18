@@ -170,7 +170,7 @@ export function installAutoFarm(G) {
     const c = this.char, D = getGameData(); let heal = 0, mana = 0, price = 1e9; for (const s of c.inv.slots) { if (!s) continue; const b = D.ITEM_BY_ID[s.id]; if (b?.type === 'potion' && b.use) { if (b.use.heal) heal += s.qty || 1; else if (b.use.mana) mana += s.qty || 1; } }
     let minDur = 1; for (const sl of ['weapon', 'helmet', 'armor', 'gloves', 'boots', 'belt', 'ring1', 'ring2', 'amulet']) { const it = c.equip.get(sl); if (it) minDur = Math.min(minDur, durPct(it)); }
     const bp = this.afBestPotion('heal'); if (bp) price = this.afPotionPrice(bp);
-    return { freeSlots: c.inv.freeSlots(), healPots: heal, manaPots: mana, gold: c.gold, minDur, potionPrice: price, canTown: this.mapDef.kind !== 'dungeon' || true, sinceTown: this.time - (this.af.lastTownT ?? -1e9) };
+    return { freeSlots: c.inv.freeSlots(), healPots: heal, manaPots: mana, gold: c.gold, minDur: c.lvl <= 10 && minDur > 0.06 ? 1 : minDur, potionPrice: price, canTown: this.mapDef.kind !== 'dungeon' || true, sinceTown: this.time - (this.af.lastTownT ?? -1e9) };
   };
   P.afBestPotion = function (kind) { const D = getGameData(), lvl = this.char.lvl; let best = null; for (const b of D.ITEMS) { if (b.type !== 'potion' || !b.use || !(kind === 'heal' ? b.use.heal : b.use.mana) || (kind === 'heal' && b.use.mana) || b.lvl > lvl) continue; if (!best || b.lvl > best.lvl || (b.lvl === best.lvl && b.id < best.id)) best = b; } return best; };
   P.afPotionPrice = b => Math.round(Shop.buyPrice(b, {}) * (1 + (b.rarity || 0) * 0.15));

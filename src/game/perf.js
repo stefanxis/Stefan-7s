@@ -14,6 +14,13 @@ export const LEVELS = [
   { name: 'low', maxFx: 14, maxParts: 400, glow: false, weatherMul: 0.3, noLight: false },
   { name: 'minimum', maxFx: 8, maxParts: 200, glow: false, weatherMul: 0, noLight: true },
 ];
+/** Phone ladder (same names): fewer effects / particles, hard cap ~300 live particles, weather thinned early. Used when g.mob.mobile (src/game/mobileperf.js). */
+export const MOBILE_LEVELS = [
+  { name: 'high', maxFx: 18, maxParts: 300, glow: true, weatherMul: 0.5, noLight: false },
+  { name: 'medium', maxFx: 12, maxParts: 200, glow: false, weatherMul: 0.3, noLight: false },
+  { name: 'low', maxFx: 8, maxParts: 120, glow: false, weatherMul: 0.15, noLight: true },
+  { name: 'minimum', maxFx: 5, maxParts: 70, glow: false, weatherMul: 0, noLight: true },
+];
 export const BASE_LEVEL = { high: 0, medium: 1, low: 2 };
 
 /**
@@ -23,11 +30,11 @@ export const BASE_LEVEL = { high: 0, medium: 1, low: 2 };
  */
 export class QualityController {
   constructor(o = {}) {
-    this.o = { windowN: 45, workHi: 11, intHi: 24, workLo: 6, intLo: 18.5, downWin: 2, upWin: 8, maxOffset: 3, ...o };
+    this.o = { windowN: 45, workHi: 11, intHi: 24, workLo: 6, intLo: 18.5, downWin: 2, upWin: 8, maxOffset: 3, stallMs: 250, ...o };
     this.offset = 0; this.n = 0; this.sw = 0; this.si = 0; this.slow = 0; this.fast = 0; this.changes = 0;
   }
   push(workMs, intervalMs) {
-    if (!(workMs >= 0) || intervalMs > 250) return 0; // tab switch / debugger stall: not a quality signal
+    if (!(workMs >= 0) || intervalMs > this.o.stallMs) return 0; // tab switch / debugger stall: not a quality signal
     const o = this.o; this.sw += workMs; this.si += intervalMs; if (++this.n < o.windowN) return 0;
     const w = this.sw / this.n, i = this.si / this.n; this.n = 0; this.sw = 0; this.si = 0;
     if (w > o.workHi || i > o.intHi) { this.fast = 0; if (++this.slow >= o.downWin && this.offset < o.maxOffset) { this.slow = 0; this.offset++; this.changes++; return 1; } if (this.slow >= o.downWin) this.slow = 0; return 0; }
@@ -75,11 +82,13 @@ export function levelFor(settings, offset, lowEnd) {
   const base = BASE_LEVEL[settings.quality] ?? 0; return clamp(lowEnd ? 3 : base + (settings.adaptiveQuality === false ? 0 : offset), 0, LEVELS.length - 1);
 }
 function applyLevel(g) {
-  const p = g.perf, L = levelFor(g.settings, p.ctl.offset, p.lowEnd), d = LEVELS[L]; p.level = L; p.name = d.name; p.noLight = d.noLight; p.weatherMul = d.weatherMul;
+  const p = g.perf, L = levelFor(g.settings, p.ctl.offset, p.lowEnd), d = (g.mob?.mobile ? MOBILE_LEVELS : LEVELS)[L]; p.level = L; p.name = d.name; p.noLight = d.noLight; p.weatherMul = d.weatherMul;
   if (g.fxm) { g.fxm.maxFx = d.maxFx; g.fxm.maxParts = d.maxParts; g.fxm.glow = d.glow && g.settings.glow !== false; }
   p.offset = p.ctl.offset;
   // hi-res backing store: the classic pixel canvas is used for quality 'low' / low-end, and sticky once the adaptive controller has hit its floor (no flip-flopping between looks)
   if (p.ctl.offset >= p.ctl.o.maxOffset && !g._stickyStd && g.S > 1) g._stickyStd = true;
+  // graded step-down before the pixel-canvas floor: from the second adaptive step the backing store is capped at half the device scale (largest divisor of it, so pixels stay even): 6 -> 3, 4 -> 2, 3 -> 1; floor => 1
+  g._sCap = p.ctl.offset >= 2 ? 0.5 : 0;
   if (typeof g.pickBackingScale === 'function' && g.canvas && g.W && g.S !== g.pickBackingScale(g.W, g.H, g.scale)) g.resizeView(g.W, g.H, g.scale);
 }
 
@@ -103,9 +112,11 @@ function drawOverlay(g) {
   p.overlayLines = lines;
 }
 
+/** phone thresholds: the aim is a steady 30+ fps (not 60): step down when a frame costs > 22 ms of CPU / the average interval is > 40 ms (< 25 fps), step back up only well below that */
+export const MOBILE_CTL = { windowN: 40, workHi: 20, intHi: 38, workLo: 10, intLo: 26, downWin: 2, upWin: 10, stallMs: 900 };
 function initPerf(g) {
   if (g._perfInit) return; g._perfInit = true;
-  g.perf = { ctl: new QualityController(), work: new Ring(240), interval: new Ring(240), level: 0, name: 'high', offset: 0, noLight: false, weatherMul: 1, lowEnd: false, lastT: 0, simMs: 0, renderMs: 0, changes: 0 };
+  g.perf = { ctl: new QualityController(g.mob?.mobile ? MOBILE_CTL : {}), work: new Ring(240), interval: new Ring(240), level: 0, name: 'high', offset: 0, noLight: false, weatherMul: 1, lowEnd: false, lastT: 0, simMs: 0, renderMs: 0, changes: 0 };
   if (typeof window !== 'undefined') {
     window.__perf = g.perf;
     addEventListener('keydown', e => { if (e.code === 'F4' && g.state === 'play') { e.preventDefault(); g.settings.debugGrid = !g.settings.debugGrid; } if (e.code === 'F3' && g.state === 'play') { e.preventDefault(); g.settings.debugOverlay = !g.settings.debugOverlay; g.diag = g.diag || {}; g.diag.graph = !!g.settings.debugOverlay; g.saves?.saveSettings?.(g.settings); } });

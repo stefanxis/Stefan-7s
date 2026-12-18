@@ -1,0 +1,6 @@
+keystore: divinesins.p12
+alias: divinesins
+password: yKF8hGGKaZkV62V7XfGq
+
+Self-signed key for side-loaded builds. Keep it: an update APK must be signed with the same key
+or Android refuses to install it over the old one. For Google Play, create your own upload key.

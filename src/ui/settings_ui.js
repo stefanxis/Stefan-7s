@@ -2,6 +2,7 @@
 import { h } from './core.js';
 import * as P from './prefs.js';
 import { DEFAULT_KEYS } from '../game/input.js';
+import { normalizeTouch } from './mobile_logic.js';
 
 export function installSettingsUI(ui, hooks = {}) {
   const g = ui.g; let tab = 'graphics'; let capture = null; let capFn = null;
@@ -16,7 +17,7 @@ export function installSettingsUI(ui, hooks = {}) {
     const sel = (k, opts, after) => h('select', { class: 'ds-input', 'aria-label': k, onchange: e => { const v = e.target.value; S()[k] = isNaN(+v) || v === '' ? v : +v; save(); after?.(); } }, ...opts.map(([v, l]) => h('option', { value: v, selected: String(S()[k]) === String(v), text: l })));
     const render = () => {
       body.innerHTML = ''; const tabs = h('div', { class: 'set-tabs', role: 'tablist' });
-      for (const t of ['graphics', 'controls', 'audio', 'access', 'lang', 'general', 'gameplay', 'hud', 'loot']) tabs.append(h('button', { class: 'ds-tab' + (tab === t ? ' on' : ''), role: 'tab', 'aria-selected': tab === t ? 'true' : 'false', 'data-tab': t, text: t === 'lang' ? tx('LANGUAGE', 'ภาษา') : T('p6.tab.' + t), onclick: () => { tab = t; render(); } }));
+      for (const t of ['graphics', 'touch', 'controls', 'audio', 'access', 'lang', 'general', 'gameplay', 'hud', 'loot']) tabs.append(h('button', { class: 'ds-tab' + (tab === t ? ' on' : ''), role: 'tab', 'aria-selected': tab === t ? 'true' : 'false', 'data-tab': t, text: t === 'lang' ? tx('LANGUAGE', 'ภาษา') : t === 'touch' ? tx('TOUCH', 'ทัชสกรีน') : T('p6.tab.' + t), onclick: () => { tab = t; render(); } }));
       body.append(tabs); const c = h('div', { class: 'set-body', 'data-tab': tab }); body.append(c); TABS[tab](c);
       body.append(h('div', { class: 'ds-row set-foot' }, h('button', { class: 'ds-btn big', 'data-act': 'apply', text: BI('APPLY CHANGES', 'บันทึกการตั้งค่า'), onclick: async () => { save(); const r = await g.saves?.saveSettings?.(g.settings); ui.toast(r && r.ok === false ? tx('Could not save settings', 'บันทึกการตั้งค่าไม่สำเร็จ') : tx('Settings applied and saved', 'ใช้และบันทึกการตั้งค่าแล้ว'), r && r.ok === false ? 'bad' : 'good'); } }), h('button', { class: 'ds-btn big danger', 'data-act': 'reset', text: BI('RESET TO DEFAULT', 'ค่าเริ่มต้น'), onclick: () => ui.confirm(tx('Reset all settings to default? Key bindings are kept.', 'รีเซ็ตการตั้งค่าทั้งหมดเป็นค่าเริ่มต้น? (ปุ่มลัดคงเดิม)'), () => { g.settingsPreset('default'); S().lowEnd = false; ui.toast(T('p6.presetApplied') + ': ' + T('p6.preset.default')); render(); }, { danger: true }) })));
     };
@@ -27,9 +28,22 @@ export function installSettingsUI(ui, hooks = {}) {
           row('p6.minimapMode', sel('minimapMode', [['full', T('p6.mm.full')], ['local', T('p6.mm.local')]])));
       },
       graphics(c) {
-        c.append(h('h4', { class: 'set-h', text: BI('GRAPHICS & PERFORMANCE', 'กราฟิกและประสิทธิภาพ') }), row('set.quality', sel('quality', [['high', T('set.high')], ['medium', T('set.medium')], ['low', T('set.low')]])),
+        c.append(h('h4', { class: 'set-h', text: BI('GRAPHICS & PERFORMANCE', 'กราฟิกและประสิทธิภาพ') }), row(BI('Performance', 'ประสิทธิภาพ'), sel('perfMode', [['auto', tx('Auto (this device)', 'อัตโนมัติ (ตามเครื่อง)')], ['high', tx('High', 'สูง')], ['standard', tx('Standard (smooth)', 'มาตรฐาน (ลื่น)')], ['low', tx('Low (fastest)', 'ต่ำ (เร็วสุด)')]], () => { g.setPerfMode?.(S().perfMode); render(); })), row('set.quality', sel('quality', [['high', T('set.high')], ['medium', T('set.medium')], ['low', T('set.low')]])),
           row('p6.fpsCap', sel('fpsCap', P.FPS_CAPS.map(v => [v, v ? v + ' FPS' : T('p6.off')]))), row('p6.pixelScale', sel('pixelScale', P.PIXEL_SCALES.map(v => [v, v ? v + 'x' : T('p6.auto')])), 'p6.pixelScaleNote'), row('p6.charDetail', sel('charDetail', [['high', T('p6.cd.high')], ['standard', T('p6.cd.std')]]), 'p6.charDetailNote'),
           row('p6.vivid', chk('vivid', () => document.body.classList.toggle('no-vivid', S().vivid === false))), row('p6.lighting', chk('lighting')), row('p6.lowEnd', chk('lowEnd', () => { g.settingsPreset(S().lowEnd ? 'lowend' : 'default'); S().lowEnd = !!S().lowEnd; render(); }), 'p6.lowEndNote'), row('set.particles', range('particles', 0, 1, 0.5)), row('set.shake', range('shake', 0, 1, 0.1)), row('set.flashes', range('flashes', 0, 1, 0.5)), row('set.fps', chk('fpsCounter')), row('set.hitbox', chk('showHitbox')), row('set.debugGrid', chk('debugGrid')));
+      },
+      touch(c) { // mobile / touch controls (stored in settings.touch, see mobile_logic.js)
+        const TP = () => normalizeTouch(S().touch); const set = (k, v) => { S().touch = { ...TP(), [k]: v }; save(); g.touch?.doLayout?.(); };
+        const tseg = (k, opts) => h('div', { class: 'set-seg', role: 'group', 'aria-label': k }, ...opts.map(([v, l]) => h('button', { class: 'ds-btn sm' + (String(TP()[k]) === String(v) ? ' on' : ''), 'data-tseg': k, 'data-v': v, text: l, onclick: () => { set(k, v); render(); } })));
+        const trange = (k, min, max, step, fmt) => { const out = h('b', { class: 'set-val', text: fmt(TP()[k]) }); return h('span', { class: 'set-range' }, h('input', { type: 'range', min, max, step, value: TP()[k], 'aria-label': k, 'data-trange': k, oninput: e => { set(k, +e.target.value); out.textContent = fmt(TP()[k]); } }), out); };
+        const tchk = k => h('input', { type: 'checkbox', checked: !!TP()[k], 'data-tchk': k, onchange: e => set(k, e.target.checked) });
+        c.append(h('h4', { class: 'set-h', text: BI('TOUCH CONTROLS', 'ปุ่มสัมผัส') }),
+          row(BI('Touch interface', 'โหมดหน้าจอสัมผัส'), tseg('mode', [['auto', tx('Auto', 'อัตโนมัติ')], ['on', tx('On', 'เปิด')], ['off', tx('Off', 'ปิด')]]), BI('Auto = phones & tablets', 'อัตโนมัติ = มือถือและแท็บเล็ต')),
+          row(BI('Handedness', 'มือที่ถนัด'), tseg('hand', [['right', tx('Right-handed', 'ถนัดขวา')], ['left', tx('Left-handed', 'ถนัดซ้าย')]]), BI('Left-handed mirrors the whole HUD', 'ถนัดซ้ายจะกลับด้านปุ่มทั้งหมด')),
+          row(BI('HUD scale', 'ขนาดปุ่ม/HUD'), trange('scale', 0.7, 1.5, 0.05, v => Math.round(v * 100) + '%')),
+          row(BI('Button opacity', 'ความโปร่งใสปุ่ม'), trange('opacity', 0.3, 1, 0.05, v => Math.round(v * 100) + '%')),
+          row(BI('Vibration (haptics)', 'การสั่นตอบสนอง'), tchk('haptics')), row(BI('Floating joystick', 'จอยสติ๊กลอย (โผล่ตรงที่นิ้ววาง)'), tchk('floatJoy')),
+          h('p', { class: 'set-note', text: tx('Drag in the left half to move. Tap a skill to cast, hold it to repeat, hold and drag to aim. Tap an enemy to lock it.', 'ลากครึ่งซ้ายเพื่อเดิน แตะสกิลเพื่อใช้ กดค้างเพื่อใช้ซ้ำ กดค้างแล้วลากเพื่อเล็ง แตะศัตรูเพื่อล็อกเป้า') }));
       },
       gameplay(c) {
         c.append(row('p6.assist', chk('autoTarget'), 'p6.assistNote'), row('p6.prio', sel('targetPriority', [['nearest', T('p6.prio.nearest')], ['threat', T('p6.prio.threat')], ['lowhp', T('p6.prio.lowhp')]])), row('p6.reticle', chk('reticle')),

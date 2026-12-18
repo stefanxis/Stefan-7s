@@ -49,7 +49,7 @@ export function installWorldPlay(G) {
     this.deathInfo = { exp: pen.expLoss, gold: pen.goldLoss, durability: pen.durabilityPct, worn, checkpoint: !!this.checkpointValid(), t: this.time };
     this.deathLoss = pen.goldLoss; this.emit('deathPenalty', this.deathInfo); return this.deathInfo;
   };
-  P.checkpointValid = function () { const cp = this.checkpoint; return cp && this.mapDef && cp.map === this.mapDef.id && this.mapDef.kind === 'dungeon' ? cp : null; };
+  P.checkpointValid = function () { const cp = this.checkpoint, run = this.run; if (run && !run.ended && (run.failed || (run.revives != null && run.revives <= 0))) return null; /* endless = no revives, challenge = limited */ return cp && this.mapDef && cp.map === this.mapDef.id && this.mapDef.kind === 'dungeon' ? cp : null; };
   /** called every step: remember the last dungeon checkpoint room the player stepped into */
   P.updateCheckpoint = function () {
     const m = this.map; if (!m || !m.dungeon || this.mapDef.kind !== 'dungeon' || this.player.dead) return; const p = this.player; const room = checkpointAt(m.dungeon, Math.floor(p.x / TS), Math.floor(p.y / TS)); if (!room) return;
@@ -59,6 +59,7 @@ export function installWorldPlay(G) {
   /** respawn: 'checkpoint' (stay in the dungeon) or 'town'. Items are never lost. */
   P.respawn = function (where) {
     const p = this.player; const cp = this.checkpointValid(); const toCp = (where === 'checkpoint' || (where == null && cp)) && cp;
+    if (toCp && this.run && !this.run.ended && this.run.revives != null) { this.run.revives--; this.run.deaths = (this.run.deaths || 0) + 1; }
     p.dead = false; p.hp = p.maxHp * (toCp ? 0.6 : 1); p.mp = p.maxMp * (toCp ? 0.6 : 1); p.status = {}; p.iframes = 2.5; p.anim = 'idle'; p.animT = 0; p.dashT = 0; p.dodgeT = 0;
     if (toCp) { p.x = cp.x; p.y = cp.y; this.fadeT = 0.4; this.fx('holy/heal', p.x, p.y); for (const mo of this.monsters) if (!mo.dead && !mo.boss && Math.hypot(mo.x - p.x, mo.y - p.y) < 90) { mo.aggro = false; mo.x = mo.home.x; mo.y = mo.home.y; } this.cam.x = p.x - this.W / 2; this.cam.y = p.y - this.H / 2; this.clampCam(); }
     else { this.loadMap('town'); }

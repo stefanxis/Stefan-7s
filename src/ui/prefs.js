@@ -64,7 +64,7 @@ export const UI_SCALE_MODES = ['auto', '1', '1.25', '1.5', '2'];
 /** viewport-driven UI zoom: 1x on small screens, 1.25x from 1440x810, 1.5x from 1600x900, 2x from 2560x1440 (CSS px, so hi-dpi phones stay 1x) */
 export function autoUiScale(w, hgt) { if (w >= 2560 && hgt >= 1400) return 2; if (w >= 1600 && hgt >= 900) return 1.5; if (w >= 1440 && hgt >= 810) return 1.25; return 1; }
 /** effective UI zoom for the settings + viewport. Never lets the zoomed layout drop below ~640x360 CSS px. */
-export function resolveUiScale(settings, w, hgt) { const m = settings.uiScaleMode; let z = (m === undefined || m === 'auto') ? autoUiScale(w, hgt) : (+m || 1); z = Math.min(z, Math.max(1, w / 640, 1) , Math.max(1, hgt / 360)); return Math.round(z * 100) / 100; }
+export function resolveUiScale(settings, w, hgt) { const m = settings.uiScaleMode; if ((m === undefined || m === 'auto') && typeof document !== 'undefined' && document.documentElement.classList.contains('tui')) return 1; /* touch UI sizes itself in CSS px */ let z = (m === undefined || m === 'auto') ? autoUiScale(w, hgt) : (+m || 1); z = Math.min(z, Math.max(1, w / 640, 1) , Math.max(1, hgt / 360)); return Math.round(z * 100) / 100; }
 export const CB_MODES = ['off', 'protanopia', 'deuteranopia', 'tritanopia'];
 
 export const SETTING_PRESETS = {

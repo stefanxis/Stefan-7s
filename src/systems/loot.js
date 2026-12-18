@@ -166,7 +166,7 @@ export function describeItem(inst, lang = 'en', data) {
   const m = enhMultiplier(inst.enh || 0);
   for (const k in (b.base || {})) { const v = b.base[k]; lines.push(k + ' ' + (PCT_STATS.has(k) ? v.toFixed(1) + '%' : Math.round(v * m))); }
   for (const a of inst.affixes || []) lines.push('+ ' + a.stat + ' ' + (PCT_STATS.has(a.stat) ? a.value.toFixed(1) + '%' : a.value) + ' [T' + a.tier + ']');
-  for (const s of inst.sockets || []) lines.push(s ? '◆ ' + (s.id || '') + ' ' + (s.stat || '') + ' +' + s.value : '◇ ' + (lang === 'th' ? 'ช่องว่าง' : 'empty socket'));
+  for (const s of inst.sockets || []) lines.push(s ? '◆ ' + (L(itemBase(s.id, d)?.name) || s.id || '') + ' ' + (s.stat || '') + ' +' + s.value : '◇ ' + (lang === 'th' ? 'ช่องว่าง' : 'empty socket'));
   if (b.set) lines.push((lang === 'th' ? 'ชุด: ' : 'Set: ') + b.set);
   if (b.desc) lines.push(L(b.desc));
   if (isEquipType(b.type)) { const dd = durOf(inst); lines.push((lang === 'th' ? 'ความทนทาน ' : 'Durability ') + dd + '/' + maxDur(inst) + (dd <= 0 ? (lang === 'th' ? ' (พัง: โบนัสถูกปิด)' : ' (BROKEN: bonuses disabled)') : '')); }

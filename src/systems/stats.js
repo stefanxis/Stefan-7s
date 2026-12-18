@@ -26,7 +26,12 @@ export const POINTS_PER_LEVEL = 5;
 const DEFAULT_CLASS = { baseStats: { hp: 100, mp: 50, atk: 10, matk: 10, def: 5, mdef: 5, crit: 5, critDmg: 50, aspd: 100, cspd: 100, eva: 3, block: 0, res: 0, cdr: 0, mspd: 100, lifesteal: 0, mleech: 0, str: 5, dex: 5, int: 5, vit: 5 },
   growth: { hp: 12, mp: 4, atk: 1.2, matk: 1.2, def: 0.8, mdef: 0.7 } };
 
-export function expToLevel(lvl) { lvl = Math.max(1, Math.floor(lvl)); return Math.round(80 * Math.pow(lvl, 2.15) + 40 * lvl); }
+/** early-game pace: levels 1-19 need EARLY_EXP_FLOOR..1.0 of the base curve (smoothstep blend, exactly 1.0 from Lv19 on, so Lv20+ is unchanged) */
+export const EARLY_EXP_FLOOR = 0.42, EARLY_EXP_END = 19;
+export function earlyExpFactor(lvl) { if (lvl >= EARLY_EXP_END) return 1; const t = Math.max(0, (lvl - 1) / (EARLY_EXP_END - 1)); return EARLY_EXP_FLOOR + (1 - EARLY_EXP_FLOOR) * t * t * (3 - 2 * t); }
+/** extra exp per kill while levelling through Lv1-14 (x1.9 at Lv1, linear to x1.0 at Lv15; nothing from Lv15 on) */
+export function earlyKillExpMul(lvl) { return 1 + 0.9 * Math.max(0, Math.min(1, (15 - lvl) / 14)); }
+export function expToLevel(lvl) { lvl = Math.max(1, Math.floor(lvl)); return Math.round((80 * Math.pow(lvl, 2.15) + 40 * lvl) * earlyExpFactor(lvl)); }
 export function paragonExpToLevel(p) { p = Math.max(1, Math.floor(p)); return Math.round(expToLevel(LEVEL_CAP) * 0.15 * (1 + 0.05 * p)); }
 export const PARAGON_CAP = 500;
 /** paragon allocated points -> flat bonuses (diminishing on %-stats). */

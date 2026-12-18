@@ -34,6 +34,8 @@ export class UI {
   get zoom() { return +this.g.settings?.uiScale || 1; }
   t(k, v) { return this.g.t(k, v); }
   name(o) { return o ? (o[this.g.lang] || o.en || '') : ''; }
+  /** touch UI active (phone / tablet / Android shell): windows are full-screen sheets, tooltips are bottom sheets */
+  get touch() { return typeof document !== 'undefined' && document.documentElement.classList.contains('tui'); }
   get blocking() { return this.open.length > 0 || this.modalHost.children.length > 0; }
   showTip(html, e, owner = null, kbd = false) { this.tipOwner = owner; this.tipKbd = kbd; this.tip.innerHTML = ''; if (html.nodeType) this.tip.append(html); else this.tip.innerHTML = html; this.tip.style.display = 'block'; this.moveTip(e); }
   hideTip() { this.tip.style.display = 'none'; this.tipOwner = null; this.tipKbd = false; }
@@ -65,6 +67,13 @@ export class UI {
     ex.forEach(w => { w.style.maxWidth = Math.max(280, aw - 16) + 'px'; w.style.maxHeight = (vh - 10 - Math.max(hb, 10)) + 'px'; });
     if (total < aw - 20) { let left = Math.max(10, (aw - total) / 2); ex.forEach(w => { w.style.left = left + 'px'; w.style.top = Math.max(10, Math.min(60, (vh - w.offsetHeight) / 2)) + 'px'; left += w.offsetWidth + 10; }); }
     else ex.forEach((w, i) => { w.style.left = (10 + i * 24) + 'px'; w.style.top = (20 + i * 24) + 'px'; });
+    this.clearHudLeft(ex, aw, z);
+  }
+  /** wide screens: keep windows off the player HUD panel (top-left) by shifting them right when they fit; narrower viewports use full-screen windows */
+  get hudLeftEdge() { const el = typeof document !== 'undefined' && document.querySelector('.hud-left'); if (!el) return 0; const r = el.getBoundingClientRect(); return r.width ? (r.right / this.zoom + 8) : 0; }
+  clearHudLeft(ex, aw, z) {
+    const vw = innerWidth / z; if (vw < 900) return; const L0 = this.hudLeftEdge; if (!L0) return; const hudBottom = (document.querySelector('.hud-left').getBoundingClientRect().bottom / z) + 4;
+    for (const w of ex) { const l = parseFloat(w.style.left), t = parseFloat(w.style.top); if (l >= L0 || t >= hudBottom) continue; w.style.left = Math.max(l, Math.min(L0, aw - w.offsetWidth - 6)) + 'px'; }
   }
   confirm(msg, onYes, { danger = false, yes, no } = {}) {
     const m = h('div', { class: 'ds-modal' }, h('div', { class: 'ds-panel ds-dialog', role: 'alertdialog' }, h('p', { text: msg }), h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn' + (danger ? ' danger' : ''), id: 'dlg-yes', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; onYes(); }, text: yes || this.t('ui.yes') }), h('button', { class: 'ds-btn', onclick: () => { m.remove(); this.g.input.enabled = !this.open.length; }, text: no || this.t('ui.no') }))));

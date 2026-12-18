@@ -28,6 +28,11 @@ add([
   ['p6.reduceFlash', 'Reduce flashes & particles', 'ลดแสงวาบและพาร์ติเคิล'], ['p6.reduceFlashNote', 'Helps light sensitivity.', 'ช่วยผู้ไวต่อแสง'],
   ['p6.teleContrast', 'Attack telegraph contrast', 'ความคมชัดของเขตโจมตี'], ['p6.teleContrastNote', 'High-contrast red zones with white edges.', 'โซนแดงเข้มพร้อมขอบขาว'],
 ]);
+add([
+  ['p6.vivid', 'Vivid colors', 'สีสดใส'], ['err.full', 'Bag is full', 'กระเป๋าเต็ม'], ['ui.unequip', 'Unequip', 'ถอดออก'], ['ui.noGold', 'Not enough gold', 'เงินไม่พอ'],
+  ['element.fire', 'Fire', 'ไฟ'], ['element.ice', 'Ice', 'น้ำแข็ง'], ['element.lightning', 'Lightning', 'สายฟ้า'], ['element.poison', 'Poison', 'พิษ'], ['element.holy', 'Holy', 'ศักดิ์สิทธิ์'], ['element.dark', 'Dark', 'ความมืด'],
+  ['element.physical', 'Physical', 'กายภาพ'], ['element.earth', 'Earth', 'ดิน'], ['element.wind', 'Wind', 'ลม'], ['element.arcane', 'Arcane', 'อาร์เคน'], ['element.water', 'Water', 'น้ำ'], ['element.blood', 'Blood', 'เลือด'],
+]);
 /** Wrap game.i18n so C2 keys resolve (idempotent). */
 export function wrapC2I18n(g) {
   if (g._c2i || !g.i18n) return; g._c2i = true; const old = g.i18n;

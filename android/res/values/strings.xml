@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DIVINE SINS</string>
+    <string name="exit_title">DIVINE SINS</string>
+    <string name="exit_msg">ออกจากเกม? / Exit the game?</string>
+    <string name="exit_yes">ออก / Exit</string>
+    <string name="exit_no">เล่นต่อ / Stay</string>
+    <string name="crash_msg">Game view restarted (low memory). / รีสตาร์ทหน้าจอเกม (หน่วยความจำต่ำ)</string>
+</resources>

@@ -20,12 +20,29 @@ export function installRewardsUI(ui) {
     const render = () => { body.innerHTML = ''; const st = R.loginStatus(me(), nowMs(g), g.char.lvl);
       body.append(h('div', { class: 'ds-row wrap' }, h('b', { text: `${T('streak')}: ${st.streak}` }), h('span', { class: 'hint', text: `${T('totalDays')}: ${st.total}` })));
       if (st.tampered) body.append(h('p', { class: 'tip-line bad', id: 'login-tamper', text: T('clockTamper') }));
+      // compact layout: reward line + claim button come first so the button is visible without scrolling on short screens
+      body.append(h('div', { class: 'tip-line', text: T('today') + ': ' + rewardText(st.preview) }));
+      body.append(h('button', { class: 'ds-btn gold big', id: 'login-claim', text: st.canClaim ? T('claimToday') : st.tampered ? T('locked') : T('claimedToday'), disabled: !st.canClaim, onclick: () => { const r = R.claimLogin(me(), nowMs(g), g.char.lvl); if (r.ok) { g.wpGrant(r.reward, T('loginClaimed') + ': ' + rewardText(r.reward)); g.fx('ui/confetti', g.player.x, g.player.y - 10); } else ui.toast(T('locked'), 'bad'); render(); } }));
       const cyc = st.nextCycle; const grid = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: '4px', margin: '8px 0' } });
       for (let d = 1; d <= 28; d++) { const done = d < cyc || (!st.canClaim && d === cyc); const cur = d === cyc; const bonus = d % 7 === 0; grid.append(h('div', { style: { padding: '6px 2px', textAlign: 'center', border: '1px solid ' + (cur ? '#ffd84a' : '#3e3e3e'), background: done ? '#2a3a1c' : cur ? '#3a2a10' : '#151515', borderRadius: '3px', fontSize: '11px' } }, h('div', { text: (d === 28 ? '★ ' : bonus ? '◆ ' : '') + d }), h('div', { text: done ? ':check:' : '' }))); }
-      body.append(grid, h('div', { class: 'tip-line', text: T('today') + ': ' + rewardText(st.preview) }), h('div', { class: 'hint', text: T('loginLegend') }));
+      body.append(grid, h('div', { class: 'hint', text: T('loginLegend') }));
       const ms = h('div', { class: 'tip-line' }); R.LOGIN_MILESTONES.forEach(m => ms.append(h('div', { text: `${m.total} ${T('days')}: ◈${m.gold} + ${m.items.map(i => itemName(i.id) + ' x' + i.qty).join(', ')} ${st.total >= m.total ? ':check:' : ''}` }))); body.append(ms);
-      body.append(h('button', { class: 'ds-btn gold big', id: 'login-claim', text: st.canClaim ? T('claimToday') : st.tampered ? T('locked') : T('claimedToday'), disabled: !st.canClaim, onclick: () => { const r = R.claimLogin(me(), nowMs(g), g.char.lvl); if (r.ok) { g.wpGrant(r.reward, T('loginClaimed') + ': ' + rewardText(r.reward)); g.fx('ui/confetti', g.player.x, g.player.y - 10); } else ui.toast(T('locked'), 'bad'); render(); } }));
     }; render(); return render; } });
+
+  // Auto popup: only when idle in town/field with nothing else open; at most once per claimable state per session (never re-opens after being closed).
+  let loginPoll = 0, loginSeen = '', lastPos = null, idleSince = 0;
+  ui.autoLogin = () => {
+    if (loginPoll) return;
+    loginPoll = setInterval(() => { try {
+      if (g.state !== 'play' || !g.char || !g.player) return;
+      const now = performance.now(), p = g.player; if (!lastPos || Math.abs(lastPos.x - p.x) > 1 || Math.abs(lastPos.y - p.y) > 1) { lastPos = { x: p.x, y: p.y }; idleSince = now; }
+      if (now - idleSince < 1500) return;
+      if (g.char.flags?.tutorial === 'pending' || ui.blocking || g.mapDef?.kind === 'dungeon' || g.mapDef?.kind === 'arena' || g.arena || g.run || (g.boss && !g.boss.dead) || g.inCombat?.() || g.travelling || g.paused) return;
+      const st = R.loginStatus(me(), nowMs(g), g.char.lvl); if (!st.canClaim && !st.tampered) return;
+      const key = (g.char.name || '') + '|' + st.nextCycle + '|' + st.total + '|' + (st.tampered ? 1 : 0); if (key === loginSeen) return;
+      loginSeen = key; ui.show('login');
+    } catch (e) { } }, 700);
+  };
 
   // ---- token shops ----
   ui.register('tokens', { title: 'wp.tokenShop', w: 640, build(body, _, arg) {

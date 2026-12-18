@@ -77,5 +77,6 @@ test('backing-store scale: device-pixel exact (or an integer divisor) within the
   setDpr(1); assert.equal(g.pickBackingScale(1000, 800, 4), 2, 'huge canvases are capped (~6.2 Mpx) at a divisor of the device scale'); assert.equal(g.pickBackingScale(427, 240, 9), 3); setDpr(2); assert.equal(g.pickBackingScale(412, 258, 3.5), 7, 'retina 7x: exact device resolution');
   g.settings.charDetail = 'standard'; assert.equal(g.pickBackingScale(427, 240, 3), 1); g.settings = { quality: 'low' }; assert.equal(g.pickBackingScale(427, 240, 3), 1);
   g.settings = {}; g.lowEnd = true; assert.equal(g.pickBackingScale(427, 240, 3), 1); g.lowEnd = false; g._stickyStd = true; assert.equal(g.pickBackingScale(427, 240, 3), 1);
+  g.settings = {}; g.lowEnd = false; g._stickyStd = false; setDpr(1); g._sCap = 0.5; assert.equal(g.pickBackingScale(427, 240, 3), 1, 'adaptive cap: sp 3 -> pixel canvas'); setDpr(2); assert.equal(g.pickBackingScale(427, 240, 3), 3, 'adaptive cap: retina 6 -> 3'); g._sCap = 0; assert.equal(g.pickBackingScale(427, 240, 3), 6);
   delete globalThis.window;
 });

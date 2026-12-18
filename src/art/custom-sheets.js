@@ -105,6 +105,8 @@ const HI = new Map();
 export function setHiAtlas(cls, src, scale) { HI.set(cls, { src, scale }); }
 export const hasHiAtlas = (cls) => HI.has(cls);
 export function clearHiAtlases() { HI.clear(); }
+/** drop one class' decoded atlas (frees the bitmap); sheets built from it fall back to the pixel pack */
+export function dropHiAtlas(cls) { const h = HI.get(cls); HI.delete(cls); try { h?.src?.close?.(); } catch (e) { } }
 /** hi-res source rect (atlas px) of one frame: same dir/anim/frame resolution as frameRect on the pixel sheet. null when the sheet has no hi-res atlas. */
 export function hiFrameRect(meta, dir, anim, frame = 0) {
   const hi = meta.hi; if (!hi) return null;
@@ -138,11 +140,13 @@ export function makeCustomSheet(cls, gender = 'male') {
   const pv = hl.portrait(g); meta.uiCanvas = ui; meta.portrait = { x: 0, y: pv.y - y0, w: pv.size, h: pv.size, abs: true };
   meta.previewAbs = {}; for (const d of spec.dirs) { const c = hl.preview(g, d); meta.previewAbs[d] = { x: 0, y: c.y - y0, w: c.size, h: c.size, abs: true }; }
   spec.anims.forEach((a, index) => { meta.anims[a.name] = { index, frames: a.cells.length, fps: a.fps, loop: a.loop }; });
-  const ha = HI.get(cls);
-  if (ha) { // hi-res frame rects [dir][anim][frame] (atlas px); drawn by render.js drawSprite at 1/scale world units
+  // meta.hi is a lazy getter: atlases may be decoded AFTER this sheet was built (mobile decodes only the played class), and the sheet must pick them up without a rebuild.
+  let hiMemo = null, hiFor = null;
+  Object.defineProperty(meta, 'hi', { enumerable: true, configurable: true, get() {
+    const ha = HI.get(cls); if (!ha) return undefined; if (hiFor === ha) return hiMemo;
     const k = ha.scale, rects = spec.dirs.map((dir) => spec.anims.map((a) => a.cells.map(([sheet, col]) => { const c = lay.cell(g, sheet, dir, col); return { sx: c.x * k, sy: c.y * k, sw: S * k, sh: S * k }; })));
-    meta.hi = { src: ha.src, scale: k, rects };
-  }
+    hiFor = ha; return (hiMemo = { src: ha.src, scale: k, rects });
+  }, set(v) { hiMemo = v; hiFor = HI.get(cls) || null; } });
   const canvas = mkCanvas(cols * S, spec.dirs.length * spec.anims.length * S), ctx = ctx2d(canvas);
   spec.dirs.forEach((dir, di) => spec.anims.forEach((a, ai) => a.cells.forEach(([sheet, col], f) => {
     const c = lay.cell(g, sheet, dir, col); ctx.drawImage(atlas, c.x, c.y, S, S, f * S, (di * spec.anims.length + ai) * S, S, S);

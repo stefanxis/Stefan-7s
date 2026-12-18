@@ -55,7 +55,7 @@ export function postPopulate(g, def) {
   const D = g.dir2 = { t: 0, tick: 0, native: nativeFaction(g), inv: null, invT: INVASION_FIRST, uniqueAt: null, unique: null, mini: null, zones: [], announced: new Set() };
   const packs = clusterPacks(g.monsters); let alphas = 0, patrols = 0;
   for (const pk of packs) {
-    if (pk.mem.length >= 3 && g.rnd() < 0.7 && makeAlpha(g, pk)) alphas++;
+    if (pk.mem.length >= 3 && g.rnd() < ((g.char?.lvl || 1) < (def.lvl?.[1] || 1) && (def.lvl?.[0] || 99) <= 5 ? 0.15 : 0.7) && makeAlpha(g, pk)) alphas++;   // entry fields: few alpha packs for fresh characters
     if (pk.mem.length && g.rnd() < 0.4 && def.kind !== 'dungeon') {            // whole pack walks one loop together
       const lead = pk.mem[0]; if (assignPatrol(g, lead, 90)) { patrols++; for (const m of pk.mem) if (m !== lead) { m.patrol = { pts: lead.patrol.pts.map((q, i) => ({ x: q.x + ((m.pack + i) % 3 - 1) * 9, y: q.y + (i % 2 ? 7 : -7) })), i: 0, wait: 0.5 }; } }
     }

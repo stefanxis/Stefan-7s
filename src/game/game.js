@@ -1,7 +1,8 @@
 // Game core: state, update loop (fixed timestep), player control, entities, loot, map transitions.
 import { rng, hashStr } from '../core/rng.js';
 import { getGameData } from '../systems/data.js';
-import { computeStats, addExp, expToLevel, LEVEL_CAP, mpRegen } from '../systems/stats.js';
+import { sharedKillExp } from '../systems/party.js';
+import { computeStats, addExp, expToLevel, earlyKillExpMul, LEVEL_CAP, mpRegen } from '../systems/stats.js';
 import { Inventory, Equipment } from '../systems/inventory.js';
 import { rollDrops, rollItem, newPityState, makeInstance } from '../systems/loot.js';
 import { buildMap, tryMove, blocked, TS, C } from './worldgen.js';
@@ -111,12 +112,15 @@ export class Game {
     if (def.kind === 'city') { this.spawnNpcs(); return; }
     const pts = m.spawnPoints;
     const pool = (def.monsters || []).map(id => D.MONSTER_BY_ID[id]).filter(Boolean);
-    const sK = def.sizeK || 1; let count = Math.max(10, Math.min(Math.round(46 * sK), Math.round(pts.length * (def.density ?? 0.012)) + 6)); if (def.kind === 'dungeon') count = Math.min(40, 8 + (m.rooms.length * 2));
+    const sK = def.sizeK || 1; const early = def.kind === 'field' && (def.lvl?.[0] || 99) <= 5; let count = Math.max(10, Math.min(Math.round(46 * sK * (early ? 1.35 : 1)), Math.round(pts.length * (def.density ?? 0.012) * (early ? 1.5 : 1)) + 6)); if (def.kind === 'dungeon') count = Math.min(40, 8 + (m.rooms.length * 2));
     const placeGroup = (cx, cy, def0, n) => { for (let i = 0; i < n; i++) { const a = R() * 6.28, r = 8 + R() * 26; let x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (blocked(m, x, y, 6)) { x = cx; y = cy; } this.spawnMonster(def0, x, y); } };
     let placed = 0;
     if (!pool.length || !pts.length) { /* no regular spawns */ } else if (def.kind === 'dungeon') {
       for (const room of m.rooms) { if (room.type === 'entrance' || room.type === 'boss') continue; const n = room.type === 'elite' ? 3 : room.type === 'treasure' ? 2 : 3 + (R() * 3 | 0); const cx = (room.x + room.w / 2) * TS, cy = (room.y + room.h / 2) * TS; placeGroup(cx, cy, R.pick(pool), n); placed += n; if (room.type === 'treasure' || room.type === 'secret') this.addChest((room.x + room.w / 2) * TS, (room.y + room.h / 2) * TS, def.lvl?.[1] || 5); }
-    } else while (placed < count) { const pt = R.pick(pts), d0 = R.pick(pool), n = 2 + (R() * 3 | 0); placeGroup(pt.x, pt.y, d0, n); placed += n; }
+    } else {
+      if (early && m.start) { const near = pts.filter(q => { const d = Math.hypot(q.x - m.start.x, q.y - m.start.y); return d > 110 && d < 420; }); for (let i = 0; i < 4 && near.length; i++) { const pt = R.pick(near); placeGroup(pt.x, pt.y, R.pick(pool), 3 + (R() * 2 | 0)); } }   // a pack within a few seconds of the entrance
+      while (placed < count) { const pt = R.pick(pts), d0 = R.pick(pool), n = 2 + (R() * 3 | 0); placeGroup(pt.x, pt.y, d0, n); placed += n; }
+    }
     // boss
     if (def.boss) { const bd = D.BOSS_BY_ID?.[def.boss] || D.BOSSES?.find(b => b.id === def.boss); if (bd) { let bx, by; if (def.kind === 'dungeon') { const br = m.rooms.find(r => r.type === 'boss'); bx = (br.x + br.w / 2) * TS; by = (br.y + br.h / 2) * TS; } else { const far = pts.slice().sort((a, b) => Math.hypot(b.x - m.start.x, b.y - m.start.y) - Math.hypot(a.x - m.start.x, a.y - m.start.y))[0]; bx = far.x; by = far.y; }
       const b = makeBoss(this, bd, bx, by); b.lvl = def.lvl?.[1] || bd.lvl; this.monsters.push(b); this.boss = b; this.bossDef = bd; } }
@@ -125,7 +129,8 @@ export class Game {
     if (def.kind === 'field' && R() < 0.5) { const cp = R.pick(pts); this.addChest(cp.x, cp.y, def.lvl?.[1] || 5); }
   }
   spawnMonster(d, x, y, o = {}) {
-    const lvlRange = this.mapDef?.lvl || [d.lvl, d.lvl]; const lvl = o.lvl || Math.max(1, Math.round(Math.min(Math.max(d.lvl, lvlRange[0]), lvlRange[1]) + (this.rnd() - 0.5) * 2));
+    const lvlRange = this.mapDef?.lvl || [d.lvl, d.lvl]; let lvl = o.lvl || Math.max(1, Math.round(Math.min(Math.max(d.lvl, lvlRange[0]), lvlRange[1]) + (this.rnd() - 0.5) * 2));
+    if (!o.lvl && this.char && lvlRange[0] <= 5 && this.mapDef?.kind === 'field') lvl = Math.max(lvlRange[0], Math.min(lvl, this.char.lvl + 2));   // early fields never out-level a newcomer by more than 2 (no flee-from-everything start)
     let rank = o.rank || d.rank || 'normal'; if (rank === 'normal') { const r = this.rnd(); const eb = this.emods?.eliteBonus || 0; if (r < 0.015 + eb * 0.3) rank = 'champion'; else if (r < 0.07 + eb) rank = 'elite'; }
     let mutation = o.mutation || null; if (!mutation && !o.noMutation && !this.arena && getGameData().MUTATIONS?.length) { for (const mu of getGameData().MUTATIONS) { if (lvl >= (mu.minLvl || 1) && !mu.hidden && this.rnd() < (mu.chance || 0.01) * 0.5) { mutation = mu; break; } } }
     if (!o.mutation && !o.noMutation && rank === 'normal' && this.doppelRoll()) { const dm = this.spawnDoppelganger(x, y); if (dm) return dm; }
@@ -169,7 +174,7 @@ export class Game {
   fxHit(x, y, el, crit, a) { hitVfx(this, x, y, el, crit, a); }
   elPalette(el) { const c = EL_COLOR[el] || '#fff'; return ['#201020', this.mixHex(c, '#000', 0.5), this.mixHex(c, '#000', 0.2), c, this.mixHex(c, '#fff', 0.4), this.mixHex(c, '#fff', 0.7), '#ffffff']; }
   mixHex(a, b, t) { const p = h => { h = String(h).replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) || 0); }; const A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
-  floatText(x, y, text, color = '#fff', size = 1) { if (!this.settings.showDamage && !/^[+A-Za-z]/.test(text)) return; this.floats.push({ x, y, text, color, size, t: 0, vx: (this.rnd() - 0.5) * 10 }); if (this.floats.length > 60) this.floats.shift(); }
+  floatText(x, y, text, color = '#fff', size = 1) { if (!this.settings.showDamage && !/^[+A-Za-z]/.test(text)) return; this.floats.push({ x, y, text, color, size, t: 0, vx: (this.rnd() - 0.5) * 10 }); if (this.floats.length > (this.floatCap || 60)) this.floats.shift(); }
   announce(text, color = '#fff', sub = '') {
     const q = this.announceQ;
     // coalesce repeats and keep the queue short so rapid events (multi level-ups) do not pile up
@@ -194,9 +199,8 @@ export class Game {
     this.fx(m.boss ? 'explosions/big-explosion' : (m.def.look?.body === 'undead' || m.def.look?.body === 'skull' ? 'spawn/soul-rise' : 'spawn/poof'), m.x, m.y - 4);
     if (m.ally) return;
     this.stats.kills++; this.char.kills[m.id] = (this.char.kills[m.id] || 0) + 1;
-    const p = this.player; const lvlDiff = Math.max(0.2, 1 - Math.max(0, p.lvl - m.lvl - 4) * 0.1);
-    const rm = { normal: 1, elite: 3, champion: 5, miniboss: 12, boss: 40 }[m.rank] || 1;
-    const em = this.emods || {}; const exp = Math.round((m.def.exp || m.lvl * 6) * rm * lvlDiff * (1 + (this.char.expBoost || 0)) * (em.expMul || 1)); this.gainExp(Math.round(exp * (m.mutation?.expMult || 1)), m);
+    const p = this.player; const exp = this.killExpFor(m); const em = this.emods || {}; const rm = { normal: 1, elite: 3, champion: 5, miniboss: 12, boss: 40 }[m.rank] || 1;
+    const ms = this.partyMembers ? this.partyMembers() : []; this.gainExp(ms.length ? sharedKillExp(Math.round(exp * (m.mutation?.expMult || 1)), { killer: 'player', members: ms, player: p, at: m }) : Math.round(exp * (m.mutation?.expMult || 1)), m);
     if (m.mutation && !m.doppel) { const pc = Math.round(((m.mutation.expMult || 1) - 1) * 100); this.floatText(m.x, m.y - m.h - 22, (this.lang === 'th' ? 'ทำลายมิวเทชัน! ' : 'MUTATION BREAK! ') + (pc > 0 ? '+' + pc + '% EXP' : this.ui.name(m.mutation.name)), m.mutation.tint || '#ffd84a', 1.4); if (m.mutation.drops?.length) this.floatText(m.x, m.y - m.h - 14, (this.lang === 'th' ? 'ไอเทมพิเศษ' : 'SPECIAL LOOT'), '#ffb0ff', 1.2); }
     const gold = Math.round((m.def.gold || m.lvl * 2) * (0.6 + this.rnd() * 0.8) * rm * (m.mutation?.dropMult || 1) * (em.goldMul || 1)); this.char.gold += gold; this.floatText(m.x, m.y - m.h - 6, '+' + gold + 'g', '#ffd84a', 0.8);
     this.gainSinExp(Math.ceil(exp * 0.4));
@@ -208,7 +212,7 @@ export class Game {
     this.stats.drops += items.length;
     if (!m.doppel) this.doppelStreakKill();
     this.emit('kill', { doppel: !!m.doppel, id: m.id, def: m.def, rank: m.rank, boss: m.boss, map: this.char.mapId, lvl: m.lvl });
-    if (!m.boss && !m.doppel && !m.noRespawn && this.mapDef.kind !== 'dungeon' && this.mapDef.kind !== 'arena') this.respawnQ.push({ t: (30 + this.rnd() * 30) / (em.spawnMul || 1), def: m.def, x: m.home.x, y: m.home.y });
+    if (!m.boss && !m.doppel && !m.noRespawn && this.mapDef.kind !== 'dungeon' && this.mapDef.kind !== 'arena') this.respawnQ.push({ t: (30 + this.rnd() * 30) * (this.mapDef.lvl?.[0] <= 5 ? 0.4 : 1) / (em.spawnMul || 1), def: m.def, x: m.home.x, y: m.home.y });
   }
   onBossKilled(m) {
     this.announce(this.t('boss.defeated') || 'BOSS DEFEATED', '#ffd84a'); this.slowmo(1.2, 0.3); this.shake(0.8, 8); const fl = this.char.flags; const kills = fl['boss_' + m.id] = (fl['boss_' + m.id] || 0) + 1;
@@ -219,6 +223,11 @@ export class Game {
     }
     if ([5, 10, 25, 50, 100].includes(fl.boss_total) && this.mapDef.kind !== 'arena') { this.addChest(m.x + 24, m.y + 10, lvl + 6); this.later(2.2, () => this.announce((this.t('ui.milestoneChest') || 'Boss milestone chest') + ' x' + fl.boss_total, '#ffd84a')); }
     this.onRaidBossKilled?.(m); this.emit('boss', { id: m.id });
+  }
+  /** base kill EXP of a monster for the current player (before mutation multiplier and party bonus) */
+  killExpFor(m) {
+    const p = this.player, em = this.emods || {}; const lvlDiff = Math.max(0.2, 1 - Math.max(0, p.lvl - m.lvl - 4) * 0.1); const rm = { normal: 1, elite: 3, champion: 5, miniboss: 12, boss: 40 }[m.rank] || 1;
+    return Math.round((m.def.exp || m.lvl * 6) * rm * lvlDiff * (1 + (this.char.expBoost || 0)) * (em.expMul || 1) * earlyKillExpMul(this.char.lvl));
   }
   gainExp(n, src) {
     const c = this.char, p = this.player; const r = addExp(c, n); this.floatText(p.x, p.y - 34, '+' + n + ' EXP', '#8fd0ff', 0.8);
@@ -236,11 +245,12 @@ export class Game {
   }
   // ---- main update ----------------------------------------------------------------------------------------------
   frame(dtMs) {
-    const dt = Math.min(0.1, dtMs / 1000); this.fps = this.fps * 0.95 + (1 / Math.max(0.001, dt)) * 0.05; this.frameT = dtMs; (this.frameLog || (this.frameLog = [])).push(dtMs); if (this.frameLog.length > 240) this.frameLog.shift();
+    const dt = Math.min(this.maxDt || 0.1, dtMs / 1000); this.fps = this.fps * 0.95 + (1 / Math.max(0.001, dt)) * 0.05; this.frameT = dtMs; (this.frameLog || (this.frameLog = [])).push(dtMs); if (this.frameLog.length > 240) this.frameLog.shift();
     if (this.state !== 'play' || this.paused) { this.fxm.update(0); this.input.endTick(); return; }
     this.acc += dt * this.timeScale; let n = 0;
-    while (this.acc >= STEP && n < 5) { this.acc -= STEP; this.step(STEP); n++; }
-    if (n === 5) this.acc = 0;
+    const maxN = this.maxSteps || 5; // mobile: 2 steps/frame max (slow motion instead of a death spiral when the device cannot keep up)
+    while (this.acc >= STEP && n < maxN) { this.acc -= STEP; this.step(STEP); n++; }
+    if (n === maxN) this.acc = 0;
   }
   step(dt) {
     if (this.hitStopT > 0) { this.hitStopT -= dt; this.input.endTick(); return; }

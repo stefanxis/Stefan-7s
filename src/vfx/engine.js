@@ -33,17 +33,41 @@ export const sigOf = el => SIG[el] || SIG[ALIAS[el]] || SIG.physical;
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 export function px(ctx, x, y, s, col) { ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y), s, s); }
-export function pline(ctx, x0, y0, x1, y1, w, col) {
-  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(1, w * 0.7))); ctx.fillStyle = col;
-  for (let i = 0; i <= n; i++) { const t = i / n; ctx.fillRect(Math.round(x0 + (x1 - x0) * t - w / 2), Math.round(y0 + (y1 - y0) * t - w / 2), w, w); }
+// Runs of adjacent w x w squares are merged into one fillRect (identical pixels, far fewer canvas calls).
+class Runs {
+  constructor(ctx, w) { this.ctx = ctx; this.w = w; this.x = 0; this.y = 0; this.cw = 0; this.ch = 0; }
+  add(x, y) {
+    const w = this.w; if (this.cw) {
+      if (y === this.y && this.ch === w && x >= this.x && x <= this.x + this.cw) { if (x + w > this.x + this.cw) this.cw = x + w - this.x; return; }
+      if (x === this.x && this.cw === w && y >= this.y && y <= this.y + this.ch) { if (y + w > this.y + this.ch) this.ch = y + w - this.y; return; }
+      this.ctx.fillRect(this.x, this.y, this.cw, this.ch);
+    }
+    this.x = x; this.y = y; this.cw = w; this.ch = w;
+  }
+  end() { if (this.cw) this.ctx.fillRect(this.x, this.y, this.cw, this.ch); this.cw = 0; }
 }
-export function pdisc(ctx, x, y, r, col, dither) { // dithered filled disc
+export function pline(ctx, x0, y0, x1, y1, w, col) {
+  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(1, w * 0.7))); ctx.fillStyle = col; const r = new Runs(ctx, w);
+  for (let i = 0; i <= n; i++) { const t = i / n; r.add(Math.round(x0 + (x1 - x0) * t - w / 2), Math.round(y0 + (y1 - y0) * t - w / 2)); }
+  r.end();
+}
+const discCache = new Map();
+export function pdisc(ctx, x, y, r, col, dither) { // dithered filled disc (rasterised once per radius / dither level / colour, then blitted; the Bayer phase is relative to the centre so the result is position independent)
+  r = Math.max(1, r); const ri = Math.ceil(r), dl = dither ? Math.ceil(dither * 16) : 0; // v/16 < dither  <=>  v < ceil(16 * dither)
+  if (r === ri && (!dither || dl >= 1) && typeof document !== 'undefined') {
+    const key = ri + '|' + dl + '|' + col; let c = discCache.get(key);
+    if (c === undefined) { try { c = document.createElement('canvas'); c.width = c.height = ri * 2 + 1; const cx = c.getContext('2d'); rawDisc(cx, ri, ri, ri, col, dither ? dl / 16 : 0); } catch (e) { c = null; } if (discCache.size >= 160) discCache.clear(); discCache.set(key, c); }
+    if (c) { ctx.drawImage(c, Math.round(x) - ri, Math.round(y) - ri); return; }
+  }
+  rawDisc(ctx, x, y, r, col, dither);
+}
+function rawDisc(ctx, x, y, r, col, dither) {
   ctx.fillStyle = col; r = Math.max(1, r);
   for (let j = -r; j <= r; j++) { const hw = Math.floor(Math.sqrt(r * r - j * j)); if (dither) { for (let i = -hw; i <= hw; i++) if (BAYER[((j + 64) & 3) * 4 + ((i + 64) & 3)] / 16 < dither) ctx.fillRect(Math.round(x) + i, Math.round(y) + j, 1, 1); } else ctx.fillRect(Math.round(x - hw), Math.round(y) + j, hw * 2 + 1, 1); }
 }
 export function pring(ctx, x, y, r, col, step = 1.4, w = 1, ry = r, a0 = 0, a1 = TAU, skip = 0) {
   ctx.fillStyle = col; const n = Math.max(8, Math.floor((a1 - a0) * Math.max(r, ry) / step));
-  for (let i = 0; i < n; i++) { if (skip && i % skip === 0) continue; const a = a0 + (a1 - a0) * i / n; ctx.fillRect(Math.round(x + Math.cos(a) * r - w / 2), Math.round(y + Math.sin(a) * ry - w / 2), w, w); }
+  const rn = new Runs(ctx, w); for (let i = 0; i < n; i++) { if (skip && i % skip === 0) { rn.end(); continue; } const a = a0 + (a1 - a0) * i / n; rn.add(Math.round(x + Math.cos(a) * r - w / 2), Math.round(y + Math.sin(a) * ry - w / 2)); } rn.end();
 }
 
 /** base class: effects own t/dur/options; draw(ctx,ox,oy,layer) */

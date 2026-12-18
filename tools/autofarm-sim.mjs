@@ -10,7 +10,7 @@ const b = await chromium.launch();
 for (const cls of CLASSES) {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const errs = [];
   p.on('pageerror', e => errs.push(e.message.slice(0, 300))); p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 200)); });
-  await p.goto('file://' + (arg('page', process.cwd() + '/dist/index.html'))); await p.waitForFunction(() => window.__g && window.__g.hud && window.__ui, null, { timeout: 30000 }); await p.waitForTimeout(400);
+  await p.goto('file://' + (arg('page', process.cwd() + '/dist/index.html'))); await p.waitForFunction(() => window.__g && window.__g.hud && window.__ui && window.__hiReady, null, { timeout: 30000 }); await p.evaluate(() => window.__hiReady); await p.waitForTimeout(1500);
   await p.evaluate(([cls, sin]) => window.__g.startNew({ name: 'Sim' + cls, cls, sin, slot: 0 }), [cls, SIN]); await p.waitForTimeout(500);
   await p.evaluate(lvl => { const g = window.__g, D = window.__D, c = g.char; window.__ui.closeAll(); g.paused = false; g.tutorial?.skip?.();
     if (lvl > 1) { c.lvl = lvl; c.exp = 0; c.points = (lvl - 1) * 5; c.skillPoints = lvl - 1; c.gold = 400 * lvl;

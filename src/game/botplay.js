@@ -65,14 +65,14 @@ export function installBotPlay(G) {
     for (const a of sim.adventurers) if (a.vis) a.vis = false; // re-flagged below for bots that are really on screen
     if (!ok) { this.npcs = keep; return; }
     const cap = BL.BOT_CAPS[kind === 'city' ? 'city' : kind], mapId = kind === 'city' ? 'town' : this.mapDef.id;
-    const list = sim.ambient(mapId, cap), old = new Map(this.npcs.filter(n => n.adv).map(n => [n.adv.id, n])), want = new Set(list.map(a => a.id)), out = keep.slice();
+    const list = sim.ambient(mapId, cap).slice(); const pu = this.partyUntil || {}; for (const id in pu) { if (pu[id] <= this.time) { delete pu[id]; continue; } if (!list.some(a => a.id === id)) { const a = sim.adventurers.find(x => x.id === id); if (a && a.alive !== false && !a.retired) list.push(a); } } const old = new Map(this.npcs.filter(n => n.adv).map(n => [n.adv.id, n])), want = new Set(list.map(a => a.id)), out = keep.slice();
     for (const a of list) {
       let n = old.get(a.id);
-      if (!n) { n = this.makeBot(a, soft ? 'arrive' : 'init'); if (!n) continue; if (soft && n.mode !== 'enter') n.mode = kind === 'city' ? 'plan' : 'seek'; }
+      if (!n) { n = this.makeBot(a, pu[a.id] && kind !== 'city' ? 'init' : soft ? 'arrive' : 'init'); if (!n) continue; if (pu[a.id]) { n.pp = { until: pu[a.id] }; n.mode = kind === 'city' ? 'plan' : 'seek'; } if (soft && n.mode !== 'enter') n.mode = kind === 'city' ? 'plan' : 'seek'; }
       else { if (n.lvl < a.lvl && dist(n, this.player) < SHOW_FX) { this.fx('ui/level-up', n.x, n.y + 2, { light: 0.3 }); this.floatText(n.x, n.y - 36, 'LEVEL UP', '#ffe45a', 0.8); this.botSay(n, 'levelup', 1); } if (n.lvl !== a.lvl) { n.lvl = a.lvl; n.st = BL.botStats(a); n.maxHp = n.st.maxHp; n.hp = Math.min(n.maxHp, n.hp + n.maxHp * 0.3); } n.adv = a; n.ref = sim.adventurers.find(x => x.id === a.id) || n.ref; if (n.planKey !== (a.plan || []).join()) { n.planKey = (a.plan || []).join(); if (n.mode !== 'leave') { n.pi = 0; n.stage = 'go'; } } }
       n.planKey = (a.plan || []).join(); out.push(n);
     }
-    for (const [id, n] of old) if (!want.has(id)) { if (n.mode === 'dead' || n.mode === 'leave') { out.push(n); continue; } if (dist(n, this.player) > MID) continue; this.botLeave(n); out.push(n); }
+    for (const [id, n] of old) if (!want.has(id)) { if (n.pp) { out.push(n); continue; } if (n.mode === 'dead' || n.mode === 'leave') { out.push(n); continue; } if (dist(n, this.player) > MID) continue; this.botLeave(n); out.push(n); }
     this.npcs = out;
   };
   P.botLeave = function (n) {
@@ -143,17 +143,17 @@ export function installBotPlay(G) {
       const ctx = pend && pend.bot === n ? { pending: pend.kind } : {}; const r = BL.chatReply(text, n.adv, this.rnd, this.lang, ctx); if (!r) continue;
       if (ctx.pending && (r.intent === 'yes' || r.intent === 'no')) this._pending = null;
       n.typing = true; face(n, p.x, p.y); n.say = { text: '...', emote: '', t: 0, dur: r.delay + 0.2 };
-      this.later(r.delay + answered * 1.1, () => { n.typing = false; if (n.gone || n.mode === 'dead') return; this.botSpeak(n, r.text); if (r.action === 'joinParty') this.botJoinPlayer(n); else if (r.action === 'openTrade') this.ui.show('adventurer', n.adv.id); });
+      this.later(r.delay + answered * 1.1, () => { n.typing = false; if (n.gone || n.mode === 'dead') return; this.botSpeak(n, r.text); if (r.action === 'joinParty') this.botJoinPlayer(n); else if (r.action === 'openTrade') this.ui.show('trade', n.adv.id); });
       stat(this, 'replies'); answered++; if (answered >= 2) break;
     }
     return answered > 0;
   };
   /** a bot becomes the player's temporary party member: follows, tanks / heals, leaves after a while */
-  P.botJoinPlayer = function (n) {
-    n.pp = { until: this.time + 150 }; n.sit = false; stat(this, 'joined'); const th = this.lang === 'th';
+  P.botJoinPlayer = function (n, secs = 150) {
+    n.pp = { until: this.time + secs }; n.sit = false; stat(this, 'joined'); const th = this.lang === 'th'; (this.partyUntil || (this.partyUntil = {}))[n.adv.id] = n.pp.until;
     this.msgLog?.push('sys', th ? '[ปาร์ตี้] ' + n.adv.name + ' เข้าร่วมปาร์ตี้ของคุณ (ชั่วคราว)' : '[Party] ' + n.adv.name + ' joined your party (temporary)', '#9be37a', this.time);
   };
-  P.botLeavePlayer = function (n) { n.pp = null; this.msgLog?.push('sys', this.lang === 'th' ? '[ปาร์ตี้] ' + n.adv.name + ' ออกจากปาร์ตี้' : '[Party] ' + n.adv.name + ' left your party', '#9be37a', this.time); this.botSay(n, 'leave', 1); };
+  P.botLeavePlayer = function (n, kicked) { n.pp = null; if (this.partyUntil) delete this.partyUntil[n.adv.id]; this.msgLog?.push('sys', this.lang === 'th' ? '[ปาร์ตี้] ' + n.adv.name + (kicked ? ' ถูกเตะออกจากปาร์ตี้' : ' ออกจากปาร์ตี้') : '[Party] ' + n.adv.name + (kicked ? ' was kicked from your party' : ' left your party'), '#9be37a', this.time); if (!kicked) this.botSay(n, 'leave', 1); };
   /** a bot asks the player something (party / trade); the player answers in chat */
   P.botInvite = function (n, kind) {
     n.invited = true; this._pending = { bot: n, kind, until: this.time + 20 }; const b = BL.pickBubble(kind === 'party' ? 'inviteParty' : 'inviteTrade', n.adv, this.rnd, this.lang === 'th' ? 'th' : 'en'); n.sayCd = 0; this.botSpeak(n, b.text, '?'); stat(this, 'invites');
@@ -264,7 +264,7 @@ export function installBotPlay(G) {
     m.hp = 0; m.dead = true; m.anim = 'death'; m.animT = 0; m.deathT = 0; m.tele = null; m._bt = null; m.teamTarget = null;
     this.fx(m.def.look?.body === 'undead' || m.def.look?.body === 'skull' ? 'spawn/soul-rise' : 'spawn/poof', m.x, m.y - 4);
     const em = this.emods || {}; if (!m.boss && !m.doppel && this.mapDef.kind !== 'dungeon' && this.mapDef.kind !== 'arena') this.respawnQ.push({ t: (30 + this.rnd() * 30) / (em.spawnMul || 1), def: m.def, x: m.home.x, y: m.home.y });
-    const sim = this.sim; stat(this, 'kills'); sim.creditKill(n.adv.id, { lvl: m.lvl, rank: m.rank }); n.kills = (n.kills || 0) + 1; n.streak = (n.streak || 0) + 1;
+    const sim = this.sim; stat(this, 'kills'); sim.creditKill(n.adv.id, { lvl: m.lvl, rank: m.rank }); n.kills = (n.kills || 0) + 1; n.streak = (n.streak || 0) + 1; if (n.pp) this.partyKillExp?.(n, m);
     if (n.streak % 4 === 0) this.botSay(n, 'kill', 0.8);
     // loot: a bot takes some drops (into its bag) and leaves others on the ground for the player
     if (this.drops.length < 40 && this.rnd() < 0.3 && !m.mutation) {

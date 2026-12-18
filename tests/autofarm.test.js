@@ -119,9 +119,10 @@ test('pickHunt is deterministic and never returns a dead / ally / invulnerable t
   assert.equal(a.target, ms[3]); assert.deepEqual(L.pickHunt({ x: 0, y: 0, lvl: 3, hpf: 1, cfg: cfg(), monsters: ms }).target, a.target);
 });
 test('isDangerous: above-level elites / alphas are skipped, same-level elites are allowed, bosses need the switch', () => {
-  const c = cfg(); assert.equal(L.isDangerous(mon(0, 0, { lvl: 6, rank: 'elite' }), 5, c), true); assert.equal(L.isDangerous(mon(0, 0, { lvl: 5, rank: 'elite' }), 5, c), false);
+  const c = cfg(); assert.equal(L.isDangerous(mon(0, 0, { lvl: 16, rank: 'elite' }), 15, c), true); assert.equal(L.isDangerous(mon(0, 0, { lvl: 15, rank: 'elite' }), 15, c), false);
+  assert.equal(L.isDangerous(mon(0, 0, { lvl: 7, rank: 'elite' }), 5, c), false, 'early game (<= Lv12): elites up to +2 are fine'); assert.equal(L.isDangerous(mon(0, 0, { lvl: 8, rank: 'elite' }), 5, c), true);
   assert.equal(L.isDangerous(mon(0, 0, { lvl: 10 }), 5, c), false, 'normal monsters: up to maxLvlOver'); assert.equal(L.isDangerous(mon(0, 0, { lvl: 11 }), 5, c), true);
-  assert.equal(L.isDangerous(mon(0, 0, { lvl: 6, alpha: true }), 5, c), true); assert.equal(L.isDangerous(mon(0, 0, { boss: true, rank: 'boss' }), 99, c), true); assert.equal(L.isDangerous(mon(0, 0, { boss: true, rank: 'boss' }), 99, cfg({ allowBoss: true, maxRank: 'boss' })), false);
+  assert.equal(L.isDangerous(mon(0, 0, { lvl: 16, alpha: true }), 15, c), true); assert.equal(L.isDangerous(mon(0, 0, { boss: true, rank: 'boss' }), 99, c), true); assert.equal(L.isDangerous(mon(0, 0, { boss: true, rank: 'boss' }), 99, cfg({ allowBoss: true, maxRank: 'boss' })), false);
   assert.equal(L.isDangerous(mon(0, 0, { lvl: 8, rank: 'elite' }), 5, cfg({ maxEliteOver: 3 })), false, 'configurable');
 });
 test('telegraphThreat: cone / ring / line / dash shapes and the way out', () => {
