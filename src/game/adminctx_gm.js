@@ -81,8 +81,8 @@ export function extendAdminCtx(g, ctx) {
     killAll: () => { let n = 0; for (let pass = 0; pass < 4; pass++) { let any = false; for (const m of g.monsters.slice()) { if (m.dead || m.ally) continue; m.hp = 0; g.kill(m); n++; any = true; } if (!any) break; } return { killed: n }; },
     spawnBoss: (id, tier, phase) => { const bd = D().BOSS_BY_ID[id]; if (!bd) throw new Error('unknown boss'); g.setBossTier?.(tier); ctx.startEncounter(id); if (phase > 0) { try { ctx.setBossPhase(phase); } catch (e) { } } return { boss: id, tier, phase }; },
     launchDungeon: (map, mode, diff) => { const def = D().MAP_BY_ID[map]; if (!def || def.kind !== 'dungeon') throw new Error('not a dungeon'); g.ui.closeAll?.(); const ok = g.enterDungeon(map, { mode, diff, mods: [] }); return { launched: !!ok, map, mode, diff }; },
-    launchArena: (mode, boss, diff) => { g.ui.closeAll?.(); if (diff) { g.arenaOpts().diff = diff; }
-      if (mode === 'boss') { const id = boss || D().BOSSES[0].id; g.startArena('boss', { bossId: id }); } else if (mode === 'raid') g.startArena('raid', { force: true }); else g.startArena(mode); return { mode }; },
+    launchArena: (mode, boss, diff, kind) => { g.ui.closeAll?.(); if (diff) { g.arenaOpts().diff = diff; }
+      if (mode === 'boss') { const id = boss || D().BOSSES[0].id; g.startArena('boss', { bossId: id, kind: kind || 'timeattack' }); } else if (mode === 'raid') g.startArena('raid', { force: true }); else g.startArena(mode); return { mode }; },
     storyFlag: (k, on) => { const f = g.char.flags || (g.char.flags = {}); if (on) f[k] = true; else delete f[k]; return { [k]: !!on }; },
     setToggle: (flag, on) => { const T = g.testFlags; if (flag === 'god') T.god = on; else if (flag === 'invisible') T.invisible = on; else if (flag === 'oneHit') { T.oneHit = on; g.recalc(); } else if (flag === 'noclip') T.noclip = on; else if (flag === 'infinite') T.infinite = on; else if (flag === 'noCooldown') { T.cdScale = on ? 0 : 1; for (const k in g.cds) g.cds[k] = 0; } return { flag, on }; },
     setSpeed: m => { g.testFlags.speedMul = m; return { speed: m }; },

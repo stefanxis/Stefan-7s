@@ -251,7 +251,7 @@ Size: S under 0.5 day, M 0.5-2 days, L over 2 days. WP = work package (section a
 | ID | GDD | Requirement | Status | Evidence | Task |
 |---|---|---|---|---|---|
 | I01 | 30 | IndexedDB save, versioned, migrations, validation, backup, recovery, quota handling, save indicator | DONE | `systems/save.js`; tests roundtrip, backup rotation, corruption recovery, migrations v1 to v3, quota | none |
-| I02 | 30 | 3 character slots: create, delete, rename, select | DONE | `SLOTS`, `remove`, `rename` in `SaveManager`; menu screens | none |
+| I02 | 30 | 4 character slots: create, delete, rename, select | DONE | `SLOTS`, `remove`, `rename` in `SaveManager`; menu screens | none |
 | I03 | 30 | Save content: char, skills, loadouts, equipment, quests, achievements, codex, world | DONE | `snapshot()` in `glue.js` | none |
 | I04 | 30 | Death penalty: EXP loss without level loss, durability loss | DONE | 2026-12-17 verified: test "death penalty: EXP loss never exceeds exp, no level loss, durability pct" ; played: dying cost all 500 EXP-in-level to 0 without a level loss, -4 gold, weapon durability applied, respawn in town (reports/gp-verify-death.png, gp-verify-respawn.png) | none
 | I05 | 30 | Respawn in town, no item loss, checkpoint in dungeons | DONE | 2026-12-17 verified: test "checkpoint lookup" (respawn at dungeon checkpoint) ; played: reached the dungeon checkpoint, died and chose "respawn at checkpoint": back in the dungeon at 60% HP 14 px from the checkpoint (reports/gp-verify-checkpoint.png) | none

@@ -1,6 +1,6 @@
 /* systems/save.js — versioned local save with backup/recovery.
  * API:
- *   SAVE_VERSION, SLOTS=3
+ *   SAVE_VERSION, SLOTS=4
  *   new MemoryStorage()  (async kv: get/set/remove/keys; option {quotaBytes} to simulate QuotaExceededError)
  *   new IndexedDBStorage({dbName}) browser adapter, same async interface    new LocalStorageAdapter(win.localStorage) sync-ish adapter (async wrapper) for settings
  *   new SaveManager({storage, settingsStorage?, now?:()=>ms, maxBytes?})

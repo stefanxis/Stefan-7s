@@ -134,6 +134,8 @@ function installCombatExtras(Game) {
   const buff0 = P.addBuff; P.addBuff = function (b) { if (SPECIAL(this) === 'feast' && /^food_/.test(b.id || '')) b = { ...b, dur: (b.dur || 60) * 1.5 }; return buff0.call(this, b); };
   const up0 = P.updatePlayer; P.updatePlayer = function (dt) {
     const inp = this.input; if (inp && !inp.aimHook) inp.aimHook = m => lockAim(this, m);
+    // keyboard-only play: the attack key auto-locks the nearest enemy so basic attacks / hotbar skills aim without a mouse
+    if (inp && inp.enabled && !this.uiBlocking && !this.player.dead && (inp.isDown('attack') || (inp.hotbarPressed() >= 0 && performance.now() - (inp.lastMouseT || 0) > 4000)) && !(this.lockTarget && !this.lockTarget.dead && this.monsters.includes(this.lockTarget)) && !(inp.mouse.left || inp.mouse.right)) cycleLock(this);
     if (inp && !this.player.dead && !this.uiBlocking && this.state !== 'menu') {
       if (inp.wasPressed('lock')) { if (inp.down.has('ShiftLeft') || inp.down.has('ShiftRight')) clearLock(this); else cycleLock(this); }
       if (inp.wasPressed('lockPrio')) { const i = PRIO.indexOf(this.settings.targetPriority || 'nearest'); this.settings.targetPriority = PRIO[(i + 1) % PRIO.length]; this.floatText(this.player.x, this.player.y - 36, TXT(this, 'Target: ', 'เป้าหมาย: ') + this.settings.targetPriority, '#ff6'); }

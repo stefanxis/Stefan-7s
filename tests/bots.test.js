@@ -66,7 +66,8 @@ test('bubbles: Thai and English, personality aware, stable language per bot', ()
   const th = BL.pickBubble('sell', a, rng(1), 'th'), en = BL.pickBubble('sell', a, rng(1), 'en'); assert.ok(/[\u0e00-\u0e7f]/.test(th.text)); assert.ok(!/[\u0e00-\u0e7f]/.test(en.text));
   const seen = new Set(); for (let i = 0; i < 40; i++) seen.add(BL.pickBubble('sell', a, rng(i + 1), 'en').key); assert.ok(seen.has('sell.greed'), 'greedy bots use their own lines');
   for (const k of Object.keys(BL.BUBBLES)) for (const b of BL.BUBBLES[k]) assert.ok(b.en && b.th, k);
-  const langs = new Set(Array.from({ length: 40 }, (_, i) => BL.botLang({ id: 'a' + i }, 'th'))); assert.equal(langs.size, 2); assert.equal(BL.botLang(a, 'th'), BL.botLang(a, 'th'));
+  assert.equal(BL.botLang(a, 'th'), 'th'); assert.equal(BL.botLang(a, 'en'), 'en');
+  for (let i = 0; i < 60; i++) { const r = BL.chatReply('ชวนปาร์ตี้ไหม', { ...a, id: 'z' + i, pers: { social: 1 } }, rng(i + 3), 'en'); assert.ok(!r || /[\u0e00-\u0e7f]/.test(r.text), 'Thai text always gets a Thai reply'); }
   assert.equal(BL.pickBubble('party', { ...a, lvl: 33 }, rng(2), 'en').text.includes('33') || true, true);
 });
 

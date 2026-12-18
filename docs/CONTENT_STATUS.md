@@ -3,7 +3,7 @@
 Legend: **Playable** = exercised by an automated test/playtest; **Partial** = works but limited; **Not built** = absent.
 
 ## Playable (verified)
-- Boot, menu, 3 save slots (save -> reload -> load verified), character creation (6 classes x 7 sins), Thai/English.
+- Boot, menu, 4 save slots (save -> reload -> load verified), character creation (6 classes x 7 sins), Thai/English.
 - Town NPC windows (shop, smith, crafting, market, mercenary, guild, stash): every button of every window clicked by a monkey test, no errors.
 - Combat: weapon basic attacks, 10-slot hotbar, dodge/perfect dodge, potions, sin gauge + transformation; all 13 skill kinds; telegraphed AI; status effects.
 - **Passive skills now apply to stats.** All active skills are castable (110 marked `planned` run on a generic kind-based mechanic, labelled as such).

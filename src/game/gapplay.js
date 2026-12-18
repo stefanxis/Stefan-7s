@@ -19,7 +19,7 @@ export function installGapPlay(Game) {
   P.isOutskirt = function () { return !!this.mapDef && this.outskirtList().includes(this.mapDef.id); };
   P.siegeOutskirts = function (ev, silent) {
     const list = this.outskirtList(), id = R.pickOutskirt(list, ev, this.sim?.time || 0); if (!id) return null; const st = R.applySiege(this.outskirtState(id), ev.type); this.setOutskirtState(id, st);
-    const name = L(this, defsById()[id].name); if (!silent) { this.ui.toast('🔥 ' + name + ' ' + (this.t('outskirt.hit') || 'outskirts are under siege') + ' (' + st.lvl + '/' + R.OUTSKIRT.maxLevel + ')', 'bad'); if (this.mapDef.id === id) this.announceOutskirt(); }
+    const name = L(this, defsById()[id].name); if (!silent) { this.ui.toast(':flame: ' + name + ' ' + (this.t('outskirt.hit') || 'outskirts are under siege') + ' (' + st.lvl + '/' + R.OUTSKIRT.maxLevel + ')', 'bad'); if (this.mapDef.id === id) this.announceOutskirt(); }
     return { id, st };
   };
   P.announceOutskirt = function () { const st = this.outskirtState(this.mapDef.id); if (st.lvl > 0) this.announce((this.t('outskirt.title') || 'Scorched outskirts') + ' ' + st.lvl + '/' + R.OUTSKIRT.maxLevel, '#ff8a4a', this.t('outskirt.sub') || 'Burning ground near the gate. Clear monsters to restore the road.'); };
@@ -41,8 +41,8 @@ export function installGapPlay(Game) {
     if (announce && was !== undefined && was !== sig) {
       const nowClosed = new Set(sig.split('|')[0].split(',').filter(Boolean)), wasClosed = new Set((was || '').split('|')[0].split(',').filter(Boolean)); const nowOpen = new Set((sig.split('|')[1] || '').split(',').filter(Boolean)), wasOpen = new Set(((was || '').split('|')[1] || '').split(',').filter(Boolean));
       const nm = id => L(this, defsById()[id].name);
-      for (const c of nowClosed) if (!wasClosed.has(c)) { const [id, r] = c.split(':'); this.ui.toast('⛔ ' + (this.t('route.closed') || 'Route closed') + ': ' + nm(id) + ' · ' + L(this, R.ROUTE_NAMES[r]), 'bad'); }
-      for (const c of wasClosed) if (!nowClosed.has(c)) this.ui.toast('✔ ' + (this.t('route.reopened') || 'Route reopened') + ': ' + nm(c.split(':')[0]), 'good');
+      for (const c of nowClosed) if (!wasClosed.has(c)) { const [id, r] = c.split(':'); this.ui.toast(':ban: ' + (this.t('route.closed') || 'Route closed') + ': ' + nm(id) + ' · ' + L(this, R.ROUTE_NAMES[r]), 'bad'); }
+      for (const c of wasClosed) if (!nowClosed.has(c)) this.ui.toast(':check: ' + (this.t('route.reopened') || 'Route reopened') + ': ' + nm(c.split(':')[0]), 'good');
       for (const c of nowOpen) if (!wasOpen.has(c)) { const [id, r] = c.split(':'); this.ui.toast('➜ ' + (this.t('route.opened') || 'Route opened') + ': ' + L(this, R.ROUTE_NAMES[r]) + ' → ' + nm(id), 'good'); }
     }
   };

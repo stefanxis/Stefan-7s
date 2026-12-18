@@ -8,7 +8,7 @@ import { DEFAULT_KEYS } from '../game/input.js';
 /** Every remappable action, grouped for the controls grid. `hotbar` is an array of 10 codes. */
 export const KEY_GROUPS = [
   { id: 'move', actions: ['up', 'down', 'left', 'right', 'dodge', 'interact'] },
-  { id: 'combat', actions: ['potion1', 'potion2', 'swap', 'lock', 'lockPrio', 'loadout', 'preset', 'autofarm'] },
+  { id: 'combat', actions: ['attack', 'potion1', 'potion2', 'swap', 'lock', 'lockPrio', 'loadout', 'preset', 'autofarm'] },
   { id: 'hotbar', actions: ['hotbar'] },
   { id: 'windows', actions: ['inventory', 'character', 'skills', 'sin', 'map', 'quests', 'codex', 'crafting', 'mercenary', 'guild', 'ascension', 'world', 'ladder', 'merccmd', 'combatlog'] },
   { id: 'system', actions: ['menu', 'chat'] },
@@ -55,21 +55,26 @@ export function keyLabel(code) {
 // ---------------------------------------------------------------------------------------------------------------------
 export const PRES_DEFAULTS = {
   lighting: true, fpsCap: 0, pixelScale: 0, charDetail: 'high', colorblind: 'off', colorblindSim: false, gameSpeed: 1, minimapFog: true, minimapMode: 'full', logPanel: true,
-  reticle: true, targetPriority: 'nearest', hud: {}, lootRules: [], lootHideDim: true,
+  reticle: true, uiScaleMode: 'auto', targetPriority: 'nearest', hud: {}, lootRules: [], lootHideDim: true,
 };
 export const FPS_CAPS = [0, 30, 45, 60, 90, 120];
 export const PIXEL_SCALES = [0, 2, 3, 4, 5, 6];
 export const GAME_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
+export const UI_SCALE_MODES = ['auto', '1', '1.25', '1.5', '2'];
+/** viewport-driven UI zoom: 1x on small screens, 1.25x from 1440x810, 1.5x from 1600x900, 2x from 2560x1440 (CSS px, so hi-dpi phones stay 1x) */
+export function autoUiScale(w, hgt) { if (w >= 2560 && hgt >= 1400) return 2; if (w >= 1600 && hgt >= 900) return 1.5; if (w >= 1440 && hgt >= 810) return 1.25; return 1; }
+/** effective UI zoom for the settings + viewport. Never lets the zoomed layout drop below ~640x360 CSS px. */
+export function resolveUiScale(settings, w, hgt) { const m = settings.uiScaleMode; let z = (m === undefined || m === 'auto') ? autoUiScale(w, hgt) : (+m || 1); z = Math.min(z, Math.max(1, w / 640, 1) , Math.max(1, hgt / 360)); return Math.round(z * 100) / 100; }
 export const CB_MODES = ['off', 'protanopia', 'deuteranopia', 'tritanopia'];
 
 export const SETTING_PRESETS = {
   lowend: { quality: 'low', particles: 0.5, shake: 0.5, flashes: 0.5, lighting: false, fpsCap: 30, pixelScale: 0, charDetail: 'standard', showDamage: true, minimapFog: true, highContrast: false, reducedMotion: false },
-  default: { quality: 'high', particles: 1, shake: 1, flashes: 1, lighting: true, fpsCap: 0, pixelScale: 0, charDetail: 'high', uiScale: 1, textScale: 1, highContrast: false, reducedMotion: false, colorblind: 'off', colorblindSim: false, gameSpeed: 1, autoTarget: true, showDamage: true, showHitbox: false, reticle: true, minimapFog: true },
-  accessibility: { quality: 'medium', particles: 0.5, shake: 0, flashes: 0, lighting: true, highContrast: true, reducedMotion: true, uiScale: 1.2, textScale: 1.4, autoTarget: true, showDamage: true, gameSpeed: 1, reticle: true },
+  default: { quality: 'high', particles: 1, shake: 1, flashes: 1, lighting: true, fpsCap: 0, pixelScale: 0, charDetail: 'high', uiScaleMode: 'auto', textScale: 1, highContrast: false, reducedMotion: false, colorblind: 'off', colorblindSim: false, gameSpeed: 1, autoTarget: true, showDamage: true, showHitbox: false, reticle: true, minimapFog: true },
+  accessibility: { quality: 'medium', particles: 0.5, shake: 0, flashes: 0, lighting: true, highContrast: true, reducedMotion: true, uiScaleMode: '1.25', textScale: 1.4, autoTarget: true, showDamage: true, gameSpeed: 1, reticle: true },
 };
 /** apply a named preset onto `settings` (mutates, returns it). Language, keys, loot rules and HUD layout are never touched. */
 export function applySettingsPreset(settings, id) { const p = SETTING_PRESETS[id]; if (!p) return settings; Object.assign(settings, JSON.parse(JSON.stringify(p))); return settings; }
-export function ensureDefaults(settings) { for (const k in PRES_DEFAULTS) if (settings[k] === undefined) settings[k] = JSON.parse(JSON.stringify(PRES_DEFAULTS[k])); return settings; }
+export function ensureDefaults(settings) { if (settings.uiScaleMode === undefined && +settings.uiScale && Math.abs(+settings.uiScale - 1) > 0.01) settings.uiScaleMode = UI_SCALE_MODES.reduce((b, v) => v !== 'auto' && Math.abs(+v - +settings.uiScale) < Math.abs(+b - +settings.uiScale) ? v : b, '1'); for (const k in PRES_DEFAULTS) if (settings[k] === undefined) settings[k] = JSON.parse(JSON.stringify(PRES_DEFAULTS[k])); return settings; }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Colour-blind filters: 3x3 simulation matrices (Machado et al. 2009, severity 1.0) and a daltonisation correction built from them

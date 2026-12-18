@@ -126,8 +126,8 @@ export function installWorldPlay(G) {
       const g = EVENT_GAMEPLAY[n.type]; if (!g) continue; const here = !n.map || n.map === this.mapDef.id; const mp = n.map && getGameData().MAP_BY_ID[n.map]; const mapName = mp ? L(this, mp.name) : (this.t('ui.everywhere') || 'everywhere');
       if (n.phase === 'start') { this.ui.toast('⚑ ' + L(this, g.name) + ' @ ' + mapName, 'good'); if (this.mapDef.kind !== 'city') this.announce(L(this, g.name) + ' · ' + mapName, '#ff9a5a', L(this, g.desc)); this.applyEventEconomy(n.type); if (here) this.setupEventProps(); }
       else if (n.phase === 'end') { if (this.mapDef.kind !== 'city' && here) this.ui.toast(L(this, g.name) + ' ' + (this.t('ui.eventEnded') || 'has ended')); if (here) { this.npcs = this.npcs.filter(x => !x.caravan); this.portalPt = null; } }
-      else if (n.phase === 'raid') { if (here && this.mapDef.kind !== 'city') this.setupRaidBoss(); else this.ui.toast('⚔ ' + (this.t('ui.raidActive') || 'WORLD BOSS RAID') + ' @ ' + mapName, 'good'); }
-      else if (n.phase === 'raid-end') { this.ui.toast((n.win ? '🏆 ' : '☠ ') + (this.t(n.win ? 'ui.raidWon' : 'ui.raidLost') || (n.win ? 'Raid won' : 'Raid failed')) + ' @ ' + mapName); this.raidBoss = null; }
+      else if (n.phase === 'raid') { if (here && this.mapDef.kind !== 'city') this.setupRaidBoss(); else this.ui.toast(':swords: ' + (this.t('ui.raidActive') || 'WORLD BOSS RAID') + ' @ ' + mapName, 'good'); }
+      else if (n.phase === 'raid-end') { this.ui.toast((n.win ? ':trophy: ' : ':skull: ') + (this.t(n.win ? 'ui.raidWon' : 'ui.raidLost') || (n.win ? 'Raid won' : 'Raid failed')) + ' @ ' + mapName); this.raidBoss = null; }
     }
     this.worldT && (this.worldT.amb -= 1) <= 0 && (this.worldT.amb = 25, this.refreshAmbient(true));
   };

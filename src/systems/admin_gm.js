@@ -37,7 +37,7 @@ export function gmCommands(h) {
   add(M, 'mon.clearMap', 'Clear map (remove monsters, no rewards)', {}, ctx => need(ctx, 'despawnAll')());
   add(B, 'boss.spawn', 'Spawn boss (tier, phase)', {}, (ctx, a) => need(ctx, 'spawnBoss')(str(a.id, 'id'), num(a.tier == null ? 0 : a.tier, 0, 3, 'tier'), a.phase == null ? 0 : num(a.phase, 0, 20, 'phase')));
   add(B, 'dungeon.launch', 'Launch dungeon (map, mode, difficulty tier)', {}, (ctx, a) => need(ctx, 'launchDungeon')(str(a.map, 'map'), a.mode ? str(a.mode, 'mode') : 'normal', a.diff ? str(a.diff, 'diff') : 'normal'));
-  add(B, 'arena.launch', 'Launch arena mode', {}, (ctx, a) => need(ctx, 'launchArena')(oneOf(a.mode, ARENA_MODES.concat(['boss', 'raid']), 'mode'), a.boss ? str(a.boss, 'boss') : null, a.diff ? oneOf(a.diff, ['easy', 'normal', 'hard'], 'diff') : null));
+  add(B, 'arena.launch', 'Launch arena mode', {}, (ctx, a) => need(ctx, 'launchArena')(oneOf(a.mode, ARENA_MODES.concat(['boss', 'raid']), 'mode'), a.boss ? str(a.boss, 'boss') : null, a.diff ? oneOf(a.diff, ['easy', 'normal', 'hard'], 'diff') : null, a.kind ? oneOf(a.kind, ['replay', 'timeattack', 'gauntlet', 'nohit', 'endless'], 'kind') : null));
   add(B, 'story.credits', 'Play credits (ending screen, true ending)', {}, ctx => need(ctx, 'playEnding')(true));
   add(B, 'story.flag', 'Set story flag', { touchesSave: true }, (ctx, a) => need(ctx, 'storyFlag')(str(a.key, 'key'), bool(a.on)));
   add(S, 'gm.toggle', 'Toggle: god, invisible, one-hit-kill, infinite mana, no cooldown, noclip', {}, (ctx, a) => need(ctx, 'setToggle')(oneOf(a.flag, TOGGLES, 'flag'), bool(a.on)));

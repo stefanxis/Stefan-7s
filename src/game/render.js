@@ -101,7 +101,7 @@ export function installRender(G) {
   };
   P.resizeView = function (w, h, scale) {
     this.W = w; this.H = h; this.scale = scale; const S = this.S = this.pickBackingScale(w, h, scale);
-    this.canvas.width = Math.round(w * S); this.canvas.height = Math.round(h * S); this.canvas.style.width = (w * scale) + 'px'; this.canvas.style.height = (h * scale) + 'px';
+    this.canvas.width = Math.round(w * S); this.canvas.height = Math.round(h * S); this.canvas.style.width = Math.min(w * scale, innerWidth) + 'px'; this.canvas.style.height = Math.min(h * scale, innerHeight) + 'px'; // never wider than the viewport (ceil() rounding made it 1px too big)
     this.fxm.resize(w, h); this.lightCv = mkCanvas(w, h); this.ctx = this.canvas.getContext('2d'); this.ctx.imageSmoothingEnabled = false; setHiDraw(S > 1, S);
     this.setupCrispText(); this.canvasRect = this.canvas.getBoundingClientRect();
   };

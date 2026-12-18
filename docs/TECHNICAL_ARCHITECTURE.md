@@ -31,7 +31,7 @@ Hit-flash/tint variants are cached per sheet; ground is one pre-rendered canvas 
 - Benchmark: `node tools/bench.mjs` (see TEST_PLAN). Asset inventory: `node tools/asset-manifest.mjs` (see ASSET_MANIFEST).
 
 ## Persistence and admin
-IndexedDB saves (3 slots + backups, settings separate), versioned. Admin: `AdminService` (`systems/admin.js`) with a context object built in `game/adminctx.js`; local dev session only when `DEV_BUILD` is true; privileged commands are denied otherwise.
+IndexedDB saves (4 slots + backups, settings separate), versioned. Admin: `AdminService` (`systems/admin.js`) with a context object built in `game/adminctx.js`; local dev session only when `DEV_BUILD` is true; privileged commands are denied otherwise.
 
 ## Deviations from the GDD's technical list (see DECISIONS_AND_ASSUMPTIONS.md)
 No TypeScript/Vite/Vitest (ADR-6), no Entity-Component model, no Web Workers (world simulation runs on the main thread in short ticks), no audio.

@@ -24,6 +24,14 @@ export const STEP = 1 / 60;
 const DIRS8 = 8;
 
 export const ACTIVE_R = 760, ACTIVE_R2 = ACTIVE_R * ACTIVE_R;
+/** Sin transformation buff: data bonus values are authored as points. atk/matk -> +max(v,30)%, def/mdef -> +2v%, hp -> +v/10 % (bounded, never a x20 multiplier); other stats add flat. */
+export function applyTransformBonus(st, bonus) {
+  for (const k in bonus || {}) { if (!(k in st)) continue; const v = bonus[k];
+    if (k === 'atk' || k === 'matk') st[k] *= 1 + Math.min(0.8, Math.max(v, 30) / 100);
+    else if (k === 'def' || k === 'mdef') st[k] *= 1 + Math.min(0.8, v * 2 / 100);
+    else if (k === 'hp') st[k] *= 1 + Math.min(0.8, v / 1000);
+    else st[k] += v; }
+}
 export class Game {
   constructor(canvas, opts = {}) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.input = new Input(canvas);
@@ -69,7 +77,7 @@ export class Game {
     c.passives = []; for (const id in { ...c.skills, ...c.sinSkills }) { const sk = this.getSkill(id); const lv = this.skillLevel(id); if (sk && lv > 0 && (sk.kind === 'passive' || sk.type === 'passive') && sk.params?.bonus) c.passives.push({ bonus: sk.params.bonus, mul: 1 + (lv - 1) * 0.08 }); }
     const st = computeStats(c, getGameData()); // note: sin/set bonuses included
     // sin transformation + synergy
-    if (p?.transformT > 0) { const tf = getGameData().SIN_DEFS[c.sin]?.transformation?.bonus || {}; for (const k in tf) if (k in st) st[k] += (k === 'atk' || k === 'matk' || k === 'hp') ? st[k] * tf[k] : tf[k]; }
+    if (p?.transformT > 0) applyTransformBonus(st, getGameData().SIN_DEFS[c.sin]?.transformation?.bonus);
     if (c.awakened) { st.atk *= 1.1; st.matk *= 1.1; }
     c.stats = st;
     if (p) { const hpP = p.hp / (p.maxHp || 1), mpP = p.mp / (p.maxMp || 1); p.stats = st; p.maxHp = Math.round(st.hp); p.maxMp = Math.round(st.mp); p.lvl = c.lvl; if (!p._init) { p.hp = p.maxHp; p.mp = p.maxMp; p._init = true; } else { p.hp = Math.min(p.maxHp, p.hp); p.mp = Math.min(p.maxMp, p.mp); } }
@@ -160,7 +168,7 @@ export class Game {
   fx(id, x, y, o) { if (this.settings.particles <= 0 && !/ui\//.test(id)) return null; return this.fxm.spawn(id, x, y, o); }
   fxHit(x, y, el, crit, a) { hitVfx(this, x, y, el, crit, a); }
   elPalette(el) { const c = EL_COLOR[el] || '#fff'; return ['#201020', this.mixHex(c, '#000', 0.5), this.mixHex(c, '#000', 0.2), c, this.mixHex(c, '#fff', 0.4), this.mixHex(c, '#fff', 0.7), '#ffffff']; }
-  mixHex(a, b, t) { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+  mixHex(a, b, t) { const p = h => { h = String(h).replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) || 0); }; const A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
   floatText(x, y, text, color = '#fff', size = 1) { if (!this.settings.showDamage && !/^[+A-Za-z]/.test(text)) return; this.floats.push({ x, y, text, color, size, t: 0, vx: (this.rnd() - 0.5) * 10 }); if (this.floats.length > 60) this.floats.shift(); }
   announce(text, color = '#fff', sub = '') {
     const q = this.announceQ;
@@ -217,7 +225,7 @@ export class Game {
     if (r.levelsGained) { c.skillPoints += r.levelsGained; this.recalc(); p.hp = p.maxHp; p.mp = p.maxMp; this.fx('ui/level-up', p.x, p.y + 4); this.announce(this.t('hud.levelUp') + ' Lv ' + c.lvl, '#ffe45a'); this.shake(0.3, 3); this.emit('levelup', c.lvl); }
   }
   gainSinExp(n) { const c = this.char; c.sinExp += n; const need = 100 * c.sinLvl ** 1.6; while (c.sinExp >= need && c.sinLvl < 50) { c.sinExp -= need; c.sinLvl++; c.skillPoints += 0; c.sinPoints = (c.sinPoints || 0) + 1; this.announce(this.t('hud.sinLevelUp') + ' ' + c.sinLvl, '#ff6a8a'); } }
-  dropItem(inst, x, y) { this.drops.push({ inst, x, y, vy: -60, z: 0, t: 0, base: getGameData().ITEM_BY_ID[inst.id], uid: inst.uid }); if (inst.rarity >= 3) this.fx('pickups/loot-beam', x, y, { palette: this.rarityPal(inst.rarity) }); }
+  dropItem(inst, x, y, o) { this.drops.push({ inst, x, y, vy: -60, z: 0, t: 0, own: !!(o && o.own), base: getGameData().ITEM_BY_ID[inst.id], uid: inst.uid }); if (inst.rarity >= 3) this.fx('pickups/loot-beam', x, y, { palette: this.rarityPal(inst.rarity) }); }
   rarityPal(r) { const c = ['#9d9d9d', '#5fd35f', '#4a90ff', '#b45cff', '#ff9a2e', '#ff4d6a', '#fff3a8'][r]; return this.elPalette2(c); }
   elPalette2(c) { return ['#201020', this.mixHex(c, '#000', 0.55), this.mixHex(c, '#000', 0.25), c, this.mixHex(c, '#fff', 0.35), this.mixHex(c, '#fff', 0.65), '#ffffff']; }
   pickup(d) {
@@ -270,9 +278,9 @@ export class Game {
       if (inp.wasPressed('dodge') && p.sta >= 25 && !p.status.root) this.dodge(ax.x || ax.y ? Math.atan2(my, mx) : aim + Math.PI);
       if (p.castT > 0) p.castT -= dt;
       // facing: face aim when attacking
-      if (inp.mouse.left || p.castT > 0) { this.setFacing(aim); }
+      const atkHeld = inp.mouse.left || inp.isDown('attack'); if (atkHeld || p.castT > 0) { this.setFacing(aim); }
       // basic attack
-      if (inp.mouse.left && p.atkT <= 0 && p.castLock <= 0 && !this.uiBlocking && !this.safe) this.basicAttack(aim);
+      if (atkHeld && p.atkT <= 0 && p.castLock <= 0 && !this.uiBlocking && !this.safe) this.basicAttack(aim);
       if (inp.mouse.rightPressed && !this.uiBlocking) { const sl = this.char.hotbar[1]; /* RMB uses slot 2 */ this.useHotbar(1); }
       const hb = inp.hotbarPressed(); if (hb >= 0 && !this.uiBlocking) this.useHotbar(hb);
       if (inp.wasPressed('potion1')) this.quickPotion('heal'); if (inp.wasPressed('potion2')) this.quickPotion('mana');
@@ -283,8 +291,10 @@ export class Game {
     // interact / portals
     if (this.portalCd > 0) this.portalCd -= dt;
     this.nearInteract = null; let best = 28;
-    for (const n of this.npcs) { const d = Math.hypot(n.x - p.x, n.y - p.y); if (d < best) { best = d; this.nearInteract = { type: 'npc', npc: n }; } }
+    // vendors/NPCs and props win over wandering adventurers (bots): an adventurer is only offered when nothing else is in reach
+    let advN = null, advD = 28; for (const n of this.npcs) { const d = Math.hypot(n.x - p.x, n.y - p.y); if (n.adv) { if (d < advD) { advD = d; advN = n; } continue; } if (d < best) { best = d; this.nearInteract = { type: 'npc', npc: n }; } }
     for (const pr of this.map.props) if (pr.interactive || pr.chest && !pr.chest.opened) { const d = Math.hypot(pr.x - p.x, pr.y - p.y); if (d < best) { best = d; this.nearInteract = pr.chest ? { type: 'chest', prop: pr } : { type: pr.kind, prop: pr }; } }
+    if (!this.nearInteract && advN) this.nearInteract = { type: 'npc', npc: advN };
     if (inp.wasPressed('interact') && this.nearInteract && !this.uiBlocking) this.interact(this.nearInteract);
     else if (inp.wasPressed('interact') && !this.nearInteract && !this.uiBlocking) this.collectAll();
     const tx = Math.floor(p.x / TS), ty = Math.floor(p.y / TS);
@@ -317,6 +327,7 @@ export class Game {
   useHotbar(i, fromQueue) {
     const e = this.char.hotbar[i]; if (!e) return; const p = this.player;
     if (e.t === 'skill') { const sk = this.getSkill(e.id); if (!sk) return; if (sk.type === 'passive' || sk.kind === 'passive') { this.floatText(p.x, p.y - 26, this.t('hud.notImpl') || 'Not available yet', '#aaa'); return; }
+      if (this.skillLevel(sk.id) < 1) { if (!fromQueue && (this.time - (this._nlT || -9)) > 1) { this._nlT = this.time; const need = sk.lvlReq && this.char.lvl < sk.lvlReq; const msg = this.lang === 'th' ? (need ? 'ยังไม่ได้เรียนสกิลนี้ (ต้องการ Lv ' + sk.lvlReq + ')' : 'ยังไม่ได้เรียนสกิลนี้') : (need ? 'Skill not learned yet (requires Lv ' + sk.lvlReq + ')' : 'Skill not learned yet'); this.floatText(p.x, p.y - 26, msg, '#f99'); this.ui?.toast?.(msg, 'bad'); } return; }
       if (!canCast(this, sk)) { if (!fromQueue && (p.castLock > 0 || p.atkT > 0)) this.hbQueue = { i, t: this.time }; else if (p.mp < (sk.mp || 0)) this.floatText(p.x, p.y - 26, this.t('hud.noMana') || 'No mana', '#69f'); return; }
       if (this.safe) { this.floatText(p.x, p.y - 26, this.t('hud.safeZone') || 'Safe zone', '#aaa'); return; }
       const aim = Math.atan2(this.aimWorld.y - p.y, this.aimWorld.x - p.x); castSkill(this, sk, aim); }
@@ -333,7 +344,7 @@ export class Game {
   transform() {
     const p = this.player, c = this.char; const tf = getGameData().SIN_DEFS[c.sin]?.transformation; if (!tf || p.transformT > 0) return;
     if (this.sinGauge < 100) { this.floatText(p.x, p.y - 26, this.t('hud.sinGauge') + ' ' + Math.floor(this.sinGauge) + '%', '#f9a'); return; }
-    this.sinGauge = 0; p.transformT = (tf.dur || 15) * (c.awakened ? 1.4 : 1); this.recalc(); this.announce((tf.name?.[this.lang] || tf.name?.en || 'Transformation'), '#ff5a8a'); this.fx('shadow/dark-explosion', p.x, p.y); this.shake(0.5, 5); this.hitStop(0.12, 1);
+    this.sinGauge = 0; p.transformT = (tf.dur || 15) * (c.awakened ? 1.4 : 1); this.recalc(); this.announce((tf.name?.[this.lang] || tf.name?.en || 'Transformation'), '#ff5a8a'); this.fx('sin/transform-' + c.sin, p.x, p.y, { seed: hashStr(c.sin) }); this.shake(0.5, 5); this.hitStop(0.12, 1);
   }
   interact(n) { this.emit('interact', n); }
   /** [F] with nothing to interact with: pick up every drop within 140px (loot-all) */
@@ -387,7 +398,7 @@ export class Game {
   updateZones(dt) { for (let i = this.zones.length - 1; i >= 0; i--) { const z = this.zones[i]; z.t -= dt; if (z.t <= 0) { z.onFire?.(); this.zones.splice(i, 1); } } }
   updateDrops(dt) {
     const p = this.player; for (let i = this.drops.length - 1; i >= 0; i--) { const d = this.drops[i]; d.t += dt; if (d.z !== undefined && (d.vy !== 0 || d.z < 0)) { d.vy += 260 * dt; d.z += d.vy * dt; if (d.z >= 0) { d.z = 0; d.vy = d.vy > 40 ? -d.vy * 0.4 : 0; } }
-      if (d.t > 0.4 && !p.dead) { const dist = Math.hypot(p.x - d.x, p.y - d.y); if (dist < 26 && d.base?.type === 'gold' || dist < 16) { if (this.pickup(d)) this.drops.splice(i, 1); } else if (dist < 60 && d.inst.rarity >= 0 && this.char.autoPickup !== false && dist < 34) { d.x += (p.x - d.x) * 4 * dt; d.y += (p.y - d.y) * 4 * dt; } }
+      if (d.t > 0.4 && !p.dead) { const dist = Math.hypot(p.x - d.x, p.y - d.y); if (d.own) { if (dist > 70) d.own = false; } else if (dist < 26 && d.base?.type === 'gold' || dist < 16) { if (this.pickup(d)) this.drops.splice(i, 1); } else if (dist < 60 && d.inst.rarity >= 0 && this.char.autoPickup !== false && dist < 34) { d.x += (p.x - d.x) * 4 * dt; d.y += (p.y - d.y) * 4 * dt; } }
       if (d.t > 300) this.drops.splice(i, 1); }
   }
   updateMisc(dt) {

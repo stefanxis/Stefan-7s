@@ -24,7 +24,7 @@ const CSS = `
 .gm-btn-gold{background:#0a0a0b!important;border:1px solid #e8b83a!important;color:#ffd04a!important}.gm-btn-gold:hover{background:#ffd04a!important;color:#000!important}
 .gm-sec .ds-btn.on,.gm-tabs .ds-btn.on,.gm-row .ds-btn.on{background:#2a2410!important;color:#ffd04a!important;box-shadow:0 0 0 2px #ffd04a,inset 0 0 8px rgba(255,208,74,.35)!important;filter:none;text-shadow:none!important}
 .gm-sec .ds-btn.on:hover,.gm-tabs .ds-btn.on:hover,.gm-row .ds-btn.on:hover{background:#ffd04a!important;color:#000!important}
-.gm-row select{min-width:9.5em}
+.gm-row select{min-width:13em;width:auto!important}.gm-row input[aria-label=search]{flex:1 1 13em;min-width:13em;width:auto!important}
 .gm-list .adm-cmd{display:flex;gap:6px;align-items:center;border-bottom:1px solid #26262b;padding:3px 0}
 @media (max-width:700px){.gm-grid{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));max-height:190px}.gm-card canvas{width:32px;height:32px}.gm-tabs .ds-btn{font-size:.7em;padding:.2em .4em}.gm-num{width:4.6em}}
 `;
@@ -58,13 +58,18 @@ export function installAdminUI(c2) {
     const seg = (opts, cur, on) => { let val = cur; const box = h('div', { class: 'gm-row' }); const draw = () => { box.innerHTML = ''; for (const [v, l] of opts) box.append(h('button', { class: 'ds-btn sm' + (v === val ? ' on' : ''), 'data-v': v, text: l, onclick: () => { val = v; draw(); on?.(v); } })); }; draw(); return { el: box, get: () => val, set: v => { val = v; draw(); } }; };
     const sel = (opts, cur) => { const s = h('select', { class: 'ds-input sm' }); for (const [v, l] of opts) s.append(h('option', { value: v, text: l, selected: v === cur })); s.value = cur; return { el: s, get: () => s.value }; };
     const canvasOf = (src, size = 40) => { const cv = h('canvas', { width: 32, height: 32 }); try { if (src) { const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, src.width, src.height, 0, 0, 32, 32); } } catch (e) { } return cv; };
+    // icons are painted lazily (only when scrolled into view, a few per time slice) so heavy sprite generation never blocks opening a tab
+    const iconQ = []; let iconBusy = false; const iconIO = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { iconIO.unobserve(e.target); iconQ.push(e.target); } if (iconQ.length) pump(); }, { rootMargin: '120px' }) : null;
+    const paintIcon = cv => { const it = cv._it; cv._it = null; if (!it || !cv.isConnected) return; try { const src = it.icon?.(); if (src) { const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 32, 32); x.drawImage(src, 0, 0, src.width, src.height, 0, 0, 32, 32); } } catch (e) { } };
+    const pump = () => { if (iconBusy) return; iconBusy = true; const step = () => { const t0 = performance.now(); while (iconQ.length && performance.now() - t0 < 8) paintIcon(iconQ.shift()); if (iconQ.length) setTimeout(step, 0); else iconBusy = false; }; setTimeout(step, 0); };
+    const lazyIcon = (cv, it) => { cv._it = it; if (iconIO) iconIO.observe(cv); else { iconQ.push(cv); pump(); } };
     // searchable, filterable, lazily rendered icon grid. items: [{id,name,sub,icon:()=>canvas,color,f:{key:value}}]
     const picker = (items, o = {}) => {
       let q = '', pick = null; const filt = {}; const grid = h('div', { class: 'gm-grid', role: 'listbox' }); const label = h('div', { class: 'gm-sel', text: tx('Nothing selected', 'ยังไม่ได้เลือก') });
       const search = h('input', { class: 'ds-input sm', placeholder: tx('Search name / id', 'ค้นหาชื่อ / รหัส'), 'aria-label': 'search', oninput: e => { q = e.target.value.toLowerCase().trim(); draw(); } });
       let shown = [], count = 0; const CH = 48;
       const addChunk = () => { const frag = document.createDocumentFragment(); const more = grid.querySelector('.gm-more'); more?.remove(); const end = Math.min(shown.length, count + CH);
-        for (; count < end; count++) { const it = shown[count]; const cv = canvasOf(it.icon?.()); const c = h('button', { class: 'gm-card' + (pick === it ? ' sel' : ''), 'data-id': it.id, role: 'option', style: { borderColor: it.color || '#3a3a40' }, onclick: () => { pick = it; grid.querySelectorAll('.gm-card.sel').forEach(e => e.classList.remove('sel')); c.classList.add('sel'); label.textContent = it.name + '  [' + it.id + ']  ' + (it.sub || ''); o.onPick?.(it); } }, cv, h('b', { text: it.name }), h('small', { text: it.sub || '' })); frag.append(c); }
+        for (; count < end; count++) { const it = shown[count]; const cv = canvasOf(null); lazyIcon(cv, it); const c = h('button', { class: 'gm-card' + (pick === it ? ' sel' : ''), 'data-id': it.id, role: 'option', style: { borderColor: it.color || '#3a3a40' }, onclick: () => { pick = it; grid.querySelectorAll('.gm-card.sel').forEach(e => e.classList.remove('sel')); c.classList.add('sel'); label.textContent = it.name + '  [' + it.id + ']  ' + (it.sub || ''); o.onPick?.(it); } }, cv, h('b', { text: it.name }), h('small', { text: it.sub || '' })); frag.append(c); }
         grid.append(frag); if (count < shown.length) grid.append(h('div', { class: 'gm-more', text: `${count}/${shown.length} - scroll for more` })); };
       const draw = () => { shown = items.filter(it => (!q || it.name.toLowerCase().includes(q) || it.id.toLowerCase().includes(q) || (it.sub || '').toLowerCase().includes(q)) && Object.entries(filt).every(([k, v]) => v === '*' || String(it.f?.[k]) === v)); grid.innerHTML = ''; count = 0; grid.scrollTop = 0; if (!shown.length) grid.append(h('div', { class: 'gm-more', text: tx('No results', 'ไม่พบ') })); else addChunk(); };
       grid.addEventListener('scroll', () => { if (count < shown.length && grid.scrollTop + grid.clientHeight > grid.scrollHeight - 60) addChunk(); });
@@ -78,7 +83,7 @@ export function installAdminUI(c2) {
     const itemList = () => data.ITEMS.map(b => ({ id: b.id, name: nm(b.name), sub: `${b.type} L${b.lvl || 1} T${tierOf(b)}`, color: RCOL[b.rarity | 0], icon: () => A.icon(b, { rarity: b.rarity }, 32), f: { type: b.type, rarity: String(b.rarity | 0), tier: String(tierOf(b)) }, d: b }));
     const types = [...new Set(data.ITEMS.map(i => i.type))].sort(); const tiers = [...new Set(data.ITEMS.map(tierOf))].sort((a, b) => a - b);
     const monList = () => data.MONSTERS.map(m => ({ id: m.id, name: nm(m.name), sub: `Lv${m.lvl} ${m.rank}`, color: m.rank === 'normal' ? '#3a3a40' : '#ffd04a', icon: () => A.monsterPortrait(m, 32), f: { rank: m.rank, biome: m.biome }, d: m }));
-    const bossList = () => data.BOSSES.map(m => ({ id: m.id, name: nm(m.name), sub: `Lv${m.lvl} boss`, color: '#ff4d6a', icon: () => A.monsterPortrait(m, 32), f: { biome: m.biome }, d: m }));
+    const bossList = () => data.BOSSES.map(m => ({ id: m.id, name: nm(m.name), sub: `Lv${m.lvl} boss`, color: '#ff4d6a', icon: () => uiIcon('skull', 32, '#ff4d6a'), f: { biome: m.biome }, d: m }));
     const mapList = kinds => data.MAPS.filter(m => !kinds || kinds.includes(m.kind)).map(m => ({ id: m.id, name: nm(m.name), sub: `${m.kind} Lv${[].concat(m.lvl).join('-')}${m.waypoint ? ' WP' : ''}`, color: m.kind === 'dungeon' ? '#c46cff' : m.kind === 'city' ? '#ffd04a' : '#4a7a40', icon: () => mapThumb(m), f: { kind: m.kind, biome: m.biome }, d: m }));
     const biomes = [...new Set(data.MAPS.map(m => m.biome))].sort();
     const need1 = (p, what) => { const it = p.get(); if (!it) { ui.toast(tx('Select ' + what + ' first', 'เลือก' + what + 'ก่อน'), 'bad'); return null; } return it; };

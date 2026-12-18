@@ -32,7 +32,7 @@ export const ICONS = {
   house: f('M12 3l10 9h-3v9h-5v-6h-4v6H5v-9H2z'), link: s('M3 12a4 4 0 0 1 4-4h5M21 12a4 4 0 0 1-4 4h-5M8 12h8', 2.4),
   crown: f('M2 18l1-11 5 5 4-8 4 8 5-5 1 11zM3 20h18v2H3z'), cloud: f('M7 19a5 5 0 0 1 0-10 6 6 0 0 1 11 1.5A4.2 4.2 0 0 1 17.5 19z'),
   gate: f('M2 4h20v3H2zM5 9h14v2H5zM6 7h2v15H6zM16 7h2v15h-2zM11 7h2v4h-2z'),
-  disk: f('M3 3h15l3 3v15H3zM7 3v6h10V3zM7 14h10v7H7z', 'evenodd'),
+  disk: f('M3 3h15l3 3v15H3zM7 5h10v4H7zM13 6h2.500v2H13zM6 13h12v6H6zM8 15h8v1.500H8z', 'evenodd'),
   bag: f('M9 2h6l1.2 3H7.8zM6 7h12l2 14H4zM9.5 12h5v2.4h-5z', 'evenodd'),
   map: f('M2 5l6-2 8 2 6-2v16l-6 2-8-2-6 2zM7.5 5v14h1.6V5zM14.9 5.5v14h1.6v-14z', 'evenodd'),
   scroll: f('M5 2h14v20H5zM8 6h8v2H8zM8 10h8v2H8zM8 14h5v2H8z', 'evenodd'),
@@ -75,6 +75,11 @@ export const GLYPH = {
   '🗑': 'trash', '⌂': 'house', '🤝': 'link', '♛': 'crown', '☁': 'cloud', '⛩': 'gate', '💾': 'disk', '🎒': 'bag', '🗺': 'map', '📜': 'scroll', '📖': 'book', '⚒': 'hammers',
   '🛡': 'shield', '☷': 'grid', '☰': 'menu', '✎': 'pen', '⛔': 'ban', '∞': 'inf',
 };
+// ASCII icon tokens (":lock:" ...) are what source strings use instead of literal emoji; installGlyphIcons turns them (and any stray emoji) into mask icons.
+for (const n of ['dagger', 'trophy', 'lock', 'flame', 'link', 'trash', 'disk', 'bag', 'map', 'scroll', 'book', 'shield', 'ban', 'gate', 'swords', 'skull', 'warn', 'hammers', 'cloud', 'check', 'cross']) GLYPH[':' + n + ':'] = n;
+/** plain-text fallback for sinks that cannot hold an icon element (title / aria-label / placeholder / <option> / canvas text): pictographs and icon tokens are dropped */
+const PICT = /(?::[a-z]+:|[\u{1F000}-\u{1FAFF}\u2600-\u26FF\u2700-\u27BF\u2B50\u2B55\u231A-\u23FF]\uFE0F?)/gu;
+export const stripEmoji = (t) => (typeof t === 'string' && t ? t.replace(PICT, (m) => (m[0] === ':' && !GLYPH[m] ? m : '')).replace(/\s{2,}/g, ' ').trim() : t);
 const TINT = { coin: '#ffd04a', star: '#ffd04a', starO: '#ffd04a', spark: '#ffd04a', sparkO: '#ffd04a', gem: '#ffd04a', gemO: '#ffd04a', trophy: '#ffd04a', crown: '#ffd04a', check: '#ffd04a', flame: '#ffb02e', warn: '#ffd04a', lock: '#d8d2c0' };
 const cache = {};
 export function iconCanvas(name, size = 48, color = '#fff') {

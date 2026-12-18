@@ -44,6 +44,15 @@ function statusVfx(g, e, id, dt, s) {
   if (id === 'stun') { const a = g.time * 6; g.fxm.burst({ x: e.x + Math.cos(a) * 7, y: e.y - h - 4 + Math.sin(a) * 2, n: 1, speed: 2, el: v[0], shape: v[1], life: .3 }); return; }
   g.fxm.burst({ x: e.x, y: e.y - h * 0.5, n: 2, speed: 10, up: Math.abs(v[2]) + 10, rx: w * 3, ry: h, el: v[0], shape: v[1], life: .7, size: 3, glow: .8 });
 }
+/** %-max-HP DoT limits: bosses take at most 0.25% maxHP per tick and 3% per 5 s window; elites/champions 1% per tick; normal monsters and the player are uncapped. */
+export const DOT_CAP = { boss: { tick: 0.0025, win: 0.03, winT: 5 }, elite: { tick: 0.01 } };
+function dotCap(g, e, amt) {
+  if (e === g.player || !e.maxHp) return amt;
+  const c = e.boss ? DOT_CAP.boss : (e.rank && e.rank !== 'normal') ? DOT_CAP.elite : null; if (!c) return amt;
+  amt = Math.min(amt, Math.max(1, Math.round(e.maxHp * c.tick)));
+  if (c.win) { const w = e._dotWin && g.time - e._dotWin.t0 < c.winT ? e._dotWin : (e._dotWin = { t0: g.time || 0, sum: 0 }); const room = Math.max(0, Math.round(e.maxHp * c.win) - w.sum); amt = Math.min(amt, Math.max(1, room)); if (room <= 0) amt = 1; w.sum += amt; }
+  return amt;
+}
 export function tickStatus(g, e, dt) {
   if (!e.status) return;
   if (e.ccDRt > 0) { e.ccDRt -= dt; if (e.ccDRt <= 0) e.ccDR = 0; }
@@ -51,7 +60,7 @@ export function tickStatus(g, e, dt) {
     const s = e.status[id], d = STATUS_DEF[id]; s.t -= dt;
     statusVfx(g, e, id, dt, s);
     if (d.dps) { s.tick += dt; if (s.tick >= 0.5) { s.tick = 0; const base = (e.maxHp || e.stats?.hp || 100) * d.dps * s.power * 0.5 + 1 + (s.src?.stats?.atk || 5) * 0.3;
-      dealRaw(g, e, Math.max(1, Math.round(base)), d.color, { dot: true, src: s.src }); } }
+      dealRaw(g, e, dotCap(g, e, Math.max(1, Math.round(base))), d.color, { dot: true, src: s.src }); } }
     if (id === 'silence' && e !== g.player && e.state === 'windup' && e.curAi && (e.curAi.zone || e.curAi.proj || e.curAi.beam || e.curAi.self)) interrupt(g, e, { silence: true });
     if (id === 'devoured' && d.dps && s.tick === 0 && s.src === g.player) g.healPlayer?.(Math.max(1, Math.round((e.maxHp || 100) * 0.01)));
     if (s.t <= 0) delete e.status[id];

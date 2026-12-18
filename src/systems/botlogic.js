@@ -171,7 +171,7 @@ export function pickBubble(kind, a, rnd, lang) {
   return { text: (b[lang] || b.en).replace('%L', a.lvl), emote: EMOTES[kind] || '', key };
 }
 /** each bot talks mostly in one language (stable per id) so Thai and English both show up in a crowd */
-export const botLang = (a, gameLang) => (hashStr('lang' + a.id) % 100 < 70 ? gameLang : (gameLang === 'th' ? 'en' : 'th'));
+export const botLang = (a, gameLang) => (gameLang === 'en' ? 'en' : 'th'); // bots always speak the UI language (no random language mixing)
 
 // ---- human-like imperfections --------------------------------------------------------------------------------------
 /** stable per-bot human traits (hash of the id): reaction time, miss chance, hesitation, AFK, potion threshold, dodge skill, typing speed */
@@ -235,12 +235,12 @@ export function chatIntent(text) {
   if (RX.yes.test(t)) return 'yes'; if (RX.no.test(t)) return 'no'; return RX.q.test(t) ? 'question' : 'other';
 }
 /** a bot's answer to a typed chat line. ctx: {pending: 'party'|'trade'|null (the bot asked the player something)}. Returns null when the bot ignores it
- *  (humans do), else {text, intent, action: 'joinParty'|'openTrade'|null, delay}. Reply language follows the player's text 85% of the time. */
+ *  (humans do), else {text, intent, action: 'joinParty'|'openTrade'|null, delay}. Reply language follows the player's text (Thai script -> th, latin -> en, else UI language). */
 export function chatReply(text, a, rnd, gameLang, ctx = {}) {
   const tr = humanTraits(a), intent = chatIntent(text); if (intent === 'none') return null;
   const direct = ['gm', 'party', 'trade', 'thanks', 'greet', 'help', 'yes', 'no', 'bye'].includes(intent) || !!ctx.pending;
   if (rnd() > (direct ? Math.min(1, tr.chatty + 0.3) : tr.chatty * 0.6)) return null;
-  const lang = rnd() < 0.85 ? (isThai(text) ? 'th' : 'en') : botLang(a, gameLang); let key = intent, action = null;
+  const lang = isThai(text) ? 'th' : /[a-z]/i.test(text) ? 'en' : botLang(a, gameLang); let key = intent, action = null;
   const p = a.pers || {};
   if (ctx.pending && (intent === 'yes' || intent === 'no')) { key = (ctx.pending === 'party' ? 'party' : 'trade') + (intent === 'yes' ? 'Yes' : 'No'); action = intent === 'yes' ? (ctx.pending === 'party' ? 'joinParty' : 'openTrade') : null; }
   else if (intent === 'party') { const ok = rnd() < 0.35 + (p.social ?? 0.5) * 0.55 - (p.prudence ?? 0.5) * 0.1; key = ok ? 'partyYes' : 'partyNo'; action = ok ? 'joinParty' : null; }

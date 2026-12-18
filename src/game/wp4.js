@@ -16,7 +16,7 @@ export function installWP4(Game) {
   const nm = (g, o) => (o && (o[g.lang] || o.en)) || '';
   const env = g => { const def = g.mapDef || {}; let events = []; try { events = (g.sim?.activeEvents?.(def.id) || []).map(e => e.type); } catch (e) { } return { biome: def.biome, map: def.id, kind: def.kind, events }; };
   dropEnv.get = () => { const g = window.__g; return g && g.mapDef ? env(g) : {}; };
-  const feed = (g, ev) => { if (!g.qs) return; const r = g.qs.event(ev); for (const id of r.completed || []) { g.announce(g.t('ui.questDone') + ': ' + nm(g, g.qs.def(id)?.name), '#9f9'); g.fx('ui/quest-complete', g.player.x, g.player.y - 20); } for (const id of r.achievements || []) { const a = D().ACHIEVEMENTS.find(x => x.id === id); g.ui.toast('🏆 ' + nm(g, a?.name)); } if (r.completed?.length) g.ui.refreshAll(); return r; };
+  const feed = (g, ev) => { if (!g.qs) return; const r = g.qs.event(ev); for (const id of r.completed || []) { g.announce(g.t('ui.questDone') + ': ' + nm(g, g.qs.def(id)?.name), '#9f9'); g.fx('ui/quest-complete', g.player.x, g.player.y - 20); } for (const id of r.achievements || []) { const a = D().ACHIEVEMENTS.find(x => x.id === id); g.ui.toast(':trophy: ' + nm(g, a?.name)); } if (r.completed?.length) g.ui.refreshAll(); return r; };
   P.wpFeed = function (ev) { return feed(this, ev); };
   const give = (g, id, qty, x, y) => { const b = D().ITEM_BY_ID[id]; if (!b) return; const inst = isEquipType(b.type) ? rollItem(id, g.rnd, { lvl: g.char.lvl, data: D() }) : makeInstance(id, qty); if (!isEquipType(b.type)) { inst.uid = 'w' + g.rnd.int(0, 2 ** 30).toString(36); inst.lvl = b.lvl || 1; inst.rarity = b.rarity | 0; } g.dropItem(inst, x + (g.rnd() - 0.5) * 24, y + (g.rnd() - 0.5) * 12); return inst; };
   /** grant a reward descriptor {gold, items:[{id,qty}], arena, hunter, titles}: gold/items go straight into the bag (overflow drops at feet). */
@@ -126,7 +126,7 @@ export function installWP4(Game) {
 
   // ---------------- listeners ----------------
   const hook = g => {
-    g.on('map', ev => { g.qs.curMap = ev.id; if (!g._wp4Login) { g._wp4Login = true; let tries = 0; const poll = () => { try { if (g.state !== 'play' || !g.char) return; if ((g.ui.open.length && tries++ < 90) || g.mapDef?.kind === 'dungeon' || g.arena || g.run || (g.boss && !g.boss.dead) || g.inCombat?.()) { setTimeout(poll, 2000); return; } const st = R.loginStatus(meta(g), nowMs(g), g.char.lvl); if (st.canClaim || st.tampered) g.ui.show('login'); } catch (e) { } }; setTimeout(poll, 1600); } });
+    g.on('map', ev => { g.qs.curMap = ev.id; if (!g._wp4Login) { g._wp4Login = true; let tries = 0; const poll = () => { try { if (g.state !== 'play' || !g.char) return; if (g.char.flags?.tutorial === 'pending' || (g.ui.open.length && tries++ < 90) || g.mapDef?.kind === 'dungeon' || g.arena || g.run || (g.boss && !g.boss.dead) || g.inCombat?.()) { setTimeout(poll, 2000); return; } const st = R.loginStatus(meta(g), nowMs(g), g.char.lvl); if (st.canClaim || st.tampered) g.ui.show('login'); } catch (e) { } }; setTimeout(poll, 1600); } });
     g.on('arenaEnd', ev => { const me = meta(g); const n = R.arenaTokens(ev.mode, ev.win, ev.wave, 1, g.char.lvl); R.applyRewardMeta(me, { arena: n }); g.ui.toast('◈ ' + g.t('wp.arenaTokens') + ' +' + n, 'good'); if (ev.win) feed(g, { type: 'arena_win', target: ev.mode }); });
     g.on('enhance', () => feed(g, { type: 'enhance', target: '*' }));
     g.on('use', ev => feed(g, { type: 'use', target: ev.id }));

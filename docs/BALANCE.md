@@ -38,3 +38,8 @@ Demiurge HP 714,895 -> 1,930,218. Boss median TTK by level now rises with progre
 
 ## Early game (Lv1-10)
 `powerMul` is 0% at Lv1 and 31% at Lv10; mana regen at Lv1 changes by -0.3..+0.05/s. Hits-to-kill on a Forest Wolf (Lv3) at Lv1/5/10 are identical for all six classes before/after; hit damage differs by at most -7% (mage Lv10) / +4% (archer Lv10).
+
+## Status DoT cap and transformation scaling (QA4-C fixes)
+- **%-max-HP DoT (burn/poison/bleed/devoured).** A 3 s bleed used to remove ~12.5% of *every* target's max HP, bosses included. `combat.js` `DOT_CAP` now limits a tick (0.5 s) to 0.25% of max HP for bosses (plus 3% per rolling 5 s window) and 1% for elites/champions; normal monsters and the player are unchanged. A 3 s bleed on a boss now costs <= 3% (was 12.5%), on an elite ~6%, on a normal monster still ~12.5%.
+- **Boss TTK table above is unchanged** (re-run `node tools/build-sim.mjs --boss`: median 225 s at Lv100 Demiurge; the sim models direct damage only, so the DoT cap removes an unmodelled shortcut rather than moving the table).
+- **Sin transformations** are bounded buffs (`applyTransformBonus` in `game.js`): atk/matk x1.30-1.40 (data value as percent, min 30%), def/mdef x(1 + 2v%), max HP x(1 + v/1000) (Gluttony x1.6, was x600), other stats add their data value. Test `tests/fixc.test.js` asserts every sin/class/level stays within x1.8.

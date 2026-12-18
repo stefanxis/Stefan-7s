@@ -2,6 +2,7 @@
 // every id maps onto element-aware builders in kit.js. Unknown ids fall back to an element-flavoured impact.
 import * as K from './kit.js';
 import { Fx } from './engine.js';
+import { transformFx } from './transform.js';
 
 const CAT_EL = { fire: 'fire', ice: 'ice', lightning: 'lightning', holy: 'holy', shadow: 'dark', arcane: 'arcane', nature: 'nature', explosions: 'fire', melee: 'physical', impacts: 'physical', moves: null, status: null, projectiles: 'physical', scifi: 'arcane', spawn: 'dark', pickups: 'gold', ui: 'gold', transitions: 'arcane' };
 const NAME_EL = [[/fire|flame|meteor|magma|inferno|blaze|burn/, 'fire'], [/ice|frost|snow|blizzard|icicle|freeze/, 'ice'], [/lightning|thunder|zap|spark|storm|chain|ball-lightning/, 'lightning'], [/poison|toxic|acid|spore|venom/, 'poison'], [/holy|smite|divine|bless|heal|resurrect|feather|sun/, 'holy'], [/shadow|dark|void|curse|hex|soul|necro|skull|eclipse|black-hole|hands|tendril|life-steal/, 'dark'], [/arcane|mana|rune|magic|spell|star|time|blink|orb/, 'arcane'], [/earth|boulder|stomp|stone|rock|ground-pound|quake/, 'earth'], [/tornado|leaf|wind|gust|vine/, 'wind'], [/rage|blood/, 'blood'], [/haste/, 'wind']];
@@ -9,6 +10,7 @@ const pick = (id, o) => { if (o.el) return o.el; const [cat, name] = id.split('/
 const radiusOf = (o, d) => o.radius || o.r || d;
 
 const RULES = [
+  [/^transform-/, (m, o) => transformFx(m, { ...o, sin: o.__id.split('transform-')[1] })],
   [/hit-spark|hit-flash|crit-hit|blunt-hit|impact-frame|zap-hit|acid-splash|ice-shatter/, (m, o, el) => K.hit(m, { ...o, el: /crit/.test(o.__id) ? 'physical' : (el === 'physical' ? 'physical' : el), crit: /crit/.test(o.__id), power: 1 })],
   [/shield-block|parry/, (m, o) => K.guard(m, o)],
   [/sword-slash|double-slash|spin-slash|heavy-cleave|scythe|claw|dagger|uppercut|hammer|spear-sweep|dash-strike/, (m, o, el) => K.slash(m, { ...o, el, r: radiusOf(o, /cleave|hammer|scythe/.test(o.__id) ? 54 : 42), arc: /spin/.test(o.__id) ? 6.2 : /double|claw|dagger/.test(o.__id) ? 1.4 : /cleave|scythe/.test(o.__id) ? 2.4 : 1.9, hits: /double|dagger/.test(o.__id) ? 2 : 1, variant: o.seed })],

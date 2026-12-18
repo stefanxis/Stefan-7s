@@ -17,7 +17,7 @@ export function installDungeonUI(ui) {
   // ---------------- Dungeon Entry ----------------
   let sel = { mode: 'normal', diff: 'normal', mods: [] };
   ui.register('dungeonEntry', { title: 'win.dungeonEntry', w: 640, pause: true, build(body, _, arg) {
-    body.style.cssText += ';max-height:76vh;overflow-y:auto'; if (!arg || !arg.map) { body.append(h('p', { class: 'dim', text: T('entry.none') })); return () => { }; } const def = getGameData().MAP_BY_ID[arg.map]; const f = g.char.flags || {}; sel = { ...sel, mods: [] };
+    body.style.cssText += ';max-height:calc(76 * var(--uvh));overflow-y:auto'; if (!arg || !arg.map) { body.append(h('p', { class: 'dim', text: T('entry.none') })); return () => { }; } const def = getGameData().MAP_BY_ID[arg.map]; const f = g.char.flags || {}; sel = { ...sel, mods: [] };
     const render = () => {
       body.innerHTML = ''; const lvl = g.char.lvl; const run = DG.buildRun({ mapId: def.id, mode: sel.mode, diff: sel.diff, mods: sel.mods, season: g.ladderSeason?.() || 0 }, def), v = DG.validateRun(run, def, lvl);
       const boss = def.boss && getGameData().BOSS_BY_ID[def.boss]; const hz = HAZARDS[def.hazard];
@@ -44,7 +44,7 @@ export function installDungeonUI(ui) {
 
   // ---------------- results ----------------
   ui.register('bossResult', { title: 'win.bossResult', w: 540, build(body, _, r) {
-    body.style.cssText += ';max-height:76vh;overflow-y:auto'; if (!r) { body.append(h('p', { class: 'dim', text: T('board.noRecord') })); return () => { }; } const gc = BR.GRADE_COLOR[r.grade];
+    body.style.cssText += ';max-height:calc(76 * var(--uvh));overflow-y:auto'; if (!r) { body.append(h('p', { class: 'dim', text: T('board.noRecord') })); return () => { }; } const gc = BR.GRADE_COLOR[r.grade];
     body.append(h('h3', { text: N(r.bossName) }), h('div', { class: 'ds-meter', style: { color: gc, fontSize: '22px' }, text: `${T('res.grade')} ${r.grade} · ${T('res.score')} ${r.score}` }),
       h('p', { text: `${T('res.time')} ${fmt(r.time)} (${T('res.par')} ${fmt(r.par)}) · ${T('res.speed')} ${r.parts.speed} · ${T('res.surv')} ${r.parts.surv} · ${T('res.mech')} ${r.parts.mech}` }),
       h('p', { class: 'dim', text: `${T('res.taken')} ${r.taken} · ${T('res.perfect')} ${r.perfect} · ${T('res.parts')} ${r.partsBroken}${r.noHit ? ' · ' + T('res.noHit') : ''}` }));
@@ -65,7 +65,7 @@ export function installDungeonUI(ui) {
   // ---------------- Boss challenge ----------------
   let cs = { tier: 0, boss: null, mode: 'replay', random: false, noPotion: false, noSin: false };
   ui.register('bossChallenge', { title: 'win.bossChallenge', w: 700, build(body) {
-    body.style.cssText += ';max-height:76vh;overflow-y:auto'; const D = getGameData(), book = g.char.flags.bossRecords || {}, cb = g.char.flags.challengeRecords || {};
+    body.style.cssText += ';max-height:calc(76 * var(--uvh));overflow-y:auto'; const D = getGameData(), book = g.char.flags.bossRecords || {}, cb = g.char.flags.challengeRecords || {};
     const render = () => {
       body.innerHTML = ''; const list = (D.BOSSES || []).filter(b => !b.unique || book[b.id]).sort((a, b) => a.lvl - b.lvl); if (!list.length) { body.append(h('p', { class: 'dim', text: T('board.noRecord') })); return; } if (!cs.boss || !list.find(b => b.id === cs.boss)) cs.boss = (list.find(b => book[b.id]) || list[0]).id;
       const bd = D.BOSS_BY_ID[cs.boss], rec = book[cs.boss]; body.append(h('p', { class: 'dim', text: T('bc.anti') + ' ' + T('bc.replayLeft', { n: Math.max(0, 5 - g.dailyReplays()) }) }));
@@ -87,7 +87,7 @@ export function installDungeonUI(ui) {
   // ---------------- Leaderboards ----------------
   let bt = { kind: 'arena', val: null };
   ui.register('boards', { title: 'win.boards', w: 640, build(body) {
-    body.style.cssText += ';max-height:76vh;overflow-y:auto'; const render = () => {
+    body.style.cssText += ';max-height:calc(76 * var(--uvh));overflow-y:auto'; const render = () => {
       body.innerHTML = ''; const c = g.char, f = c.flags || {}, day = g.ladderDay(), season = LD.seasonOf(day), dis = LD.dayInSeason(day), D = getGameData();
       const kinds = ['arena', 'class', 'sin', 'power', 'damage', 'boss', 'endless']; body.append(h('div', { class: 'ds-row', style: { flexWrap: 'wrap' } }, ...kinds.map(k => h('button', { class: 'ds-btn sm' + (bt.kind === k ? ' on' : ''), id: 'bd-' + k, text: T('board.' + k), onclick: () => { bt = { kind: k, val: null }; render(); } }))));
       let rows = [], unit = '', sub = null; const p = g.player; const me = (v, extra) => ({ name: c.name, value: v, ...extra });

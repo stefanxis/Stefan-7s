@@ -12,7 +12,7 @@ export const C2_CSS = `
 .c2-pane{background:linear-gradient(180deg,#1b1b1b,#131313);border:2px solid #4a3a2a;box-shadow:inset 0 0 0 1px #000,inset 0 0 0 2px #6a553040;padding:6px 8px;border-radius:3px;min-width:0}
 .c2-pane>.c2-h{margin:-6px -8px 6px;padding:4px 8px;background:linear-gradient(180deg,#2c2c2c,#1d1d1d);border-bottom:2px solid #4a3a2a;color:#ffe0a0;font-weight:700;font-size:.82em;letter-spacing:.05em;text-align:center;text-transform:uppercase}
 .c2-card{display:flex;gap:8px;align-items:flex-start;background:#121212;border:2px solid #3b3b3b;border-radius:3px;padding:6px}.c2-card.hot{border-color:#c9a24a;background:#1e1810}.c2-card.rare{border-color:#4a90ff}.c2-card .grow{min-width:0}
-.c2-card b.t{color:#ffe0a0}.c2-card .tg{font-size:.82em;font-weight:700}.c2-card small,.c2-dim{color:#a99fb6;font-size:.82em}.c2-ic{width:48px;height:48px;flex:none;background:#0b0b0b;border:2px solid #4a90ff;image-rendering:pixelated;display:flex;align-items:center;justify-content:center}
+.c2-card b.t{color:#ffe0a0}.c2-card .tg{font-size:.82em;font-weight:700}.c2-card small,.c2-dim{color:#c2bba8;font-size:.82em}.c2-ic{width:48px;height:48px;flex:none;background:#0b0b0b;border:2px solid #4a90ff;image-rendering:pixelated;display:flex;align-items:center;justify-content:center}
 .c2-ic canvas{width:44px;height:44px;image-rendering:pixelated}
 .c2-foot{margin-top:8px;padding:6px 8px;text-align:center;background:#0f0f0f;border:2px solid #4a3a2a;color:#ffd890;font-weight:700;font-size:.85em}
 .c2-stat{display:flex;gap:6px;align-items:center;font-size:.86em;margin:3px 0}.c2-stat i{font-style:normal;width:1.4em;text-align:center}
@@ -26,7 +26,7 @@ export const C2_CSS = `
 @media (max-width:700px){.ds-title{font-size:.72em!important}.set-row{flex-wrap:wrap}.set-seg{justify-content:flex-start}.attr-grid,.stat-grid{grid-template-columns:1fr!important}.ds-window .attr-row{flex-wrap:wrap}.c2-grid.c3{grid-template-columns:1fr!important}.c2-grid.c2c{grid-template-columns:1fr!important}}
 `;
 
-const TITLE_OF = { hunter: 'hunter', dungeonEntry: 'dungeonEntry', bossChallenge: 'bossChallenge', world: 'world', mercenary: 'mercenary', merccmd: 'merccmd', ascension: 'ascension', guild: 'guild', arena: 'arena', ladder: 'ladder', quests: 'quests', codex: 'codex', menu: 'menu', death: 'death', admin: 'admin', settings: 'settings' };
+const TITLE_OF = { hunter: 'hunter', dungeonEntry: 'dungeonEntry', bossChallenge: 'bossChallenge', world: 'world', mercenary: 'mercenary', merccmd: 'merccmd', ascension: 'ascension', guild: 'guild', arena: 'arena', ladder: 'ladder', quests: 'quests', codex: 'codex', death: 'death', admin: 'admin', settings: 'settings' };
 
 export function installConcept2(ui) {
   const g = ui.g; wrapC2I18n(g);

@@ -151,7 +151,7 @@ export function installPresentation(g, ui) {
         b.addEventListener('click', () => { if (armed) { g.hud.dropOn(i, armed); armed = null; } else if (e) g.hud.setHotbar(P.hotbarClear(c().hotbar, i)); });
         b.addEventListener('dragstart', ev => dragData(ev, { src: 'hotbar', i })); b.addEventListener('dragover', ev => { ev.preventDefault(); b.classList.add('dropt'); }); b.addEventListener('dragleave', () => b.classList.remove('dropt'));
         b.addEventListener('drop', ev => { ev.preventDefault(); b.classList.remove('dropt'); const pl = readDrag(ev); if (pl) g.hud.dropOn(i, pl); }); hb.append(b); });
-      const trash = h('button', { class: 'ds-btn sm', text: '🗑', title: ui.t('p6.trash'), 'aria-label': ui.t('p6.trash') }); trash.addEventListener('dragover', ev => { ev.preventDefault(); trash.classList.add('dropt'); }); trash.addEventListener('dragleave', () => trash.classList.remove('dropt'));
+      const trash = h('button', { class: 'ds-btn sm', text: ':trash:', title: ui.t('p6.trash'), 'aria-label': ui.t('p6.trash') }); trash.addEventListener('dragover', ev => { ev.preventDefault(); trash.classList.add('dropt'); }); trash.addEventListener('dragleave', () => trash.classList.remove('dropt'));
       trash.addEventListener('drop', ev => { ev.preventDefault(); const pl = readDrag(ev); if (pl && pl.src === 'hotbar') g.hud.setHotbar(P.hotbarClear(c().hotbar, pl.i)); });
       body.append(h('h4', { text: ui.t('p6.hotbarEdit') }), h('p', { class: 'hint', text: ui.t('p6.dragHelp') }), h('div', { class: 'ds-row' }, hb, trash));
       const src = (e, label, tip) => { const on = armed && armed.id === e.id && armed.uid === e.uid; const b = h('button', { class: 'ds-slot hb' + (on ? ' sel' : ''), draggable: 'true', title: label, 'aria-label': label, 'data-src': e.src, 'data-id': e.id }, iconCv(e.src === 'skill' ? { t: 'skill', id: e.id } : { t: 'item', id: e.id, uid: e.uid }, 32)); b.addEventListener('dragstart', ev => dragData(ev, e)); b.addEventListener('click', () => { armed = on ? null : e; render(); }); if (tip) ui.tipOn(b, tip); return b; };
@@ -174,6 +174,10 @@ export function installPresentation(g, ui) {
   // ---- wiring ----
   const as0 = g.applySettings.bind(g);
   g.applySettings = () => { as0(); const cdKey = (g.settings.charDetail || 'high') + '|' + g.settings.quality; if (g._cdApplied !== cdKey) { g._cdApplied = cdKey; g._stickyStd = false; try { resize(); } catch (e) { } } g.input.keys = P.mergeKeys(g.input.keys); P.ensureDefaults(g.settings); applyCB(); document.body.classList.toggle('no-vivid', g.settings.vivid === false); applyHud(); g.lootRev++; g.hud.cache = {}; };
+  // ---- UI scale: Auto (from the viewport) or 100/125/150/200%. The effective factor lives in settings.uiScale (CSS zoom on #ui-layer) ----
+  const applyScale0 = g.applySettings.bind(g);
+  g.applySettings = function () { g.settings.uiScale = P.resolveUiScale(g.settings, innerWidth, innerHeight); const r = applyScale0(); try { ui.layoutWindows(); g.pres.applyHud?.(); } catch (e) { } return r; };
+  let rzT = 0; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { const z = P.resolveUiScale(g.settings, innerWidth, innerHeight); if (z !== g.settings.uiScale) { g.settings.uiScale = z; ui.layer.style.setProperty('--ui-scale', z); try { ui.layoutWindows(); } catch (e) { } } }, 120); });
   g.settingsPreset = id => { P.applySettingsPreset(g.settings, id); g.applySettings(); save(); ui.refreshAll(); };
   wireDrag(); installSettingsUI(ui, { setEditing, applyHud, save }); g.applySettings();
 }

@@ -129,7 +129,7 @@ export function updateMonster(g, m, dt) {
   const d = Math.hypot(T.x - m.x, T.y - m.y); if (m.state === 'idle' && m.move) m.move = null;
   const ai = m.move || (m.doppel ? doppelAi(g, m, d) : sizedAi(m, ATK_BY_AI[m.def.ai] || ATK_BY_AI.melee));
   const aggroR = (m.def.aggro || 120) * (m.rank === 'normal' ? 1 : 1.3);
-  const sees = d < aggroR && hasLOS(g.map, m.x, m.y, T.x, T.y) && !T.dead && !g.safe;
+  const sees = d < (m.aggro && (m.def.ai === 'caster' || m.def.ai === 'ranged') ? Math.max(aggroR, ai.range) : aggroR) && hasLOS(g.map, m.x, m.y, T.x, T.y) && !T.dead && !g.safe;
   if (sees || m.tauntT > 0) m.aggro = true; if (m.aggro && d > aggroR * 2.2 && !m.arena && !m.ally) m.aggro = false;
   if (m.aggro && !m.wasAggro) callForHelp(g, m); m.wasAggro = m.aggro;
   if (m.alphaOf) { const al = m.alphaOf; const near = !al.dead && Math.hypot(al.x - m.x, al.y - m.y) < 120; if (near !== m.alphaBuff) { m.alphaBuff = near; m.stats.atk = (m.baseAtk ??= m.stats.atk) * (near ? 1.15 : 1); } }

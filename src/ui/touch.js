@@ -29,10 +29,14 @@ export function installTouch(g) {
     if (best) { inp.mouse.cx = c.left + (best.x - g.cam.x) * g.scale; inp.mouse.cy = c.top + (best.y - g.cam.y) * g.scale; return; }
     const fx = Math.cos(g.player.facing ?? 0), fy = Math.sin(g.player.facing ?? 0); inp.mouse.cx = c.left + (g.player.x - g.cam.x) * g.scale + fx * 60; inp.mouse.cy = c.top + (g.player.y - g.cam.y) * g.scale + fy * 60; };
   let atk = false, atkTimer = 0;
-  mk('ATK', 12, 232, 76, () => { atk = true; aimNearest(); inp.mouse.left = true; inp.mouse.leftPressed = true; }, () => { atk = false; inp.mouse.left = false; }, true);
-  mk('DASH', 96, 250, 52, () => pressKey(KEY('dodge')), () => releaseKey(KEY('dodge')));
-  mk('USE', 96, 306, 44, () => pressKey(KEY('interact')), () => releaseKey(KEY('interact')));
-  mk('HP', 150, 306, 44, () => pressKey(KEY('potion1')), () => releaseKey(KEY('potion1')));
+  const B = {}; B.ATK = mk('ATK', 12, 232, 76, () => { atk = true; aimNearest(); inp.mouse.left = true; inp.mouse.leftPressed = true; }, () => { atk = false; inp.mouse.left = false; }, true);
+  B.DASH = mk('DASH', 96, 250, 52, () => pressKey(KEY('dodge')), () => releaseKey(KEY('dodge')));
+  B.USE = mk('USE', 96, 306, 44, () => pressKey(KEY('interact')), () => releaseKey(KEY('interact')));
+  B.HP = mk('HP', 150, 306, 44, () => pressKey(KEY('potion1')), () => releaseKey(KEY('potion1')));
+  // short landscape screens (phones turned sideways): keep the pads in the bottom corners, clear of the HUD panels / menu column
+  const POS = { tall: { joy: [14, 110], ATK: [12, 232, 76], DASH: [96, 250, 52], USE: [96, 306, 44], HP: [150, 306, 44] }, short: { joy: [14, 12], ATK: [88, 14, 66], DASH: [158, 14, 46], USE: [100, 88, 42], HP: [158, 66, 42] } };
+  const layout = () => { const P = POS[innerHeight < 500 ? 'short' : 'tall']; base.style.left = P.joy[0] + 'px'; base.style.bottom = P.joy[1] + 'px'; for (const k of ['ATK', 'DASH', 'USE', 'HP']) { const [r, b, sz] = P[k]; Object.assign(B[k].style, { right: r + 'px', bottom: b + 'px', width: sz + 'px', height: sz + 'px' }); } };
+  layout(); addEventListener('resize', layout);
   // while the attack pad is held keep re-aiming at the nearest foe
   const tick = () => { if (atk) { atkTimer++; if (atkTimer % 6 === 0) aimNearest(); } requestAnimationFrame(tick); }; requestAnimationFrame(tick);
   // tap on canvas = aim and attack that spot

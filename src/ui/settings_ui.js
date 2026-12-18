@@ -23,7 +23,7 @@ export function installSettingsUI(ui, hooks = {}) {
     const TABS = {
       general(c) {
         c.append(h('div', { class: 'set-presets' }, h('b', { text: T('p6.setPresets') + ': ' }), ...['lowend', 'default', 'accessibility'].map(id => h('button', { class: 'ds-btn sm', 'data-preset': id, text: T('p6.preset.' + id), title: T('p6.presetTip.' + id), onclick: () => { g.settingsPreset(id); ui.toast(T('p6.presetApplied') + ': ' + T('p6.preset.' + id)); render(); } }))),
-          row('set.lang', sel('lang', [['th', 'ภาษาไทย'], ['en', 'English']])), row('set.uiScale', range('uiScale', 0.8, 1.5, 0.1)), row('set.textScale', range('textScale', 0.8, 1.6, 0.1)), row('set.dmgNums', chk('showDamage')), row('p6.logPanel', chk('logPanel')), row('p6.minimapFog', chk('minimapFog')),
+          row('set.lang', sel('lang', [['th', 'ภาษาไทย'], ['en', 'English']])), row('set.uiScale', h('select', { class: 'ds-input', 'aria-label': 'uiScaleMode', 'data-set': 'uiScaleMode', onchange: e => { S().uiScaleMode = e.target.value; save(); render(); } }, ...P.UI_SCALE_MODES.map(v => h('option', { value: v, selected: String(S().uiScaleMode ?? 'auto') === v, text: v === 'auto' ? tx('Auto', 'อัตโนมัติ') + ' (' + Math.round(S().uiScale * 100) + '%)' : Math.round(+v * 100) + '%' })))), row('set.textScale', range('textScale', 0.8, 1.6, 0.1)), row('set.dmgNums', chk('showDamage')), row('p6.logPanel', chk('logPanel')), row('p6.minimapFog', chk('minimapFog')),
           row('p6.minimapMode', sel('minimapMode', [['full', T('p6.mm.full')], ['local', T('p6.mm.local')]])));
       },
       graphics(c) {
@@ -43,7 +43,7 @@ export function installSettingsUI(ui, hooks = {}) {
           row('p6.cb', seg('colorblind', P.CB_MODES.map(m => [m, T('p6.cb.' + m)]))), row('p6.cbSim', chk('colorblindSim')), h('p', { class: 'set-note', text: T('p6.cbNote') }),
           row('p6.reduceFlash', chk('reducedMotion', () => { S().flashes = S().reducedMotion ? 0 : 1; save(); render(); }), 'p6.reduceFlashNote'),
           row('p6.teleContrast', chk('teleContrast'), 'p6.teleContrastNote'), row('p6.assist', chk('autoTarget'), 'p6.assistNote'),
-          row('set.highContrast', chk('highContrast')), row('set.uiScale', range('uiScale', 0.8, 1.5, 0.1)), row('set.flashes', range('flashes', 0, 1, 0.5)), row('pad.enable', chk('gamepad')), row('pad.rumble', chk('rumble')));
+          row('set.highContrast', chk('highContrast')), row('set.uiScale', h('select', { class: 'ds-input', 'aria-label': 'uiScaleMode', 'data-set': 'uiScaleMode', onchange: e => { S().uiScaleMode = e.target.value; save(); render(); } }, ...P.UI_SCALE_MODES.map(v => h('option', { value: v, selected: String(S().uiScaleMode ?? 'auto') === v, text: v === 'auto' ? tx('Auto', 'อัตโนมัติ') + ' (' + Math.round(S().uiScale * 100) + '%)' : Math.round(+v * 100) + '%' })))), row('set.flashes', range('flashes', 0, 1, 0.5)), row('pad.enable', chk('gamepad')), row('pad.rumble', chk('rumble')));
       },
       lang(c) {
         c.append(h('h4', { class: 'set-h', text: BI('LANGUAGE', 'ภาษา') }), h('div', { class: 'ds-row' }, h('button', { class: 'ds-btn big' + (g.lang === 'en' ? ' on' : ''), 'data-lang': 'en', text: 'English', onclick: () => { S().lang = 'en'; save(); render(); } }), h('button', { class: 'ds-btn big' + (g.lang === 'th' ? ' on' : ''), 'data-lang': 'th', text: 'ภาษาไทย', onclick: () => { S().lang = 'th'; save(); render(); } })),

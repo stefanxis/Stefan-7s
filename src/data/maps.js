@@ -61,6 +61,7 @@ const HAZARD = { city: null, forest: 'thorn-brambles', desert: 'quicksand', snow
 // Map footprints in tiles (TS=16px). OLD_SIZE is the pre-expansion footprint: sizeK = area ratio, used to scale monster counts,
 // hazard caps and respawn pools so density per tile stays the same on the bigger maps. Dungeons are room-driven: DUNGEON_SIZE picks the generator size.
 export const OLD_SIZE = { city: [64, 48], field: [80, 60], dungeon: [64, 64], arena: [48, 48], secret: [40, 40] };
+// dungeon w/h is only the generator's minimum footprint: buildMap grows the grid to the room extents (ignarok_core builds 224x192, hollow_firmament 194x192)
 const SIZE = { city: [160, 120], field: [400, 300], dungeon: [192, 192], arena: [80, 80], secret: [96, 96] };
 export const DUNGEON_SIZE = 'huge';
 const DIRS = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
@@ -121,6 +122,8 @@ for (const m of maps) {
 for (const m of maps) { m.gx = m._g[0]; m.gy = m._g[1]; delete m._parents; delete m._g; } // gx,gy: zone cell on the world grid (drives the world map)
 export const MAPS = maps;
 export const MAP_BY_ID = mkIndex(MAPS);
+/** localized map name for a map id (never the raw id for known maps). lang: 'th' | 'en' */
+export function mapName(id, lang = 'en') { const m = MAP_BY_ID[id]; return m ? (m.name?.[lang] || m.name?.en || id) : (id || ''); }
 export const WORLD_GRAPH = Object.fromEntries(MAPS.map(m => [m.id, m.connections.map(c => c.to)]));
 export const BOSS_MAP = Object.fromEntries(MAPS.filter(m => m.boss).map(m => [m.boss, m.id]));
 

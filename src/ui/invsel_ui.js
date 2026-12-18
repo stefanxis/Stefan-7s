@@ -64,7 +64,7 @@ export function createSelector(opts) {
   };
   const doDrop = () => {
     const t = S.totals(inv(), sel, priceOf); if (!t.count || !g.player) return; const room = Math.max(0, S.MAX_GROUND - (g.drops?.length || 0));
-    const go = () => { const r = S.dropSelected(inv(), sel, { dropFn: (inst, x, y) => g.dropItem(inst, x, y), x: g.player.x, y: g.player.y, room }); ui.toast(T(`Dropped ${r.dropped} items`, `ทิ้ง ${r.dropped} ชิ้น`) + (r.kept ? T(` (${r.kept} kept: ground full)`, ` (เก็บไว้ ${r.kept}: พื้นเต็ม)`) : ''), r.kept ? 'bad' : undefined); ui.refreshAll(); changed(); };
+    const go = () => { const r = S.dropSelected(inv(), sel, { dropFn: (inst, x, y) => g.dropItem(inst, x, y, { own: true }), x: g.player.x, y: g.player.y, room }); ui.toast(T(`Dropped ${r.dropped} items`, `ทิ้ง ${r.dropped} ชิ้น`) + (r.kept ? T(` (${r.kept} kept: ground full)`, ` (เก็บไว้ ${r.kept}: พื้นเต็ม)`) : ''), r.kept ? 'bad' : undefined); ui.refreshAll(); changed(); };
     if (S.needsConfirm(t)) ui.confirm(T('DROP SELECTED on the ground', 'ทิ้งที่เลือกลงพื้น') + `\n${summaryText(t)}\n${lines(t)}\n` + T('Worth', 'มูลค่า') + ` ◈ ${t.value}` + (t.rare ? '\n' + T(`Includes ${t.rare} Rare+ stacks!`, `มีของ Rare+ ${t.rare} ช่อง!`) : ''), go, { danger: true }); else go();
   };
   const footer = () => {

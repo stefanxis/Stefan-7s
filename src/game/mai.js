@@ -177,6 +177,16 @@ export function findCover(g, m, T, maxR = 60, F = frame(g)) {
   }
   return s.cover = best;
 }
+/** no line of sight to the target: a floor spot at casting distance (lo..hi) from which the target is visible, nearest to the monster (cached 1 s) */
+export function findShotSpot(g, m, T, lo, hi) {
+  const s = mst(g, m); if (s.shot && g.time < s.shotT + 1 && Math.hypot(T.x - s.shotFor.x, T.y - s.shotFor.y) < 24) return s.shot;
+  s.shotT = g.time; s.shotFor = { x: T.x, y: T.y }; let best = null, bd = 1e9;
+  for (let k = 0; k < 24; k++) for (const f of [0.5, 0.8, 1]) {
+    const a = k * TAU / 24, r = lo + (hi - lo) * f, x = T.x + Math.cos(a) * r, y = T.y + Math.sin(a) * r;
+    if (blocked(g.map, x, y, m.r) || !hasLOS(g.map, T.x, T.y, x, y)) continue; const d = Math.hypot(x - m.x, y - m.y); if (d < bd) { bd = d; best = { x, y }; }
+  }
+  return s.shot = best;
+}
 /** slot bearing around the target so a pack surrounds instead of queueing: rear first, then alternating flanks */
 export function slotBearing(g, m, T, F = frame(g)) {
   const s = mst(g, m), e = F.eng.get(T); let i = 0, n = 1;
@@ -199,7 +209,7 @@ export function move(g, m, T, ai, dt, sp, face, F = frame(g)) {
   if (arch === 'ranged' || arch === 'caster') {
     const lo = ai.range * P.lo, hi = ai.range * P.hi, los = hasLOS(g.map, m.x, m.y, T.x, T.y);
     if (dd < lo) { mode = 'kite'; ang = toT + Math.PI + s.side * 0.55; mul = 1 + 0.1 * sk; if (s.stuck > 0.35) { mode = 'cornered'; ang = tan; mul = 0.9; } }
-    else if (dd > hi || !los) { mode = 'approach'; goto(tx, ty); if (!los && dd < hi) { const c = findCover(g, m, T, 40, F); if (c && s.stuck > 1) { /* nothing */ } } }
+    else if (dd > hi || !los) { mode = 'approach'; const sp0 = !los ? findShotSpot(g, m, T, lo, hi) : null; if (sp0) { mode = 'reposition'; goto(sp0.x, sp0.y); } else goto(tx, ty); }
     else if (!ready && sk > 0.45 && m.atkCd > 1.0 && (m.def.ai === 'ranged' || m.rank !== 'normal') && findCover(g, m, T, 60, F)) { mode = 'cover'; const c = s.cover; if (Math.hypot(c.x - m.x, c.y - m.y) > 4) goto(c.x, c.y, 0.9); else { ang = null; mode = 'hide'; } }
     else { mode = 'strafe'; ang = tan; mul = P.strafe * (0.6 + 0.6 * sk); }
   } else if (arch === 'charger') {
@@ -221,7 +231,8 @@ export function move(g, m, T, ai, dt, sp, face, F = frame(g)) {
     else { const hoverR = reach + P.hover * (0.6 + sk * 0.8); if (dd < hoverR - 4) { mode = 'space'; ang = toT + Math.PI + s.side * 0.5; mul = 0.6; } else if (dd > hoverR + 14) { mode = 'close'; goto(tx, ty, 0.9); } else { mode = 'strafe'; ang = tan; mul = P.strafe * (0.6 + 0.6 * sk); } }
   }
   if (ang != null) {
-    const moved = walk(g, m, ang, sp * mul, dt); m.anim = 'walk'; face(m.x + Math.cos(ang), m.y + Math.sin(ang));
+    let moved = walk(g, m, ang, sp * mul, dt); m.anim = 'walk';
+    if (moved < sp * mul * dt * 0.25 && s.stuck > 0.25 && (mode === 'reposition' || mode === 'approach')) for (const off of [0.7, -0.7, 1.4, -1.4, 2.2, -2.2]) { moved = walk(g, m, ang + off, sp * mul, dt); if (moved > sp * mul * dt * 0.25) { ang += off; break; } }   // clipped a wall corner: slide off it face(m.x + Math.cos(ang), m.y + Math.sin(ang));
     if (mode !== 'approach' && mode !== 'press' && mode !== 'flank' && mode !== 'stalk' && mode !== 'close' && (mode === 'kite' || mode === 'strafe' || mode === 'circle' || mode === 'back' || mode === 'space')) face(tx, ty);
     s.lt += dt; if (s.lt >= 0.3) { s.stuck = moved < sp * mul * dt * 0.25 ? s.stuck + s.lt : 0; if (s.stuck > 0.5) { s.side = -s.side; } s.lt = 0; }
   } else { m.anim = 'idle'; face(tx, ty); }

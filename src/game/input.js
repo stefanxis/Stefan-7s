@@ -1,6 +1,6 @@
 // Keyboard / mouse input state, separated from simulation. Rebindable keys, pressed-edge detection per tick.
 export const DEFAULT_KEYS = {
-  up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', dodge: 'Space', interact: 'KeyF',
+  up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', dodge: 'Space', interact: 'KeyF', attack: 'Period',
   inventory: 'KeyI', character: 'KeyC', skills: 'KeyK', sin: 'KeyN', map: 'KeyM', quests: 'KeyJ', codex: 'KeyB',
   crafting: 'KeyU', mercenary: 'KeyH', guild: 'KeyG', ascension: 'KeyP', menu: 'Escape', lock: 'Tab', chat: 'Enter', potion1: 'KeyQ', potion2: 'KeyE',
   swap: 'KeyR', loadout: 'KeyX', lockPrio: 'KeyT', preset: 'KeyV', world: 'KeyO', ladder: 'KeyL', merccmd: 'KeyY', combatlog: 'KeyZ', autofarm: 'F6', hotbar: ['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','Digit0'],
@@ -14,7 +14,7 @@ export class Input {
     this._ku = e => { this.down.delete(e.code); this.released.add(e.code); };
     this._md = e => { if (!this.enabled || e.target !== this.canvas) return; if (e.button === 0) { this.mouse.left = true; this.mouse.leftPressed = true; } if (e.button === 2) { this.mouse.right = true; this.mouse.rightPressed = true; } };
     this._mu = e => { if (e.button === 0) this.mouse.left = false; if (e.button === 2) this.mouse.right = false; };
-    this._mm = e => { this.mouse.cx = e.clientX; this.mouse.cy = e.clientY; };
+    this._mm = e => { this.mouse.cx = e.clientX; this.mouse.cy = e.clientY; this.lastMouseT = performance.now(); };
     this._cm = e => { if (e.target === this.canvas) e.preventDefault(); };
     this._blur = () => { this.down.clear(); this.mouse.left = this.mouse.right = false; };
     addEventListener('keydown', this._kd); addEventListener('keyup', this._ku); addEventListener('mousedown', this._md);

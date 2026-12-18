@@ -15,7 +15,7 @@ export const RESTRICTIONS = { noPotion: { name: { en: 'No potions', th: 'ห้�
 export const timeLimit = (par, mode) => mode === 'timeattack' ? Math.round(par * 1.0) : mode === 'gauntlet' ? Math.round(par * 2.2) : 0;
 /** Gauntlet order: starts at bossId, then the closest-level other bosses (deterministic). */
 export function gauntletOrder(bossId, bosses, n = 3) {
-  const b = bosses.find(x => x.id === bossId) || bosses[0], rest = bosses.filter(x => x.id !== b.id && !x.unique).sort((p, q) => Math.abs(p.lvl - b.lvl) - Math.abs(q.lvl - b.lvl) || (p.id < q.id ? -1 : 1));
+  const b = bosses.find(x => x.id === bossId) || bosses[0]; if (!b) return [bossId]; const rest = bosses.filter(x => x.id !== b.id).sort((p, q) => Math.abs(p.lvl - b.lvl) - Math.abs(q.lvl - b.lvl) || (p.id < q.id ? -1 : 1));
   return [b.id, ...rest.slice(0, n - 1).map(x => x.id)].slice(0, n);
 }
 /** Pick `n` random-modifier ids for a challenge (seeded). Only monster-side modifiers (applies to the boss). */
